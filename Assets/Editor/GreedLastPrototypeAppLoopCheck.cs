@@ -360,6 +360,7 @@ namespace GreedLast.Editor
                 VerifyResultBackNavigation(app, ui, backend, state, core, () => run);
                 VerifyHeldSaveConfirmations(app, ui, backend, state);
 
+                VerifySameInfiniteSetupRetry(app, ui, backend, state, core, () => run);
                 VerifyInfiniteRetryReview(app, ui, backend, state, core, () => run);
                 VerifyInfiniteRetryReviewBranches(app, ui, backend, state, core, () => run);
                 VerifyInfinitePreparationResultContinuity(app, ui, backend, state, core, () => run);
@@ -922,6 +923,63 @@ namespace GreedLast.Editor
                 Write(app, "preferredRecordBoardPageIndex", preferredPage);
                 core.Exit();
                 Write(app, "backend", originalBackend);
+                state.SetLobbyReady(originalBackend.LoadLobby());
+            }
+        }
+
+        private static void VerifySameInfiniteSetupRetry(GreedLastApp app, GreedLastRuntimeUi ui,
+            GreedLastMockBackend originalBackend, GreedLastStateMachine state, GreedLastRunCore core,
+            Func<GreedLastRunSnapshot> latest)
+        {
+            var backend = new GreedLastMockBackend(loadPersistedData: false, persistData: false);
+            backend.AddSampleSaveLoadoutForTest(out _);
+            backend.AddSampleSaveLoadoutForTest(out _);
+            backend.SelectSaveLoadoutSlot(0);
+            Write(app, "backend", backend);
+            try
+            {
+                state.SetLobbyReady(backend.LoadLobby());
+                Click(ui, "infiniteButton");
+                FinishPreparationTransition(app);
+                Click(Read<Button[]>(ui, "laneButtons")[0]);
+                FinishPreparationTransition(app);
+                Click(Read<Button[]>(ui, "laneButtons")[2]);
+                FinishPreparationTransition(app);
+                Click(ui, "nextPatternButton");
+                string setup = state.CurrentDetail.Split('\n')[^1];
+                var uses = Read<int[]>(backend, "saveLoadoutUsesRemaining");
+                Require(latest().InfiniteMode && !latest().Stopped && uses[0] == 1 && uses[1] == 2
+                    && setup.StartsWith("시작 정비: ", StringComparison.Ordinal),
+                    "The first confirmed run must capture the exact used slot and both chosen preparations.");
+                RunToFailure(core, latest);
+                Require(Read<Button>(ui, "infiniteRetryButton").IsInteractable(),
+                    "An infinite result must offer a same-setup retry when its slot has a use.");
+                backend.SelectSaveLoadoutSlot(1);
+                Click(ui, "infiniteRetryButton");
+                Require(state.CurrentState == GreedLastScreenState.InfiniteRun && !latest().Stopped
+                    && state.CurrentDetail.Split('\n')[^1] == setup && uses[0] == 0 && uses[1] == 2
+                    && !backend.LoadLobby().SaveSlotOccupied[0] && Read<int>(backend, "infiniteRunCount") == 1,
+                    "Retry must use the same slot and both choices, settle once, and start without new preparation.");
+                Method(app, "RequestInfiniteRetry").Invoke(app, null);
+                RunToFailure(core, latest);
+                Require(!Read<Button>(ui, "infiniteRetryButton").IsInteractable(),
+                    "An empty original slot must disable retry even if another slot is ready.");
+                Method(app, "RequestInfiniteRetry").Invoke(app, null);
+                Require(latest().Stopped && uses[1] == 2 && Read<int>(backend, "infiniteRunCount") == 1,
+                    "Repeated and exhausted retry commands must never spend a different slot or settle twice.");
+                Click(ui, "nextPatternButton");
+                Require(state.CurrentState == GreedLastScreenState.InfiniteStartReady
+                    && uses[1] == 2 && Read<int>(backend, "infiniteRunCount") == 2,
+                    "Change loadout must remain available and settle the last attempt without buying another use.");
+                Debug.Log("Greed same-setup retry passed: pinned slot and both preparations, exactly one spend, duplicate and exhausted guards, and independent change-loadout.");
+            }
+            finally
+            {
+                core.Exit();
+                Method(app, "ResetInfinitePreparation").Invoke(app, null);
+                Method(app, "ClearInfinitePreparationContext").Invoke(app, null);
+                Write(app, "backend", originalBackend);
+                Method(app, "ApplyGrowthToRunCore").Invoke(app, null);
                 state.SetLobbyReady(originalBackend.LoadLobby());
             }
         }

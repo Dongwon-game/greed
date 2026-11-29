@@ -9,8 +9,12 @@ namespace GreedLast
         internal const string ResourcePath = "GreedLast/RunAudio/";
         private const float MixGain = 0.43f;
         private const float SeekToleranceSeconds = 0.085f;
+        private const float LateAccentToleranceSeconds = 0.045f;
+        private const float MinimumScheduleLeadSeconds = 0.018f;
         private readonly AudioSource source;
+        private readonly AudioSource accent;
         private readonly GreedLastRunMusicClock clock = new GreedLastRunMusicClock();
+        private double pendingAccentAt = -1d;
         private bool playing;
 
         internal GreedLastRunMusic(Transform host, AudioClip clip)
@@ -22,6 +26,9 @@ namespace GreedLast
             source.loop = true;
             source.clip = clip;
             source.spatialBlend = 0f;
+            accent = player.AddComponent<AudioSource>();
+            accent.playOnAwake = false;
+            accent.spatialBlend = 0f;
         }
 
         internal bool Update(float distance, float beatSeconds, bool live, float volume, out int beat)
@@ -59,15 +66,50 @@ namespace GreedLast
             playing = false;
         }
 
+        internal void CueTrapBeat(AudioClip clip, float secondsFromCenter, float volume)
+        {
+            if (volume <= 0f || AudioListener.volume <= 0f || secondsFromCenter > LateAccentToleranceSeconds) return;
+
+            StopTrapBeat();
+            accent.clip = clip;
+            accent.volume = volume;
+            if (secondsFromCenter > -MinimumScheduleLeadSeconds)
+            {
+                accent.Play();
+                return;
+            }
+
+            pendingAccentAt = AudioSettings.dspTime - secondsFromCenter;
+            accent.PlayScheduled(pendingAccentAt);
+        }
+
+        internal void CancelPendingTrapBeat()
+        {
+            if (pendingAccentAt >= 0d && AudioSettings.dspTime < pendingAccentAt)
+                StopTrapBeat();
+        }
+
+        internal void StopTrapBeat()
+        {
+            if (accent.clip != null)
+            {
+                accent.Stop();
+                accent.clip = null;
+            }
+            pendingAccentAt = -1d;
+        }
+
         internal void Reset()
         {
             Stop();
+            StopTrapBeat();
             clock.Reset();
         }
 
         public void Dispose()
         {
             Stop();
+            StopTrapBeat();
             if (Application.isPlaying) UnityEngine.Object.Destroy(source.gameObject);
             else UnityEngine.Object.DestroyImmediate(source.gameObject);
         }

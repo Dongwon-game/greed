@@ -378,7 +378,7 @@ namespace GreedLast.Editor
                 for (int tick = 0; !run.Stopped && tick < 10000; tick++) core.Tick(clock += 0.05f);
                 Require(run.Stopped && run.Health == 0 && !run.DevInvincible,
                     "The result action check must reach a natural infinite failure without shortcuts.");
-                Require(run.JudgementText.Contains("정산 후 재준비", StringComparison.Ordinal),
+                Require(run.JudgementText.Contains("저장 조합 변경", StringComparison.Ordinal),
                     "A natural infinite end must name the current preparation action.");
                 GreedLastInfiniteRunRecord ended = core.CreateInfiniteRunRecord();
                 Require(ended.IsValid, "A naturally ended infinite run must have an actual played record.");
@@ -388,16 +388,16 @@ namespace GreedLast.Editor
                     core.HandleInput(channel, clock += 0.05f);
                     GreedLastInfiniteRunRecord after = core.CreateInfiniteRunRecord();
                     Require(run.Stopped && run.Health == 0 && !run.AutoFlow && !run.ActivePattern
-                        && run.JudgementText.Contains("정산 후 재준비", StringComparison.Ordinal)
+                        && run.JudgementText.Contains("저장 조합 변경", StringComparison.Ordinal)
                         && !run.JudgementText.Contains("기록 정산", StringComparison.Ordinal),
                         "Input after an infinite result must keep its current action name without restarting play.");
                     Require(after.Score == ended.Score && after.Distance == ended.Distance
                         && after.SuccessCount == ended.SuccessCount && after.GoodCount == ended.GoodCount
                         && after.MissCount == ended.MissCount && after.TimingProfile == ended.TimingProfile,
                         "Ignored terminal input must preserve the actual record and its timing profile.");
-                    Require(InvokeRuntimeUiLabel("BuildRunNextActionButtonLabel", run, false) == "정산 후 재준비"
-                        && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", run, false, true) == "정산 후 재준비"
-                        && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", run, false, false) == "정산 후 재준비",
+                    Require(InvokeRuntimeUiLabel("BuildRunNextActionButtonLabel", run, false) == "저장 조합 변경"
+                        && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", run, false, true) == "저장 조합 변경"
+                        && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", run, false, false) == "저장 조합 변경",
                         "Core guidance and every infinite result button mode must name the same preparation action.");
                     stoppedInputs++;
                 }
@@ -10101,9 +10101,9 @@ namespace GreedLast.Editor
 
             infiniteCore.ForceStopInfiniteRunForTest();
             Require(infiniteSnapshot.Stopped && infiniteSnapshot.InfiniteMode
-                && InvokeRuntimeUiLabel("BuildRunNextActionButtonLabel", infiniteSnapshot, false) == "정산 후 재준비"
-                && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", infiniteSnapshot, false, true) == "정산 후 재준비"
-                && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", infiniteSnapshot, false, false) == "정산 후 재준비",
+                && InvokeRuntimeUiLabel("BuildRunNextActionButtonLabel", infiniteSnapshot, false) == "저장 조합 변경"
+                && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", infiniteSnapshot, false, true) == "저장 조합 변경"
+                && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", infiniteSnapshot, false, false) == "저장 조합 변경",
                 "A stopped infinite run must name its preparation destination, not imply that it opens the record board.");
         }
 

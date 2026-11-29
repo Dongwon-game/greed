@@ -149,6 +149,16 @@ frameDrum(0, 0.32);
 frameDrum(0.066, 0.07, true);
 writeWave('TrapHit', 0.76);
 
+prepare(0.22);
+frameDrum(0, 0.25);
+frameDrum(0.062, 0.09, true);
+writeWave('ClutchBeat', 0.68);
+
+prepare(0.20);
+frameDrum(0, 0.15, true);
+sistrum(0.015, 0.12, 0);
+writeWave('OffbeatBeat', 0.68);
+
 function writeWave(name, targetPeak) {
   let peak = 0;
   for (let i = 0; i < left.length; i++) {

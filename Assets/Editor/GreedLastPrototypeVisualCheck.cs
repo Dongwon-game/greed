@@ -698,7 +698,7 @@ namespace GreedLast.Editor
                 "Natural infinite result frames need a real no-input failure without shortcuts.");
             AddResult(run, "end");
             core.HandleInput(GreedLastRunChannel.Left, clock += 0.05f);
-            Require(run.Stopped && run.JudgementText.Contains("정산 후 재준비", StringComparison.Ordinal),
+            Require(run.Stopped && run.JudgementText.Contains("저장 조합 변경", StringComparison.Ordinal),
                 "Ignored result input must preserve the current preparation action.");
             AddResult(run, "ignored");
             core.Exit();
@@ -711,7 +711,7 @@ namespace GreedLast.Editor
                     {
                         if (ui.UsePlayerRunControls == detailed) ui.ToggleDevCleanView();
                         ShowRun(snapshot);
-                        Require(Read<Button>("nextPatternButton").GetComponentInChildren<Text>().text == "정산 후 재준비 (Enter)",
+                        Require(Read<Button>("nextPatternButton").GetComponentInChildren<Text>().text == "저장 조합 변경 (Enter)",
                             "Every natural infinite result frame must retain its actual preparation button.");
                     }
                     string name = "107-infinite-terminal-" + phase + (detailed ? "-detail" : "-brief");

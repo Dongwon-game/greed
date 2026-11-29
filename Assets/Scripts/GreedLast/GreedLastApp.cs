@@ -1454,6 +1454,23 @@ namespace GreedLast
             return true;
         }
 
+        internal int LastConsumedSaveSlotIndex => lastConsumedSaveSlotIndex;
+
+        internal bool CanRetryInfiniteLoadout(int slot, GreedLastRunRecord expected)
+            => IsSaveSlotUsable(slot) && saveLoadoutSlots[slot].Equals(expected);
+
+        internal bool TryConsumeInfiniteRetryLoadout(int slot, GreedLastRunRecord expected,
+            string preparationGift, string preparationRelic, out string detail)
+        {
+            detail = string.Empty;
+            if (!CanRetryInfiniteLoadout(slot, expected) || string.IsNullOrEmpty(preparationGift)
+                || string.IsNullOrEmpty(preparationRelic)) return false;
+
+            selectedSaveSlotIndex = slot;
+            // The exact slot has already passed the usability check and cannot fall through to an automatic replacement.
+            return TryConsumeSelectedSaveLoadout(out _, out detail, out _, preparationGift, preparationRelic);
+        }
+
         private static GreedLastRunRecord BuildInfinitePreviewLoadout(
             GreedLastRunRecord record, string preparationGift, string preparationRelic)
         {
@@ -10985,6 +11002,7 @@ namespace GreedLast
         private int infinitePreparationStep;
         private string infinitePreparationGift = string.Empty;
         private string infinitePreparationRelic = string.Empty;
+        private (int Slot, GreedLastRunRecord Record, string Gift, string Relic, string ReviewContext)? infiniteRetrySetup;
         private string pendingInfinitePreparationReviewContext = string.Empty;
         private string pendingInfinitePreparationEntryNotice = string.Empty;
         private string pendingInfinitePreparationResultNotice = string.Empty;
@@ -11077,6 +11095,7 @@ namespace GreedLast
             runtimeUi.PresentationSuspended += HandlePresentationSuspended;
             runtimeUi.PresentationReleased += HandlePresentationReleased;
             runtimeUi.QuitRequested += RequestQuitGame;
+            runtimeUi.InfiniteRetryRequested += RequestInfiniteRetry;
 
             stateMachine.StateChanged += HandleScreenStateChanged;
             runCore.SnapshotChanged += HandleRunSnapshotChanged;
@@ -11222,6 +11241,7 @@ namespace GreedLast
                 runtimeUi.ViewportChanged -= HandleViewportChanged;
                 runtimeUi.PresentationSuspended -= HandlePresentationSuspended;
                 runtimeUi.PresentationReleased -= HandlePresentationReleased;
+                runtimeUi.InfiniteRetryRequested -= RequestInfiniteRetry;
             }
 
             if (runCore != null)
@@ -11238,6 +11258,7 @@ namespace GreedLast
         private void HandleScreenStateChanged(GreedLastStateSnapshot snapshot)
         {
             screenInputTransitionFrame = Time.frameCount;
+            if (snapshot.State != GreedLastScreenState.InfiniteRun) infiniteRetrySetup = null;
             runtimeUi?.Render(snapshot);
         }
 
@@ -11274,6 +11295,7 @@ namespace GreedLast
             if (runtimeUi != null)
             {
                 PublishRotationTiltGateState();
+                runtimeUi.SetInfiniteRetryAvailability(snapshot.Stopped && snapshot.InfiniteMode && CanRetryInfiniteRun());
                 runtimeUi.RenderRun(snapshot);
             }
         }
@@ -11303,6 +11325,7 @@ namespace GreedLast
             releasedUi.ViewportChanged -= HandleViewportChanged;
             releasedUi.PresentationSuspended -= HandlePresentationSuspended;
             releasedUi.PresentationReleased -= HandlePresentationReleased;
+            releasedUi.InfiniteRetryRequested -= RequestInfiniteRetry;
             runtimeUi = null;
             HandlePresentationSuspended();
         }
@@ -13421,12 +13444,16 @@ namespace GreedLast
                 return;
             }
 
-            GreedLastRunRecord preparedLoadout = GreedLastRunCore.CreatePreparedInfiniteLoadout(
-                selectedLoadout,
-                infinitePreparationGift,
-                infinitePreparationRelic);
-            runDetail += "\n시작 정비: " + infinitePreparationGift + " / " + infinitePreparationRelic;
-            string reviewContext = pendingInfinitePreparationReviewContext;
+            EnterConfirmedInfiniteRun(selectedLoadout, infinitePreparationGift, infinitePreparationRelic,
+                pendingInfinitePreparationReviewContext, runDetail);
+        }
+
+        private void EnterConfirmedInfiniteRun(GreedLastRunRecord selectedLoadout, string gift, string relic,
+            string reviewContext, string runDetail)
+        {
+            GreedLastRunRecord preparedLoadout = GreedLastRunCore.CreatePreparedInfiniteLoadout(selectedLoadout, gift, relic);
+            infiniteRetrySetup = (backend.LastConsumedSaveSlotIndex, selectedLoadout, gift, relic, reviewContext);
+            runDetail += "\n시작 정비: " + gift + " / " + relic;
             stateMachine.SetInfiniteRun(runDetail);
             activeNormalRunWasRefill = false;
             ApplyGrowthToRunCore();
@@ -13434,6 +13461,22 @@ namespace GreedLast
             runCore.EnterInfiniteRun(preparedLoadout, reviewContext);
             ResetInfinitePreparation();
             ClearInfinitePreparationContext();
+        }
+
+        private bool CanRetryInfiniteRun()
+            => infiniteRetrySetup is { } setup && !string.IsNullOrEmpty(setup.Gift)
+                && !string.IsNullOrEmpty(setup.Relic) && backend.CanRetryInfiniteLoadout(setup.Slot, setup.Record);
+
+        private void RequestInfiniteRetry()
+        {
+            if (!CanAcceptPlayerInput() || stateMachine.CurrentState != GreedLastScreenState.InfiniteRun
+                || HasUnpresentedRunCommandTransition || !runCore.IsStoppedInfiniteRun || !CanRetryInfiniteRun()) return;
+
+            var setup = infiniteRetrySetup.Value;
+            if (RegisterInfiniteRunOnce(runCore.CreateInfiniteRunRecord()))
+                preferredRecordBoardPageIndex = 2;
+            if (backend.TryConsumeInfiniteRetryLoadout(setup.Slot, setup.Record, setup.Gift, setup.Relic, out string detail))
+                EnterConfirmedInfiniteRun(setup.Record, setup.Gift, setup.Relic, setup.ReviewContext, detail);
         }
 
         private void RequestGrowthBoard()
@@ -15958,7 +16001,8 @@ namespace GreedLast
         private AudioSource ownedAudioSource;
         private GreedLastRunMusic runMusic;
         private AudioClip[] instrumentTrapClips;
-        private AudioClip instrumentTimingClip, instrumentExactClip, instrumentGoodClip, instrumentHitClip;
+        private AudioClip instrumentTimingClip, instrumentClutchTimingClip, instrumentOffbeatTimingClip;
+        private AudioClip instrumentExactClip, instrumentGoodClip, instrumentHitClip;
         private float musicVolume = DefaultMusicVolume;
         private EventSystem borrowedEventSystem;
         private bool borrowedNavigationEvents;
@@ -16046,6 +16090,8 @@ namespace GreedLast
         private Button rotationTiltButton;
         private Button motionComfortButton;
         private Button musicVolumeButton;
+        private Button infiniteRetryButton;
+        private bool infiniteRetryAvailable;
         private Button[] devShortcutButtons;
         private Button[] timingOffsetButtons;
         private Button[] sfxVolumeButtons;
@@ -16422,6 +16468,9 @@ namespace GreedLast
         public event Action PresentationSuspended;
         public event Action<GreedLastRuntimeUi> PresentationReleased;
         public event Action QuitRequested;
+        public event Action InfiniteRetryRequested;
+
+        internal void SetInfiniteRetryAvailability(bool available) => infiniteRetryAvailable = available;
 
         public void Initialize(
             Action onPracticeRunRequested,
@@ -17092,6 +17141,7 @@ namespace GreedLast
 
             SetGrowthBoardVisualState(snapshot);
             UpdateDebugText(snapshot);
+            infiniteRetryButton.gameObject.SetActive(false);
             bool lobbyNoticeLike = snapshot.State == GreedLastScreenState.LobbyReady
                 && !string.IsNullOrEmpty(detail);
             if (runGaugeRoot != null)
@@ -17429,7 +17479,11 @@ namespace GreedLast
             }
             latestRunSnapshot = snapshot;
             hasRunSnapshot = true;
-            if (!IsLiveRunControlWindow(snapshot)) runMusic?.Stop();
+            if (!IsLiveRunControlWindow(snapshot))
+            {
+                runMusic?.Stop();
+                runMusic?.StopTrapBeat();
+            }
             // Publications can cross a trap boundary before the UI receives another Update.
             if (!hadPreviousSnapshot || !ShouldShowActivePatternVisuals(snapshot)
                 || !ShouldShowActivePatternVisuals(previousSnapshot)
@@ -17438,6 +17492,7 @@ namespace GreedLast
             {
                 lastActivePatternVisual = false;
                 targetCuePlayed = false;
+                runMusic?.CancelPendingTrapBeat();
                 if (hadPreviousSnapshot && ShouldShowActivePatternVisuals(snapshot)
                     && snapshot.LastResult == GreedLastJudgementResult.None)
                 {
@@ -17702,6 +17757,14 @@ namespace GreedLast
         private void ApplyStoppedRunPresentation(GreedLastRunSnapshot snapshot)
         {
             bool playing = !snapshot.Stopped;
+            bool showRetry = snapshot.InfiniteMode && snapshot.Stopped && !snapshot.Paused;
+            infiniteRetryButton.gameObject.SetActive(showRetry);
+            infiniteRetryButton.interactable = showRetry && infiniteRetryAvailable;
+            if (showRetry)
+            {
+                SetButtonLabel(infiniteRetryButton, infiniteRetryAvailable ? "같은 조합 재도전 · 1회 사용" : "같은 조합 재도전 · 사용 불가");
+                SetButtonTone(infiniteRetryButton, ButtonConfirmColor, ButtonHighlightedColor, ButtonConfirmPressedColor);
+            }
             lanePreviewRoot.SetActive(playing);
             runGaugeRoot.SetActive(playing);
             runProgressRoot.SetActive(playing);
@@ -18325,7 +18388,7 @@ namespace GreedLast
 
                 if (snapshot.InfiniteMode)
                 {
-                    return "정산 후 재준비";
+                    return "저장 조합 변경";
                 }
 
                 return snapshot.RefillRun ? "보충 재시작" : "다시 시작";
@@ -21436,7 +21499,7 @@ namespace GreedLast
                     + BuildStoppedReviewTargetResultLine(snapshot)
                     + BuildRoutePayoffSettlementLine(snapshot)
                     + BuildThreeActionExactHudResultLine(snapshot)
-                    + "정산 후 재준비하거나 로비로 돌아갈 수 있습니다.";
+                    + "저장 조합 변경 또는 로비로 이동할 수 있습니다.";
             }
 
             string sectionText = snapshot.Stopped
@@ -24575,7 +24638,7 @@ namespace GreedLast
                 detailText.text = snapshot.Stopped
                     ? "무한모드 종료\n"
                         + $"등급 {BuildInfiniteSnapshotGrade(snapshot)}  점수 {snapshot.Score}  구간 {snapshot.InfiniteSectionsCleared}  거리 {snapshot.Distance:0.0}m\n"
-                        + "정산 후 재준비하거나 로비로 돌아갈 수 있습니다."
+                        + "저장 조합 변경 또는 로비로 이동할 수 있습니다."
                     : "저장 조합으로 함정을 계속 돌파합니다.";
                 return;
             }
@@ -27406,6 +27469,9 @@ namespace GreedLast
             hapticsButton = CreateButton(rootPanel.transform, "HapticsButton", BuildHapticsButtonLabel(true));
             rotationTiltButton = CreateButton(rootPanel.transform, "RotationTiltButton", BuildRotationTiltButtonLabel(true));
             motionComfortButton = CreateButton(rootPanel.transform, "MotionComfortButton", BuildMotionComfortButtonLabel(true));
+            infiniteRetryButton = CreateButton(rootPanel.transform, "InfiniteRetryButton", "같은 조합 재도전 · 1회 사용");
+            SetAnchored(infiniteRetryButton.GetComponent<RectTransform>(), 0.5f, 0.225f, 690f, 86f);
+            infiniteRetryButton.gameObject.SetActive(false);
             devShortcutButtons = new Button[8];
             devShortcutButtons[0] = CreateButton(
                 rootPanel.transform,
@@ -27517,6 +27583,7 @@ namespace GreedLast
             AddGuardedCommand(debugConnectionButton, () => debugConnectionRequested?.Invoke());
             AddGuardedCommand(nextPatternButton, () => nextPatternRequested?.Invoke());
             AddGuardedCommand(returnLobbyButton, () => returnLobbyRequested?.Invoke());
+            AddGuardedCommand(infiniteRetryButton, () => InfiniteRetryRequested?.Invoke());
             AddGuardedCommand(lobbyQuitButton, () => QuitRequested?.Invoke());
             AddGuardedCommand(saveSlotDetailButton, () => saveSlotDetailRequested?.Invoke());
             AddGuardedCommand(saveSlotRenameButton, () => saveSlotRenameRequested?.Invoke());
@@ -29133,6 +29200,8 @@ namespace GreedLast
                     Resources.Load<AudioClip>(GreedLastRunMusic.ResourcePath + "TrapRight")
                 };
                 instrumentTimingClip = Resources.Load<AudioClip>(GreedLastRunMusic.ResourcePath + "TimingTap");
+                instrumentClutchTimingClip = Resources.Load<AudioClip>(GreedLastRunMusic.ResourcePath + "ClutchBeat");
+                instrumentOffbeatTimingClip = Resources.Load<AudioClip>(GreedLastRunMusic.ResourcePath + "OffbeatBeat");
                 instrumentExactClip = Resources.Load<AudioClip>(GreedLastRunMusic.ResourcePath + "EscapeExact");
                 instrumentGoodClip = Resources.Load<AudioClip>(GreedLastRunMusic.ResourcePath + "EscapeGood");
                 instrumentHitClip = Resources.Load<AudioClip>(GreedLastRunMusic.ResourcePath + "TrapHit");
@@ -37656,9 +37725,23 @@ namespace GreedLast
 
             if (!latestRunSnapshot.Paused && !targetCuePlayed && latestRunSnapshot.CoreDeltaSeconds >= -TargetCueLeadSeconds)
             {
-                PlayClip(instrumentTimingClip ?? GetTimingCueClip(latestRunSnapshot.Pattern.TimingType), BuildTimingCueVolume(latestRunSnapshot));
-                if (instrumentTimingClip == null)
+                GreedLastTimingType timingType = latestRunSnapshot.Pattern.TimingType;
+                AudioClip instrument = timingType switch
                 {
+                    GreedLastTimingType.Clutch => instrumentClutchTimingClip,
+                    GreedLastTimingType.Offbeat => instrumentOffbeatTimingClip,
+                    _ => instrumentTimingClip
+                };
+                float timingVolume = BuildTimingCueVolume(latestRunSnapshot);
+                if (instrument != null && runMusic != null)
+                {
+                    // The accompaniment is a separate clock. Schedule the actionable sound at this trap's input center.
+                    if (CanPlaySensoryFeedback)
+                        runMusic.CueTrapBeat(instrument, latestRunSnapshot.CoreDeltaSeconds, BuildEffectiveSfxVolume(timingVolume, sfxVolume));
+                }
+                else
+                {
+                    PlayClip(GetTimingCueClip(timingType), timingVolume);
                     PlayRunnerResponseCue(latestRunSnapshot.Pattern, BuildTargetActionCueVolume(latestRunSnapshot));
                     PlayVariationTimingCue(latestRunSnapshot);
                 }
@@ -47566,7 +47649,11 @@ namespace GreedLast
             if (rhythmAudio == null) return;
             rhythmAudio.volume = BuildEffectiveSfxVolume(BuildAudioSourceBaseVolume(), sfxVolume);
             rhythmAudio.mute = !CanPlaySensoryFeedback || sfxVolume <= 0f;
-            if (rhythmAudio.mute) rhythmAudio.Stop();
+            if (rhythmAudio.mute)
+            {
+                rhythmAudio.Stop();
+                runMusic?.StopTrapBeat();
+            }
             if (!CanPlaySensoryFeedback) runMusic?.Stop();
         }
 
@@ -47574,6 +47661,7 @@ namespace GreedLast
         {
             if (rhythmAudio != null) rhythmAudio.Stop();
             runMusic?.Stop();
+            runMusic?.StopTrapBeat();
         }
 
         private static float BuildEffectiveSfxVolume(float clipVolume, float masterVolume)
