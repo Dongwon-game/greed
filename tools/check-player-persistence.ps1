@@ -613,6 +613,12 @@ try {
             $chapters = @($samples | Where-Object runPhase -CEQ 'RunPlaying' | Select-Object -ExpandProperty chapter -Unique)
             if (($choices -join ',') -cne 'StartGift,Node,Gift,Relic' -or ($chapters -join ',') -cne '1,2,3,4' -or
                 !($samples.runPhase -ccontains 'EscapeRunning')) { throw 'Missing original choice, chapter or escape footage.' }
+            $pickup = @($samples | Where-Object runPhase -CEQ 'CoreRetrieve')
+            if ($pickup.Count -lt 3 -or !($pickup | Where-Object corePickupVisible) -or
+                @($pickup | Where-Object { $_.pattern -or [Math]::Abs($_.distance - $pickup[0].distance) -gt 0.001 }).Count -or
+                @($samples | Where-Object { $_.runPhase -ceq 'EscapeRunning' -and $_.corePickupVisible }).Count) {
+                throw 'The resonance core must be visible in a stationary pickup before the live escape.'
+            }
             foreach ($trap in @($samples | Where-Object pattern | Group-Object pattern)) {
                 $world = @($trap.Group | Where-Object { $_.worldTrapVisible -and !$_.timingBoardVisible })
                 if ($world.Count -lt 2 -or $world[0].worldTrapDistance -le $world[0].distance) {

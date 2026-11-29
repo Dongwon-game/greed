@@ -1177,7 +1177,7 @@ namespace GreedLast.Editor
             }
 
             Require(refillSnapshot.CoreRetrieved, "A completed refill run must still retrieve the resonance core.");
-            Require(refillSnapshot.Phase == GreedLastRunPhase.EscapeRunning, "A completed refill chapter set must enter escape verification.");
+            Require(refillSnapshot.Phase == GreedLastRunPhase.CoreRetrieve, "A completed refill chapter set must present the core pickup.");
             StartBufferedPattern(refillCore, ref refillSnapshot, ref refillClock);
             ResolveExactBundle(refillCore, ref refillSnapshot, ref refillClock, "refill escape verification");
             Require(
@@ -2149,9 +2149,16 @@ namespace GreedLast.Editor
             }
 
             Require(fullRunSnapshot.CoreRetrieved, "Finishing chapter four must retrieve the resonance core.");
-            Require(fullRunSnapshot.Phase == GreedLastRunPhase.EscapeRunning, "Core retrieval must lead into the escape verification phase.");
-            Require(fullRunSnapshot.StartCountdownActive, "Escape verification must receive a fresh start buffer.");
+            Require(fullRunSnapshot.Phase == GreedLastRunPhase.CoreRetrieve && fullRunSnapshot.StartCountdownActive
+                && !fullRunSnapshot.ActivePattern && !fullRunSnapshot.SaveEligible,
+                "Core retrieval must have its own countdown presentation before live escape or saving.");
+            float pickupDistance = fullRunSnapshot.Distance;
+            fullRunCore.Tick(fullRunClock += 0.3f);
+            Require(fullRunSnapshot.Phase == GreedLastRunPhase.CoreRetrieve && fullRunSnapshot.Distance == pickupDistance,
+                "Pickup must hold course distance until the escape countdown finishes.");
             StartBufferedPattern(fullRunCore, ref fullRunSnapshot, ref fullRunClock);
+            Require(fullRunSnapshot.Phase == GreedLastRunPhase.EscapeRunning,
+                "Escape verification must begin after the pickup countdown.");
             Require(
                 Mathf.Approximately(InvokeRuntimeUiFloat("BuildStageMotionScale", fullRunSnapshot), 1.30f)
                     && Mathf.Approximately(InvokeRuntimeUiFloat("BuildStageDepthScale", fullRunSnapshot), 1.28f),

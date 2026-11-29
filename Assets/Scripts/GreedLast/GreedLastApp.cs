@@ -31436,6 +31436,11 @@ namespace GreedLast
                 return "escape";
             }
 
+            if (snapshot.Phase == GreedLastRunPhase.CoreRetrieve)
+            {
+                return "resonance_core_pickup";
+            }
+
             if (snapshot.Phase == GreedLastRunPhase.ClearResolving
                 || snapshot.Phase == GreedLastRunPhase.FailResolving)
             {
@@ -31463,9 +31468,14 @@ namespace GreedLast
                     + "  ·  폭 " + BuildInfiniteThreatDangerWidthLabel(threatLevel);
             }
 
+            if (snapshot.Phase == GreedLastRunPhase.CoreRetrieve)
+            {
+                return "공명핵 회수";
+            }
+
             if (snapshot.Phase == GreedLastRunPhase.EscapeRunning)
             {
-                return "공명핵 회수  ·  탈출 시작";
+                return "탈출 시작";
             }
 
             switch (Mathf.Clamp(snapshot.ChapterIndex, 1, 4))
@@ -31525,7 +31535,9 @@ namespace GreedLast
                     stageTransitionStartedAt))
             {
                 stageTransitionCuePending = false;
-                PlayClip(stageTransitionClip, stageTransitionCueEscape ? 0.34f : 0.25f);
+                AudioClip cue = latestRunSnapshot.Phase == GreedLastRunPhase.CoreRetrieve
+                    ? instrumentExactClip ?? stageTransitionClip : stageTransitionClip;
+                PlayClip(cue, stageTransitionCueEscape ? 0.34f : 0.25f);
                 PlayHaptic(stageTransitionCueEscape ? 0.055f : 0.028f);
             }
 

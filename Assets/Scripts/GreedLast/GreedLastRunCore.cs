@@ -793,7 +793,7 @@ namespace GreedLast
         private const float MaxInputTimingOffsetSeconds = 0.2f;
         private const int ChapterTargetPatterns = 3;
         private const int InfiniteThreatMaxLevel = 5;
-        private const float StartCountdownSeconds = 1.4f;
+        internal const float StartCountdownSeconds = 1.4f;
         private const float StartBufferSeconds = 0.25f;
         private const float ResumeCountdownSeconds = 1.4f;
         private const float ResumeBufferSeconds = 0.65f;
@@ -2205,10 +2205,12 @@ namespace GreedLast
         private void FinishStartCountdown(float now)
         {
             startCountdownActive = false;
+            bool leaveCore = phase == GreedLastRunPhase.CoreRetrieve;
+            if (leaveCore) phase = GreedLastRunPhase.EscapeRunning;
             autoFlow = true;
             nextPatternAt = now + StartBufferSeconds;
             lastTickAt = now;
-            judgementText = "시작 - 함정이 내려옵니다.";
+            judgementText = leaveCore ? "탈출 시작 - 공명핵을 들고 출구까지 달립니다." : "시작 - 함정이 내려옵니다.";
             Publish(now);
         }
 
@@ -5068,7 +5070,6 @@ namespace GreedLast
             {
                 phase = GreedLastRunPhase.CoreRetrieve;
                 coreRetrieved = true;
-                phase = GreedLastRunPhase.EscapeRunning;
                 PrepareStartCountdown(
                     now,
                     "공명핵 회수 - 탈출 검증 준비\n카운트 뒤 마지막 구간이 시작됩니다."

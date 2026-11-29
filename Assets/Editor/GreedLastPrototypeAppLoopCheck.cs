@@ -273,6 +273,7 @@ namespace GreedLast.Editor
                 Bind(ui, app, "returnLobbyRequested", "RequestReturnToLobby");
                 Bind(ui, app, "pauseRequested", "RequestToggleRunPause");
                 ui.QuitRequested += () => Method(app, "RequestQuitGame").Invoke(app, null);
+                ui.InfiniteRetryRequested += () => Method(app, "RequestInfiniteRetry").Invoke(app, null);
                 Bind(ui, app, "saveSlotDetailRequested", "RequestShowSaveLoadoutDetail");
                 Bind(ui, app, "saveSlotRenameRequested", "RequestRenameSaveLoadoutSlot");
                 Bind(ui, app, "saveSlotDeleteRequested", "RequestDeleteSaveLoadoutSlot");
@@ -312,6 +313,7 @@ namespace GreedLast.Editor
                 }
                 if (infiniteRetryReviewOnly)
                 {
+                    VerifySameInfiniteSetupRetry(app, ui, backend, state, core, () => run);
                     VerifyInfiniteRetryReview(app, ui, backend, state, core, () => run);
                     VerifyInfiniteRetryReviewBranches(app, ui, backend, state, core, () => run);
                     VerifyInfinitePreparationResultContinuity(app, ui, backend, state, core, () => run);

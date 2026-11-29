@@ -19,6 +19,8 @@ namespace GreedLast
         private readonly GreedLastCorridorRunner runnerModel;
         private readonly Material stone;
         private readonly Mesh moduleMesh;
+        private readonly Mesh resonanceMesh;
+        private readonly Transform resonanceCore;
         private readonly WorldTrap[] traps;
         private readonly WorldTrap[] courseTraps;
         private readonly Texture2D contactShadowTexture;
@@ -34,6 +36,7 @@ namespace GreedLast
         private float renderedDistance = -1f;
         private float renderedRoll;
         private float renderedResponse;
+        private float renderedRetrieval = -1f;
         private bool renderedRunning;
         private bool trackingTurn;
         private float turnElapsed;
@@ -44,6 +47,7 @@ namespace GreedLast
         internal float RunnerHeading { get; private set; }
         internal bool HasRunnerModel => runnerModel != null;
         internal bool HasRunnerGroundShadow => runnerModel?.HasGroundShadow == true;
+        internal bool CorePickupVisible => resonanceCore.gameObject.activeSelf;
 
         internal static GreedLastRunCorridor Create()
         {
@@ -75,6 +79,9 @@ namespace GreedLast
             runnerModel = GreedLastCorridorRunner.Create(stage.transform, contactShadowTexture);
 
             stone = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            resonanceMesh = BuildResonanceCore();
+            resonanceCore = CreateStoneMesh("Resonance core pickup", resonanceMesh);
+            resonanceCore.gameObject.SetActive(false);
             moduleMesh = BuildModule();
             moduleVertices = moduleMesh.vertices;
             curvedVertices = new Vector3[moduleVertices.Length];
@@ -148,12 +155,14 @@ namespace GreedLast
             float distance = Mathf.Max(0f, run.Distance);
             bool routeChanged = UpdateRoute(run, distance);
             bool trapChanged = RefreshTraps(run, distance);
+            float retrieval = run.Phase == GreedLastRunPhase.CoreRetrieve && run.StartCountdownActive
+                ? 1f - Mathf.Clamp01(run.StartCountdownRemainingSeconds / GreedLastRunCore.StartCountdownSeconds) : -1f;
             bool freezeRunner = renderedDistance >= 0f && distance >= renderedDistance
                 && (run.Paused || run.ResumeCountdownActive);
             bool poseChanged = runnerModel != null && !freezeRunner
                 && (distance != renderedDistance || renderedRunning != running || renderedResponse != responseProgress);
             if (!targetChanged && distance == renderedDistance && roll == renderedRoll
-                && !trapChanged && !routeChanged && !poseChanged) return;
+                && !trapChanged && !routeChanged && !poseChanged && renderedRetrieval == retrieval) return;
             int newFirst = Mathf.FloorToInt((distance - CameraFollowDistance) / ModuleLength) - 1;
             if (newFirst != firstModule || routeChanged)
             {
@@ -164,6 +173,17 @@ namespace GreedLast
 
             Vector3 eye = route.Sample(distance - CameraFollowDistance).Position;
             RunRoute.Pose runner = route.Sample(distance);
+            bool retrieving = retrieval >= 0f && retrieval < 0.94f;
+            if (resonanceCore.gameObject.activeSelf != retrieving) resonanceCore.gameObject.SetActive(retrieving);
+            if (retrieving)
+            {
+                float draw = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.16f, 0.94f, retrieval));
+                Vector3 offset = new Vector3(0f, Mathf.Lerp(1.38f, 1.23f, draw), Mathf.Lerp(4.1f, 0.12f, draw));
+                resonanceCore.SetLocalPositionAndRotation(runner.Position + runner.Rotation * offset,
+                    runner.Rotation * Quaternion.Euler(0f, 18f + retrieval * 158f, retrieval * 21f));
+                resonanceCore.localScale = Vector3.one * Mathf.Lerp(1.28f, 0.06f, draw * draw);
+                SetStonePosition(resonanceCore, distance + offset.z);
+            }
             if (poseChanged)
             {
                 runnerModel.Pose(runner.Position, runner.Rotation, distance, running, response, responseProgress, responseDirection, missed);
@@ -178,6 +198,7 @@ namespace GreedLast
             camera.Render();
             renderedDistance = distance;
             renderedRoll = roll;
+            renderedRetrieval = retrieval;
         }
 
         private bool UpdateRoute(GreedLastRunSnapshot run, float distance)
@@ -416,6 +437,7 @@ namespace GreedLast
             runnerModel?.Dispose();
             UnityEngine.Object.Destroy(stone);
             UnityEngine.Object.Destroy(moduleMesh);
+            UnityEngine.Object.Destroy(resonanceMesh);
             foreach (Mesh mesh in curvedMeshes)
                 if (mesh != null) UnityEngine.Object.Destroy(mesh);
             DestroyTrapMeshes(traps);
@@ -509,6 +531,29 @@ namespace GreedLast
             }
             foreach (float z in new[] { 1f, 5f })
                 mesh.Box(new Vector3(0f, 4.87f, z), new Vector3(7.8f, 0.48f, 0.84f), Shade(stone, 0.82f));
+            return mesh.Finish();
+        }
+
+        private static Mesh BuildResonanceCore()
+        {
+            var mesh = new StoneGeometry();
+            Vector3 crown = Vector3.up * 0.49f;
+            Vector3 point = Vector3.down * 0.37f;
+            Vector3[] edges = { Vector3.left * 0.30f, Vector3.forward * 0.30f, Vector3.right * 0.30f, Vector3.back * 0.30f };
+            Color32[] glass =
+            {
+                new Color32(117, 238, 208, 255), new Color32(44, 166, 158, 255),
+                new Color32(146, 252, 224, 255), new Color32(67, 181, 168, 255)
+            };
+            for (int i = 0; i < edges.Length; i++)
+            {
+                Vector3 next = edges[(i + 1) % edges.Length];
+                mesh.Triangle(edges[i], next, crown, glass[i], emissive: true);
+                mesh.Triangle(next, edges[i], point, Shade(glass[i], 0.77f), emissive: true);
+            }
+            var bronze = new Color32(184, 136, 65, 255);
+            mesh.Box(Vector3.up * 0.025f, new Vector3(0.57f, 0.055f, 0.072f), bronze);
+            mesh.Box(Vector3.up * 0.025f, new Vector3(0.072f, 0.055f, 0.57f), bronze);
             return mesh.Finish();
         }
 

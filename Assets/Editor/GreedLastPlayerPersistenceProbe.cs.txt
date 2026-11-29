@@ -100,6 +100,7 @@ namespace GreedLast.PlayerChecks
             public float runnerHipHeight;
             public int chapter, successes, misses;
             public bool paused, resumeCountdown, worldTrapVisible, timingBoardVisible, runnerInScene, practiceResultVisible;
+            public bool corePickupVisible;
             public string pattern, runPhase, choice, avoidance, channel;
         }
 
@@ -1899,6 +1900,7 @@ namespace GreedLast.PlayerChecks
                     successes = run.SuccessCount,
                     misses = run.MissCount,
                     timingBoardVisible = timingBoardLine.alpha > 0f,
+                    corePickupVisible = corridor.CorePickupVisible,
                     practiceResultVisible = run.PracticeMode && run.Stopped && !string.IsNullOrEmpty(VisibleText(resultSummary)),
                     avoidance = run.ActivePattern ? run.Pattern.AvoidanceType.ToString() : string.Empty,
                     channel = run.ActivePattern ? run.Pattern.ResponseChannel.ToString() : string.Empty
