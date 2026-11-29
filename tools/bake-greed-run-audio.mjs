@@ -6,9 +6,11 @@ const beat = 60 / bpm;
 const assets = new URL('../Assets/Resources/GreedLast/RunAudio/', import.meta.url);
 let left;
 let right;
-function prepare(seconds) {
+let looping;
+function prepare(seconds, loop = false) {
   left = new Float64Array(Math.round(rate * seconds));
   right = new Float64Array(left.length);
+  looping = loop;
 }
 const pi2 = 2 * Math.PI;
 let randomState = 483281;
@@ -25,10 +27,12 @@ function add(when, duration, pan, volume, voice) {
   const l = Math.sqrt((1 - pan) / 2) * volume;
   const r = Math.sqrt((1 + pan) / 2) * volume;
   for (let i = 0; i < size; i++) {
-    const k = (begin + i) % left.length;
     const t = i / rate;
     const end = Math.min(1, (duration - t) * 120);
     const sample = voice(t) * end;
+    const frame = begin + i;
+    if (!looping && frame >= left.length) continue;
+    const k = frame % left.length;
     left[k] += l * sample;
     right[k] += r * sample;
   }
@@ -84,7 +88,7 @@ function sistrum(when, volume, pan = 0.2) {
     return Math.min(1, t * 500) * shake * (bright + metal);
   });
 }
-prepare(32 * beat);
+prepare(32 * beat, true);
 for (let bar = 0; bar < 8; bar++) {
   const start = bar * 4 * beat;
   frameDrum(start, 0.16);
@@ -179,7 +183,7 @@ function writeWave(name, targetPeak) {
   wav.write('data', 36);
   wav.writeUInt32LE(left.length * 4, 40);
   for (let i = 0; i < left.length; i++) {
-    const end = name === 'PyramidRunLoop' ? 1 : Math.min(1, (left.length - i - 1) / (rate * 0.022));
+    const end = looping ? 1 : Math.min(1, (left.length - i - 1) / (rate * 0.022));
     wav.writeInt16LE(Math.round(left[i] * gain * end * 32767), 44 + i * 4);
     wav.writeInt16LE(Math.round(right[i] * gain * end * 32767), 46 + i * 4);
   }

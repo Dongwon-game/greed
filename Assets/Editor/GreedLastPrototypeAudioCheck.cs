@@ -506,8 +506,13 @@ namespace GreedLast.Editor
         {
             float volume = Read<float>(ui, "sfxVolume");
             bool playerControls = ui.UsePlayerRunControls;
+            GreedLastRunMusic originalMusic = Read<GreedLastRunMusic>(ui, "runMusic");
+            AudioClip silentClip = AudioClip.Create("isolated_trap_beat", 64, 1, 44100, false);
+            var music = new GreedLastRunMusic(ui.transform, silentClip);
+            var pendingBeat = typeof(GreedLastRunMusic).GetField("pendingAccentAt", BindingFlags.Instance | BindingFlags.NonPublic);
             try
             {
+                Write(ui, "runMusic", music);
                 SetTransientVolume(ui, 0f);
                 for (int mode = 0; mode < 2; mode++)
                 {
@@ -526,20 +531,26 @@ namespace GreedLast.Editor
                     Call(ui, "UpdateRunTimingVisuals");
                     Require(Read<bool>(ui, "lastActivePatternVisual") && !Read<bool>(ui, "targetCuePlayed"),
                         "A fresh first trap must present its entry before its timing cue.");
-                    core.Tick(clock += run.Pattern.CoreSeconds);
+                    core.Tick(clock += run.Pattern.CoreSeconds - 0.06f);
                     ui.RenderRun(run);
                     Call(ui, "UpdateRunTimingVisuals");
                     Require(Read<bool>(ui, "targetCuePlayed"), "The first timing cue must reach its played state.");
+                    // Represent a scheduled beat without submitting an audible clip to the device.
+                    double beatTime = AudioSettings.dspTime + 10d;
+                    pendingBeat.SetValue(music, beatTime);
                     core.HandleInput(run.Pattern.ResponseChannel, clock);
                     ui.RenderRun(run);
                     Require(!run.ActivePattern && run.SuccessCount == 1,
-                        "The publication fixture must resolve one real core judgement.");
+                        "The publication fixture must resolve an early exact core judgement.");
+                    Require((double)pendingBeat.GetValue(music) == beatTime,
+                        "An early exact input must preserve its upcoming beat during live follow-through.");
                     Require(!Read<bool>(ui, "lastActivePatternVisual") && !Read<bool>(ui, "targetCuePlayed"),
                         "An inactive trap publication must rearm entry and target cues before another UI Update.");
                     core.RequestNextPattern(clock += 0.21f);
                     ui.RenderRun(run);
                     Require(run.ActivePattern && !Read<bool>(ui, "lastActivePatternVisual") && !Read<bool>(ui, "targetCuePlayed"),
                         "The next trap must not inherit already-played cues when no UI Update occurred in the gap.");
+                    Require((double)pendingBeat.GetValue(music) < 0d, "The next trap must cancel the preceding reservation.");
                     Call(ui, "UpdateRunTimingVisuals");
                     Require(Read<bool>(ui, "lastActivePatternVisual") && !Read<bool>(ui, "targetCuePlayed"),
                         "The next displayed trap must recover its entry cue.");
@@ -550,15 +561,20 @@ namespace GreedLast.Editor
                     for (int repeat = 0; repeat < 3; repeat++) ui.RenderRun(run);
                     Require(Read<bool>(ui, "lastActivePatternVisual") && Read<bool>(ui, "targetCuePlayed"),
                         "An unchanged active snapshot must not rearm and replay either cue.");
+                    pendingBeat.SetValue(music, AudioSettings.dspTime + 10d);
                     core.TogglePause(clock);
                     ui.RenderRun(run);
                     Require(!Read<bool>(ui, "lastActivePatternVisual") && !Read<bool>(ui, "targetCuePlayed"),
                         "Pause publication must rearm cues even without a paused UI Update.");
+                    Require((double)pendingBeat.GetValue(music) < 0d, "Pause must cancel the pending beat before the next UI Update.");
                 }
                 Debug.Log("Greed trap cue publications passed: clean/detailed real-core exact judgement, inactive-to-next-trap without UI Update, recovered entry/target states, unchanged redraw deduplication and pause publication. Synthetic ticks and private in-memory calibration only; no preferences, audible output, engine FPS or hardware testing.");
             }
             finally
             {
+                Write(ui, "runMusic", originalMusic);
+                music.Dispose();
+                UnityEngine.Object.DestroyImmediate(silentClip);
                 if (ui.UsePlayerRunControls != playerControls) ui.ToggleDevCleanView();
                 SetTransientVolume(ui, volume);
                 ui.Render(GreedLastPrototypeSmokeCheck.BuildUiScreenSnapshot(GreedLastScreenState.LobbyReady, "Lobby", string.Empty, 0));
