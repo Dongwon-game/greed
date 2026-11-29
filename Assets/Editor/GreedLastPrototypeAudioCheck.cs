@@ -506,13 +506,15 @@ namespace GreedLast.Editor
         {
             float volume = Read<float>(ui, "sfxVolume");
             bool playerControls = ui.UsePlayerRunControls;
-            GreedLastRunMusic originalMusic = Read<GreedLastRunMusic>(ui, "runMusic");
+            FieldInfo musicField = Field("runMusic");
+            object originalMusic = musicField.GetValue(ui);
             AudioClip silentClip = AudioClip.Create("isolated_trap_beat", 64, 1, 44100, false);
-            var music = new GreedLastRunMusic(ui.transform, silentClip);
-            var pendingBeat = typeof(GreedLastRunMusic).GetField("pendingAccentAt", BindingFlags.Instance | BindingFlags.NonPublic);
+            var music = (IDisposable)Activator.CreateInstance(musicField.FieldType, BindingFlags.Instance | BindingFlags.NonPublic,
+                null, new object[] { ui.transform, silentClip }, null);
+            var pendingBeat = musicField.FieldType.GetField("pendingAccentAt", BindingFlags.Instance | BindingFlags.NonPublic);
             try
             {
-                Write(ui, "runMusic", music);
+                musicField.SetValue(ui, music);
                 SetTransientVolume(ui, 0f);
                 for (int mode = 0; mode < 2; mode++)
                 {
@@ -572,7 +574,7 @@ namespace GreedLast.Editor
             }
             finally
             {
-                Write(ui, "runMusic", originalMusic);
+                musicField.SetValue(ui, originalMusic);
                 music.Dispose();
                 UnityEngine.Object.DestroyImmediate(silentClip);
                 if (ui.UsePlayerRunControls != playerControls) ui.ToggleDevCleanView();
