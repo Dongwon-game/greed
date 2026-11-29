@@ -17796,7 +17796,7 @@ namespace GreedLast
                 ? snapshot.Phase == GreedLastRunPhase.ClearResolving ? "연습 완료" : "연습 중단"
                 : snapshot.InfiniteMode
                     ? snapshot.Health <= 0 ? "무한모드 종료 · 체력 소진" : "무한모드 정산 완료"
-                    : snapshot.EscapeSucceeded ? "탈출 성공 · 공명핵 회수" : "탈출 실패 · 체력 소진";
+                    : BuildNormalRunOutcomeTitle(snapshot);
             string text = outcome + "\n\n"
                 + snapshot.Score.ToString("N0") + "점 · " + snapshot.Distance.ToString("0.0") + "m"
                 + "\n정확 " + snapshot.SuccessCount + " · Good " + snapshot.GoodCount + " · Miss " + snapshot.MissCount
@@ -17810,6 +17810,14 @@ namespace GreedLast
             if (snapshot.PracticeMode && snapshot.HasTimingRecommendation)
                 text += "\n추천 보정 " + FormatTimingRecommendation(snapshot);
             return text;
+        }
+
+        private static string BuildNormalRunOutcomeTitle(GreedLastRunSnapshot snapshot)
+        {
+            if (snapshot.EscapeSucceeded) return "탈출 성공 · 공명핵 회수";
+            return snapshot.CoreRetrieved
+                ? "공명핵 회수 · 탈출 실패"
+                : snapshot.ChapterIndex + "장 실패 · 공명핵 미회수";
         }
 
         private void CreateMenuDetailScroll(Transform parent)
@@ -24656,8 +24664,8 @@ namespace GreedLast
 
             if (snapshot.Phase == GreedLastRunPhase.FailResolving)
             {
-                titleText.text = snapshot.RefillRun ? "보충 실패" : "탈출 실패";
-                detailText.text = "체력이 0이 되어 탈출이 중단되었습니다.\n다시 시작하거나 로비로 돌아갈 수 있습니다.";
+                titleText.text = snapshot.RefillRun ? "보충 실패" : snapshot.CoreRetrieved ? "탈출 실패" : "탐사 실패";
+                detailText.text = BuildNormalRunOutcomeTitle(snapshot) + "\n체력이 소진되었습니다.\n다시 시작하거나 로비로 돌아갈 수 있습니다.";
                 return;
             }
 

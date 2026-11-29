@@ -898,6 +898,8 @@ namespace GreedLast.Editor
                 state.SetRunCoreTest();
                 core.Enter();
                 RunToFailure(core, latest);
+                Require(Read<Text>(ui, "detailText").text.Contains("공명핵 미회수", StringComparison.Ordinal),
+                    "The first natural failure must report that the player did not recover the core.");
                 Require(latest().Stopped && !latest().SaveEligible && Back()
                     && state.CurrentState == GreedLastScreenState.LobbyReady
                     && Read<int>(backend, "normalFailCount") == 1 && !backend.HasSaveLoadoutCandidate,
@@ -905,6 +907,15 @@ namespace GreedLast.Editor
                 VerifyQuitControl(app, ui, backend, lobby: true);
                 Require(Read<int>(backend, "normalFailCount") == 1,
                     "Repeated lobby back must not duplicate a failed normal record.");
+
+                state.SetRunCoreTest();
+                core.Enter();
+                core.JumpToDevShortcut(GreedLastDevShortcut.AfterCore, Time.realtimeSinceStartup);
+                RunToFailure(core, latest);
+                Require(latest().Stopped && latest().CoreRetrieved && !latest().SaveEligible
+                    && Read<Text>(ui, "detailText").text.Contains("공명핵 회수 · 탈출 실패", StringComparison.Ordinal),
+                    "A natural escape failure must report the recovered core without opening a save candidate.");
+                core.Exit();
 
                 state.SetInfiniteRun("Result back check");
                 core.EnterInfiniteRun();
