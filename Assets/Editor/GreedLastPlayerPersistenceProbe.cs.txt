@@ -87,6 +87,7 @@ namespace GreedLast.PlayerChecks
             public RunClipFrame[] straightRunFrames, corridorCourseFrames;
             public RunClipFrame[] practiceRunFrames, normalRunFrames;
             public string[] corridorCourseResponses;
+            public int corridorCourseResumedTurns;
         }
 
         [Serializable]
@@ -1762,7 +1763,7 @@ namespace GreedLast.PlayerChecks
             Require(EmptySlots() && !backend.HasSaveLoadoutCandidate && Count("normalClearCount") == 0,
                 "The corridor course must begin in an empty test product.");
             Require(PlayerPrefs.GetInt(practiceKey, 0) == 0, "The film must own the onboarding marker from this private product.");
-            result.scope = "Actual first normal trap and rhythm responses. The private fixture schedules the authored left and right rotation patterns next, then allows the next real chapter to advance without another trap until the video ends.";
+            result.scope = "Actual first normal trap and rhythm responses. The private fixture pauses inside the left bend and ahead of the right bend, resumes both, then checks their final course heading.";
             Call(app, "RequestPracticeRun");
             yield return DriveCourse();
             Require(core.IsPracticeComplete && RunState().SuccessCount == 3, "Complete the real practice before filming the ordinary course.");
@@ -1771,7 +1772,7 @@ namespace GreedLast.PlayerChecks
             Require(RunState().Pattern.PatternId.StartsWith("center_sand_perfect", StringComparison.Ordinal),
                 "The actual opening normal trap must be the sand bed.");
 
-            const int rate = OffscreenRunClip.FrameRate, seconds = 10;
+            const int rate = OffscreenRunClip.FrameRate, seconds = 17;
             var frames = new List<RunClipFrame>(rate * seconds);
             var responses = new List<string>(3);
             string[] turns = { "left_rotate_corridor_perfect", "right_rotate_corridor_clutch" };
@@ -1780,13 +1781,39 @@ namespace GreedLast.PlayerChecks
             using (var clip = new OffscreenRunClip(Read<GreedLastRuntimeUi>(app, "runtimeUi"), root))
             {
                 double started = Time.realtimeSinceStartupAsDouble;
+                double pausedUntil = -1;
+                float pausedDistance = 0f;
+                bool pausedLeft = false, pausedRight = false, returningFromPause = false;
                 float leftHeading = 0f, rightContactDistance = 0f;
                 while (frames.Count < rate * seconds)
                 {
                     CheckDeadline();
                     GreedLastRunSnapshot run = RunState();
-                    Require(!run.Paused && !run.Stopped && run.MissCount == 0, "The filmed course must continue without pauses or misses.");
-                    if (run.ChoiceActive && responses.Count == 3)
+                    Require(!run.Stopped && run.MissCount == 0, "The filmed course must continue without misses.");
+                    if (run.Paused)
+                    {
+                        Require(Mathf.Abs(run.Distance - pausedDistance) < 0.001f, "Pausing and the replay countdown must hold turn distance.");
+                        if (!run.ResumeCountdownActive && Time.realtimeSinceStartupAsDouble >= pausedUntil)
+                            Call(app, "RequestToggleRunPause");
+                    }
+                    else if (returningFromPause)
+                    {
+                        returningFromPause = false;
+                        result.corridorCourseResumedTurns++;
+                    }
+                    else if (run.ActivePattern && GreedLastRunCore.IsRotationPattern(run.Pattern)
+                        && ((responses.Count == 1 && !pausedLeft && run.CoreDeltaSeconds >= -0.36f)
+                            || (responses.Count == 2 && !pausedRight && run.ElapsedSeconds >= 0.05f && run.CoreDeltaSeconds <= -0.76f)))
+                    {
+                        Call(app, "RequestToggleRunPause");
+                        Require(RunState().Paused, "Enter pause at the intended stage of the bend.");
+                        pausedLeft |= responses.Count == 1;
+                        pausedRight |= responses.Count == 2;
+                        pausedDistance = RunState().Distance;
+                        pausedUntil = Time.realtimeSinceStartupAsDouble + 0.26;
+                        returningFromPause = true;
+                    }
+                    else if (run.ChoiceActive && responses.Count == 3)
                     {
                         Call(app, "HandleRunChannelInput", GreedLastRunChannel.Left);
                     }
@@ -1822,7 +1849,7 @@ namespace GreedLast.PlayerChecks
                     yield return null;
                 }
                 RunClipFrame last = frames[frames.Count - 1];
-                Require(string.Join(",", responses) == "Center,Left,Right" && leftHeading < -36f
+                Require(string.Join(",", responses) == "Center,Left,Right" && result.corridorCourseResumedTurns == 2 && leftHeading < -36f
                     && Mathf.Abs(last.heading) < 2f && last.distance > rightContactDistance + 5f
                     && last.seconds < seconds + 0.35,
                     "The capture must show the sand, left bend and right bend leading into the next moving section.");

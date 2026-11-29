@@ -41,6 +41,8 @@ namespace GreedLast
         private float renderedRetrieval = -1f;
         private bool renderedRunning;
         private bool trackingTurn;
+        private bool turnWasPaused;
+        private string turnPatternId;
         private float turnElapsed;
 
         internal Texture Texture => target;
@@ -222,15 +224,30 @@ namespace GreedLast
             }
 
             bool isTurn = run.ActivePattern && GreedLastRunCore.IsRotationPattern(run.Pattern);
-            bool enteredTurn = isTurn && (!trackingTurn || run.ElapsedSeconds + 0.05f < turnElapsed);
-            if (enteredTurn)
+            bool sameTurn = isTurn && trackingTurn && turnPatternId == run.Pattern.PatternId;
+            bool rewound = sameTurn && run.ElapsedSeconds + 0.05f < turnElapsed;
+            bool resumedTurn = rewound && turnWasPaused && !run.Paused;
+            bool routeChanged = false;
+            if (isTurn && (!sameTurn || rewound))
             {
                 float contact = distance - run.CoreDeltaSeconds * GreedLastRunCore.RunSpeedMetersPerSecond;
-                route.AddBend(contact, run.Pattern.Channel == GreedLastRunChannel.Left ? -1f : 1f);
+                float direction = run.Pattern.Channel == GreedLastRunChannel.Left ? -1f : 1f;
+                if (resumedTurn)
+                {
+                    // Shift an upcoming turn to the replayed judgement. A bend already underfoot must stay put.
+                    routeChanged = route.MoveUpcomingBend(distance, contact, direction);
+                }
+                else
+                {
+                    route.AddBend(contact, direction);
+                    routeChanged = true;
+                }
             }
             trackingTurn = isTurn;
+            turnWasPaused = isTurn && run.Paused;
+            turnPatternId = isTurn ? run.Pattern.PatternId : null;
             turnElapsed = run.ElapsedSeconds;
-            return reset || enteredTurn;
+            return reset || routeChanged;
         }
 
         private void PlaceModule(int index, float distance)
@@ -1015,6 +1032,15 @@ namespace GreedLast
                 float start = contact - BendLength * 0.5f;
                 if (bends.Count > 0) start = Mathf.Max(start, bends[bends.Count - 1].End);
                 bends.Add(new Bend(start, direction * BendDegrees, Sample(start)));
+            }
+
+            internal bool MoveUpcomingBend(float distance, float contact, float direction)
+            {
+                int last = bends.Count - 1;
+                if (last < 0 || distance > bends[last].Start) return false;
+                bends.RemoveAt(last);
+                AddBend(contact, direction);
+                return true;
             }
 
             internal bool HasBend(float start, float end)

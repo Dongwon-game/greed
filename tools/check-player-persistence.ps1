@@ -353,7 +353,7 @@ try {
         $clipModes += @{Name='straight-run'; ReportField='StraightRunClip'; FrameField='straightRunFrames'; Frames=144; Seconds=12}
     }
     if ($CaptureCorridorCourseClip) {
-        $clipModes += @{Name='corridor-course'; ReportField='CorridorCourseClip'; FrameField='corridorCourseFrames'; Frames=120; Seconds=10}
+        $clipModes += @{Name='corridor-course'; ReportField='CorridorCourseClip'; FrameField='corridorCourseFrames'; Frames=204; Seconds=17}
     }
     foreach ($clipMode in $clipModes) {
         $clipPhase = $clipMode.Name
@@ -372,8 +372,9 @@ try {
             $clip.infiniteRuns -ne 0 -or $clip.growthPoints -ne 0 -or @($clip.uses | Where-Object { $_ -ne 0 }).Count) {
             throw ('The isolated clip must stay muted and produce no gameplay progression: ' + $clipPhase)
         }
-        if ($clipPhase -eq 'corridor-course' -and ($clip.corridorCourseResponses -join ',') -cne 'Center,Left,Right') {
-            throw 'The film must use the real center, left and right judgements.'
+        if ($clipPhase -eq 'corridor-course' -and (($clip.corridorCourseResponses -join ',') -cne 'Center,Left,Right'
+                -or $clip.corridorCourseResumedTurns -ne 2)) {
+            throw 'The film must use the three real judgements and resume both turns.'
         }
         $clipFile = Join-Path $root ($clipPhase + '.avi')
         $report[$clipMode.ReportField] = @{Path=$clipFile; SHA256=(Get-FileHash -LiteralPath $clipFile -Algorithm SHA256).Hash;
