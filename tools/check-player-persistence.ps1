@@ -372,9 +372,10 @@ try {
             $clip.infiniteRuns -ne 0 -or $clip.growthPoints -ne 0 -or @($clip.uses | Where-Object { $_ -ne 0 }).Count) {
             throw ('The isolated clip must stay muted and produce no gameplay progression: ' + $clipPhase)
         }
-        if ($clipPhase -eq 'corridor-course' -and (($clip.corridorCourseResponses -join ',') -cne 'Center,Left,Right'
-                -or $clip.corridorCourseResumedTurns -ne 2)) {
-            throw 'The film must use the three real judgements and resume both turns.'
+        if ($clipPhase -eq 'corridor-course') {
+            if (($clip.corridorCourseResponses -join ',') -cne 'Center,Left,Right' -or $clip.corridorCourseResumedTurns -ne 2) {
+                throw 'The film must use the three real judgements and resume both turns.'
+            }
         }
         $clipFile = Join-Path $root ($clipPhase + '.avi')
         $report[$clipMode.ReportField] = @{Path=$clipFile; SHA256=(Get-FileHash -LiteralPath $clipFile -Algorithm SHA256).Hash;
