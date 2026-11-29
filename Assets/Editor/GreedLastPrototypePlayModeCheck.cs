@@ -1817,8 +1817,9 @@ namespace GreedLast.Editor
                         && run.Health == visible.Health - 1,
                         "A later correct press must not overwrite the visible trap's first wrong input.");
                     report.visibleTrapFirstInputCases++;
-                    yield return TapTouch(Read<Button>(ui, "pauseButton"));
-                    Require(run.Paused, "The live Pause control must open the menu before the return-to-lobby touch.");
+                    yield return null;
+                    Require((bool)Call(app, "TryHandlePauseOrBackKeyboardInput", true, false) && run.Paused,
+                        "The actual Esc command must open the menu before the return-to-lobby touch.");
                     yield return TapTouch(Read<Button>(ui, "returnLobbyButton"));
                     Require(state.CurrentState == GreedLastScreenState.LobbyReady,
                         "The actual pause-menu touch must return from the cue exercise to the lobby.");

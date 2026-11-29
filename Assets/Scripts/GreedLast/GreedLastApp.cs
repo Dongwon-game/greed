@@ -17492,7 +17492,9 @@ namespace GreedLast
             {
                 lastActivePatternVisual = false;
                 targetCuePlayed = false;
-                runMusic?.CancelPendingTrapBeat();
+                // An early response can resolve the trap while its beat is still ahead.
+                // Keep that beat during live follow-through, and replace it when an active trap is presented again.
+                if (ShouldShowActivePatternVisuals(snapshot)) runMusic?.CancelPendingTrapBeat();
                 if (hadPreviousSnapshot && ShouldShowActivePatternVisuals(snapshot)
                     && snapshot.LastResult == GreedLastJudgementResult.None)
                 {
@@ -37733,6 +37735,13 @@ namespace GreedLast
                     PlayLaneCue(warningChannel, warningVolume);
                     PlayRunnerResponseCue(latestRunSnapshot.Pattern);
                 }
+                AudioClip accent = GetInstrumentTimingCue(latestRunSnapshot.Pattern.TimingType);
+                if (accent != null && CanPlaySensoryFeedback)
+                {
+                    // The accompaniment is separate. Plan this accent before an early response can resolve the trap.
+                    float volume = BuildEffectiveSfxVolume(BuildTimingCueVolume(latestRunSnapshot), sfxVolume);
+                    runMusic?.CueTrapBeat(accent, latestRunSnapshot.CoreDeltaSeconds, volume);
+                }
                 trapEntryPulseUntil = Time.unscaledTime + TrapEntryPulseDuration;
                 if (runEntryTrapRevealPending)
                 {
@@ -37746,22 +37755,9 @@ namespace GreedLast
             if (!latestRunSnapshot.Paused && !targetCuePlayed && latestRunSnapshot.CoreDeltaSeconds >= -TargetCueLeadSeconds)
             {
                 GreedLastTimingType timingType = latestRunSnapshot.Pattern.TimingType;
-                AudioClip instrument = timingType switch
+                if (runMusic == null || GetInstrumentTimingCue(timingType) == null)
                 {
-                    GreedLastTimingType.Clutch => instrumentClutchTimingClip,
-                    GreedLastTimingType.Offbeat => instrumentOffbeatTimingClip,
-                    _ => instrumentTimingClip
-                };
-                float timingVolume = BuildTimingCueVolume(latestRunSnapshot);
-                if (instrument != null && runMusic != null)
-                {
-                    // The accompaniment is a separate clock. Schedule the actionable sound at this trap's input center.
-                    if (CanPlaySensoryFeedback)
-                        runMusic.CueTrapBeat(instrument, latestRunSnapshot.CoreDeltaSeconds, BuildEffectiveSfxVolume(timingVolume, sfxVolume));
-                }
-                else
-                {
-                    PlayClip(GetTimingCueClip(timingType), timingVolume);
+                    PlayClip(GetTimingCueClip(timingType), BuildTimingCueVolume(latestRunSnapshot));
                     PlayRunnerResponseCue(latestRunSnapshot.Pattern, BuildTargetActionCueVolume(latestRunSnapshot));
                     PlayVariationTimingCue(latestRunSnapshot);
                 }
@@ -45114,6 +45110,16 @@ namespace GreedLast
                 default:
                     return perfectCueClip;
             }
+        }
+
+        private AudioClip GetInstrumentTimingCue(GreedLastTimingType timingType)
+        {
+            return timingType switch
+            {
+                GreedLastTimingType.Clutch => instrumentClutchTimingClip,
+                GreedLastTimingType.Offbeat => instrumentOffbeatTimingClip,
+                _ => instrumentTimingClip
+            };
         }
 
         private static float BuildTimingCueVolume(GreedLastRunSnapshot snapshot)

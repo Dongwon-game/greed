@@ -1812,6 +1812,8 @@ namespace GreedLast.PlayerChecks
                         pausedDistance = RunState().Distance;
                         pausedUntil = Time.realtimeSinceStartupAsDouble + 0.26;
                         returningFromPause = true;
+                        yield return null;
+                        continue;
                     }
                     else if (run.ChoiceActive && responses.Count == 3)
                     {
@@ -1951,7 +1953,9 @@ namespace GreedLast.PlayerChecks
                 }
                 Require(!requireGround || (Mathf.Abs(frame.cameraDistance - frame.distance) <= 0.001f
                     && frame.footViewportY > 0.08f && frame.footViewportY < 0.38f),
-                    "The camera must follow the same live distance and keep the runner's ground point visible.");
+                    $"The camera must follow the live distance and show the feet: {frame.seconds:F3}s, "
+                    + $"run={frame.distance:F3}, camera={frame.cameraDistance:F3}, y={frame.footViewportY:F3}, "
+                    + $"heading={frame.heading:F2}, paused={frame.paused}, trap={frame.pattern}.");
                 return frame;
             }
 
