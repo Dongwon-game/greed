@@ -476,14 +476,14 @@ try {
             $waitingFrame.timingBoardVisible -or $nextTrapFrame.channel -cne 'Center') {
             throw 'Between practice traps show the waiting hint without a timing board.'
         }
-        $projectedTimingCue = ' · (정박|\d+박 전|다음 박|지금 박|지난 박|늦은 박|조금 늦음|보정 입력 대기|놓침|늦음 · Good 가능)$'
-        foreach ($practice in @(@{Name='trap'; Pattern='left_floor_perfect*'; Key='D/→'},
-            @{Name='practice-center'; Pattern='center_gate_clutch*'; Key='S/↓'},
-            @{Name='practice-right'; Pattern='right_blade_offbeat*'; Key='A/←'})) {
+        $projectedBeat = ' · (지금|\d+박 전|다음 박|지금 박|지난 박|늦은 박|조금 늦음|보정 입력 대기|놓침|늦음 · Good 가능)$'
+        foreach ($practice in @(@{Name='trap'; Pattern='left_floor_perfect*'; Key='D/→'; Timing='정박'},
+            @{Name='practice-center'; Pattern='center_gate_clutch*'; Key='S/↓'; Timing='클러치'},
+            @{Name='practice-right'; Pattern='right_blade_offbeat*'; Key='A/←'; Timing='엇박'})) {
             $view = $render.frames | Where-Object name -CEQ $practice.Name
             if ($view.pattern -cnotlike $practice.Pattern -or !$view.worldTrapVisible -or $view.timingBoardVisible -or
                 !$view.actionCue -or !$view.actionCue.StartsWith($practice.Key + ' · ', [StringComparison]::Ordinal) -or
-                $view.timingGuide -or $view.actionCue -cnotmatch $projectedTimingCue -or
+                $view.timingGuide -or $view.actionCue -cnotmatch (' · ' + $practice.Timing + $projectedBeat) -or
                 [Math]::Abs($view.worldTrapDistance - $view.distance + $view.coreDeltaSeconds * 4.2) -gt 0.03 -or
                 $view.worldTrapViewport.z -le 0) {
                 throw ('The practice cue must identify a real obstacle at the gameplay judgement point: ' + $practice.Name)
@@ -785,15 +785,25 @@ try {
                 $rightContact.comboToPausePixels -le 0 -or $rightContact.comboTextToPipsPixels -le 0) {
                 throw 'The high-combo label must fit on one line with room for the reward pips and pause button.'
             }
+            for ($index = 0; $index -lt $result.frames.Count; $index += 3) {
+                $far = $result.frames[$index]
+                $near = $result.frames[$index + 1]
+                $contact = $result.frames[$index + 2]
+                if ($far.worldTrapViewport.z -le $near.worldTrapViewport.z -or
+                    $near.worldTrapViewport.z -le $contact.worldTrapViewport.z -or $contact.worldTrapViewport.z -le 0) {
+                    throw ('The world trap must advance in perspective: ' + $far.name)
+                }
+            }
             $report.InfiniteFrames = @($result.frames | ForEach-Object {
-                $showsTimingCue = if ($_.worldTrapVisible) {
-                    !$_.timingGuide -and $_.actionCue -cmatch $projectedTimingCue
-                } else {
-                    $_.timingGuide -cmatch '정확 ±'
+                $timing = switch -Wildcard ($_.pattern) {
+                    '*_clutch_*' { '클러치' }
+                    '*_offbeat_*' { '엇박' }
+                    default { '정박' }
                 }
                 if ($_.width -ne $frameWidth -or $_.height -ne $frameHeight -or
-                    [string]::IsNullOrWhiteSpace($_.pattern) -or $_.paused -or $_.misses -ne 0 -or
-                    !$showsTimingCue -or ![string]::IsNullOrEmpty($_.judgementFeedback) -or $_.exitSlotAlpha -ne 0) {
+                    [string]::IsNullOrWhiteSpace($_.pattern) -or $_.paused -or $_.misses -ne 0 -or !$_.worldTrapVisible -or
+                    $_.timingBoardVisible -or $_.timingGuide -or $_.actionCue -cnotmatch (' · ' + $timing + $projectedBeat) -or
+                    ![string]::IsNullOrEmpty($_.judgementFeedback) -or $_.exitSlotAlpha -ne 0) {
                     throw ('Invalid live infinite trap frame: ' + $_.name)
                 }
                 if ([Math]::Abs($_.progressRoll) -gt 0.01 -or [Math]::Abs($_.judgementRoll) -gt 0.01 -or
@@ -807,7 +817,7 @@ try {
                     CorridorRoll=$_.corridorRoll; ProgressRoll=$_.progressRoll;
                     JudgementRoll=$_.judgementRoll; PauseRoll=$_.pauseRoll;
                     MotionComfortEnabled=$_.motionComfortEnabled;
-                    ActionCue=$_.actionCue; TimingGuide=$_.timingGuide;
+                    ActionCue=$_.actionCue; TimingGuide=$_.timingGuide; WorldTrapVisible=$_.worldTrapVisible;
                     ComboBadge=$_.comboBadge; ComboBadgeLines=$_.comboBadgeLines;
                     ComboToPausePixels=$_.comboToPausePixels; ComboTextToPipsPixels=$_.comboTextToPipsPixels;
                     ExitSlotAlpha=$_.exitSlotAlpha;

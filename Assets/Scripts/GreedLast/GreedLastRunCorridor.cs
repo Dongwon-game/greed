@@ -253,8 +253,6 @@ namespace GreedLast
             {
                 if (trap.MatchesTemplate(pattern.PatternId)) return trap;
             }
-            if (run.InfiniteMode) return null;
-
             bool right = pattern.Channel == GreedLastRunChannel.Right;
             if (GreedLastRunCore.IsRotationPattern(pattern)) return courseTraps[right ? 9 : 8];
             int channel = Mathf.Clamp((int)pattern.Channel - 1, 0, 2);

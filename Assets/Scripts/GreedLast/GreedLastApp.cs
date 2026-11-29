@@ -37880,7 +37880,7 @@ namespace GreedLast
             string cue = projectedTrap
                 ? BuildActiveActionCueInputHintForPlatform(snapshot.Pattern, DevToolsEnabled,
                     IsRuntimeRotationTiltAvailable(), Application.isMobilePlatform) + " · " + BuildActiveActionResponseLabel(snapshot.Pattern)
-                    + " · " + BuildCompactTimingGuideBeat(snapshot)
+                    + " · " + BuildProjectedTimingGuide(snapshot)
                 : compact
                 ? GetCompactActiveActionCueText(snapshot, DevToolsEnabled, IsRuntimeRotationTiltAvailable())
                 : BuildActiveActionCueText(snapshot);
@@ -48306,6 +48306,18 @@ namespace GreedLast
             if (snapshot.CoreDeltaSeconds > snapshot.Pattern.SuccessWindowSeconds) return "늦음 · Good 가능";
             return Mathf.Abs(snapshot.CoreDeltaSeconds) <= BuildCenterHitWindow(snapshot.Pattern)
                 ? "정박" : BuildActivePatternBeatCue(snapshot);
+        }
+
+        private static string BuildProjectedTimingGuide(GreedLastRunSnapshot snapshot)
+        {
+            string type = snapshot.Pattern.TimingType switch
+            {
+                GreedLastTimingType.Clutch => "클러치",
+                GreedLastTimingType.Offbeat => "엇박",
+                _ => "정박"
+            };
+            string beat = BuildCompactTimingGuideBeat(snapshot);
+            return type + " · " + (beat == "정박" ? "지금" : beat);
         }
 
         private static string BuildCompactTimingGuideLabelFromBeat(string beat, int windowMs)
