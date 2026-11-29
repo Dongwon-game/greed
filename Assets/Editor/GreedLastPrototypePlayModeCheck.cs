@@ -3111,10 +3111,18 @@ namespace GreedLast.Editor
                                     yield return TapTouch(Read<Button[]>(ui, "laneButtons")[(int)run.Pattern.ResponseChannel - 1]);
                                 yield return null;
                             }
+                            Button resultAction = Read<Button>(ui, "nextPatternButton");
+                            deadline = Time.realtimeSinceStartup + 3f;
+                            while (!resultAction.isActiveAndEnabled || !resultAction.IsInteractable())
+                            {
+                                Require(run.Stopped && Time.realtimeSinceStartup < deadline,
+                                    "The post-practice result command must become visible after the final runner motion.");
+                                yield return null;
+                            }
                             Require(run.PracticeMode && run.SuccessCount == 3 && run.GoodCount == 0 && run.MissCount == 0
-                                && Read<Button>(ui, "nextPatternButton").GetComponentInChildren<Text>().text == "저장 후보 확인 (Enter)",
+                                && resultAction.GetComponentInChildren<Text>().text == "저장 후보 확인 (Enter)",
                                 "A real first-perfect practice must name the retained candidate instead of promising a new run.");
-                            yield return TapTouch(Read<Button>(ui, "nextPatternButton"));
+                            yield return TapTouch(resultAction);
                             Require(state.CurrentState == GreedLastScreenState.SaveLoadoutDraft
                                 && backend.HasSaveLoadoutCandidate && Read<bool>(app, "saveDraftRequiresExplicitSlotChoice")
                                 && !Read<Button>(ui, "nextPatternButton").IsInteractable() && PlayerPrefs.GetString(key) == before,
