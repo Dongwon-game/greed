@@ -300,6 +300,12 @@ namespace GreedLast.Editor
             if (!SessionState.GetBool(GreedLastApp.EditorPlayModeCheckKey, false)) return;
             if (state == PlayModeStateChange.EnteredPlayMode)
             {
+                if (Application.isBatchMode && Application.companyName == "GreedLastPrototypeChecks"
+                    && Application.productName.StartsWith("EngineLoop-", StringComparison.Ordinal))
+                {
+                    // The exported editor fixture has its own process. Leave the user's editor audio untouched.
+                    AudioListener.volume = 0f;
+                }
                 SessionState.SetString(Prefix + "driverStartDeadline", DateTime.UtcNow.AddSeconds(15).ToString("O"));
                 var driver = new GameObject("GreedLastEngineLifecycleCheck").AddComponent<Driver>();
                 UnityEngine.Object.DontDestroyOnLoad(driver.gameObject);
