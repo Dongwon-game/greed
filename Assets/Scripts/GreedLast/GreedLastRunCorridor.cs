@@ -292,7 +292,9 @@ namespace GreedLast
         private bool RefreshTraps(GreedLastRunSnapshot run, float distance)
         {
             WorldTrap selected = run.ActivePattern ? SelectTrap(run) : null;
-            return RefreshTrapSet(traps, selected, run, distance) | RefreshTrapSet(courseTraps, selected, run, distance);
+            bool clearPassedTraps = distance < renderedDistance || run.ChoiceActive || run.StartCountdownActive;
+            return RefreshTrapSet(traps, selected, run, distance, clearPassedTraps)
+                | RefreshTrapSet(courseTraps, selected, run, distance, clearPassedTraps);
         }
 
         private WorldTrap SelectTrap(GreedLastRunSnapshot run)
@@ -314,13 +316,13 @@ namespace GreedLast
             }
         }
 
-        private bool RefreshTrapSet(WorldTrap[] set, WorldTrap selected, GreedLastRunSnapshot run, float distance)
+        private bool RefreshTrapSet(WorldTrap[] set, WorldTrap selected, GreedLastRunSnapshot run, float distance, bool clearPassedTraps)
         {
             bool changed = false;
             foreach (WorldTrap trap in set)
             {
                 bool wasVisible = trap.Root.gameObject.activeSelf;
-                if (distance < renderedDistance)
+                if (clearPassedTraps)
                 {
                     trap.Root.gameObject.SetActive(false);
                     trap.Tracking = false;

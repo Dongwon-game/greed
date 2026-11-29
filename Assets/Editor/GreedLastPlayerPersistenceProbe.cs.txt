@@ -176,7 +176,7 @@ namespace GreedLast.PlayerChecks
             public int exitSlotAlpha, judgementAlpha, actionCueLines;
             public bool paused, opening, resuming, motionComfortEnabled, sandTrapVisible, worldTrapVisible, previousPillarVisible;
             public bool trapTelegraphVisible;
-            public bool timingBoardVisible;
+            public bool timingBoardVisible, rewardPipsVisible;
         }
 
         [Serializable]
@@ -2260,6 +2260,7 @@ namespace GreedLast.PlayerChecks
                 int comboLines = comboText.Length > 0 ? comboBadge.cachedTextGenerator.lineCount : 0;
                 float comboToPausePixels = 0f;
                 float comboTextToPipsPixels = 0f;
+                bool rewardPipsVisible = false;
                 int exitSlotAlpha = ((Color32)Read<Image[]>(ui, "straightRunExitSlotPieces")[0].color).a;
                 if (name == "finish-escape" || name == "infinite-right-rotation-contact")
                 {
@@ -2292,8 +2293,10 @@ namespace GreedLast.PlayerChecks
                         if (pip.isActiveAndEnabled && pip.color.a > 0.01f)
                             pipTop = Mathf.Max(pipTop, ScreenY(camera, pip.rectTransform, pip.rectTransform.rect.yMax));
                     }
-                    Require(!float.IsNegativeInfinity(pipTop), "The high-combo comparison must show the reward pips.");
-                    comboTextToPipsPixels = textBottom - pipTop;
+                    rewardPipsVisible = !float.IsNegativeInfinity(pipTop);
+                    Require(rewardPipsVisible == (run.PrecisionStreak > 0),
+                        "Reward pips must match the live precision streak: " + name + " streak=" + run.PrecisionStreak);
+                    if (rewardPipsVisible) comboTextToPipsPixels = textBottom - pipTop;
                 }
                 if (respondAfterRender)
                 {
@@ -2338,6 +2341,7 @@ namespace GreedLast.PlayerChecks
                     feedbackFlashAlpha = feedbackFlashAlpha,
                     comboBadge = comboText, comboBadgeLines = comboLines,
                     comboToPausePixels = comboToPausePixels, comboTextToPipsPixels = comboTextToPipsPixels,
+                    rewardPipsVisible = rewardPipsVisible,
                     exitSlotAlpha = exitSlotAlpha,
                     sandTrapVisible = sandTrapVisible, sandTrapViewportY = sandTrapVisible ? trapViewport.y : 0f,
                     sandTrapDistance = sandTrapVisible ? trapDistance : 0f,
@@ -2496,7 +2500,11 @@ namespace GreedLast.PlayerChecks
                     }
                     else if (finishFrames.Count == 3 && run.Phase == GreedLastRunPhase.EscapeRunning
                         && run.ActivePattern && !run.Paused && !run.CountdownActive && run.CoreRetrieved)
-                        yield return CaptureFrame("finish-escape", finishFrames, film: film);
+                    {
+                        var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+                        if (Time.unscaledTime >= Read<float>(ui, "stageTransitionUntil"))
+                            yield return CaptureFrame("finish-escape", finishFrames, settleSeconds: 0f);
+                    }
                     now = Time.realtimeSinceStartup;
                     run = RunState();
                 }

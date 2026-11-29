@@ -15948,6 +15948,7 @@ namespace GreedLast
         private const int FocusStateTimerPipCount = 5;
         private const float FocusStateActivationPulseDuration = 0.48f;
         private const float StageTransitionBannerDuration = 1.35f;
+        private const float EscapeOpeningBannerDuration = 0.74f;
         private const float StageTransitionAfterChoiceDelay = 0.14f;
         private const int JudgementHistoryCapacity = 5;
         private const float JudgementHistoryPulseDuration = 0.28f;
@@ -31401,9 +31402,10 @@ namespace GreedLast
             stageTransitionColor = BuildRunAtmosphereAccent(snapshot);
             float now = Time.unscaledTime;
             stageTransitionStartedAt = now + BuildStageTransitionStartDelay(choiceConfirmationUntil - now);
-            stageTransitionUntil = stageTransitionStartedAt + StageTransitionBannerDuration;
-            stageTransitionCuePending = true;
             stageTransitionCueEscape = snapshot.Phase == GreedLastRunPhase.EscapeRunning;
+            stageTransitionUntil = stageTransitionStartedAt
+                + (stageTransitionCueEscape ? EscapeOpeningBannerDuration : StageTransitionBannerDuration);
+            stageTransitionCuePending = true;
         }
 
         private static float BuildStageTransitionStartDelay(float choiceConfirmationRemainingSeconds)
