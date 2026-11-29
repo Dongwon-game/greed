@@ -172,7 +172,7 @@ namespace GreedLast.PlayerChecks
             public float sandTrapDistance, sandTrapViewportY;
             public float worldTrapDistance;
             public Vector3 worldTrapViewport;
-            public int exitSlotAlpha, judgementAlpha;
+            public int exitSlotAlpha, judgementAlpha, actionCueLines;
             public bool paused, opening, resuming, motionComfortEnabled, sandTrapVisible, worldTrapVisible, previousPillarVisible;
             public bool trapTelegraphVisible;
             public bool timingBoardVisible;
@@ -2219,7 +2219,8 @@ namespace GreedLast.PlayerChecks
                 float judgementRoll = SignedRoll(judgement);
                 float pauseRoll = SignedRoll(Read<Button>(ui, "pauseButton").transform);
                 bool motionComfortEnabled = Read<bool>(ui, "motionComfortEnabled");
-                string actionCue = VisibleText(Read<Text>(ui, "activeActionCueText"));
+                Text actionLabel = Read<Text>(ui, "activeActionCueText");
+                string actionCue = VisibleText(actionLabel);
                 string timingGuide = VisibleText(Read<Text>(ui, "timingGuideText"));
                 string judgementFeedback = VisibleText(Read<Text>(ui, "judgementFeedbackText"));
                 int feedbackFlashAlpha = ((Color32)Read<Image>(ui, "feedbackFlash").color).a;
@@ -2296,7 +2297,8 @@ namespace GreedLast.PlayerChecks
                 frames.Add(new Frame { name = name, utc = capturedUtc,
                     width = texture.width, height = texture.height,
                     sampledColors = colors.Count, graphicsDevice = SystemInfo.graphicsDeviceType.ToString(),
-                    actionCue = actionCue, timingGuide = timingGuide, judgementFeedback = judgementFeedback,
+                    actionCue = actionCue, actionCueLines = actionCue.Length == 0 ? 0 : actionLabel.cachedTextGenerator.lineCount,
+                    timingGuide = timingGuide, judgementFeedback = judgementFeedback,
                     titleText = VisibleText(stageTitle), primaryResultLabel = primaryResultLabel,
                     primaryResultFontSize = primaryResultFontSize, primaryResultFontCap = primaryResultFontCap,
                     progressText = VisibleText(progress), progressToTitlePixels = progressToTitlePixels,

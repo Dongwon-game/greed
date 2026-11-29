@@ -487,7 +487,7 @@ try {
             $view = $render.frames | Where-Object name -CEQ $practice.Name
             if ($view.pattern -cnotlike $practice.Pattern -or !$view.worldTrapVisible -or $view.timingBoardVisible -or
                 !$view.actionCue -or !$view.actionCue.StartsWith($practice.Key + ' · ', [StringComparison]::Ordinal) -or
-                $view.timingGuide -or $view.actionCue -cnotmatch (' · ' + $practice.Timing + $projectedBeat) -or
+                $view.actionCueLines -ne 1 -or $view.timingGuide -or $view.actionCue -cnotmatch (' · ' + $practice.Timing + $projectedBeat) -or
                 [Math]::Abs($view.worldTrapDistance - $view.distance + $view.coreDeltaSeconds * 4.2) -gt 0.03 -or
                 $view.worldTrapViewport.z -le 0) {
                 throw ('The practice cue must identify a real obstacle at the gameplay judgement point: ' + $practice.Name)
@@ -815,7 +815,7 @@ try {
                 }
                 if ($_.width -ne $frameWidth -or $_.height -ne $frameHeight -or
                     [string]::IsNullOrWhiteSpace($_.pattern) -or $_.paused -or $_.misses -ne 0 -or !$_.worldTrapVisible -or
-                    $_.timingBoardVisible -or $_.timingGuide -or $_.actionCue -cnotmatch (' · ' + $timing + $projectedBeat) -or
+                    $_.timingBoardVisible -or $_.timingGuide -or $_.actionCueLines -ne 1 -or $_.actionCue -cnotmatch (' · ' + $timing + $projectedBeat) -or
                     ![string]::IsNullOrEmpty($_.judgementFeedback) -or $_.exitSlotAlpha -ne 0) {
                     throw ('Invalid live infinite trap frame: ' + $_.name)
                 }
@@ -830,7 +830,7 @@ try {
                     CorridorRoll=$_.corridorRoll; ProgressRoll=$_.progressRoll;
                     JudgementRoll=$_.judgementRoll; PauseRoll=$_.pauseRoll;
                     MotionComfortEnabled=$_.motionComfortEnabled;
-                    ActionCue=$_.actionCue; TimingGuide=$_.timingGuide; WorldTrapVisible=$_.worldTrapVisible;
+                    ActionCue=$_.actionCue; ActionCueLines=$_.actionCueLines; TimingGuide=$_.timingGuide; WorldTrapVisible=$_.worldTrapVisible;
                     TrapTelegraphVisible=$_.trapTelegraphVisible;
                     ComboBadge=$_.comboBadge; ComboBadgeLines=$_.comboBadgeLines;
                     ComboToPausePixels=$_.comboToPausePixels; ComboTextToPipsPixels=$_.comboTextToPipsPixels;
