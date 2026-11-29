@@ -101,6 +101,7 @@ namespace GreedLast.PlayerChecks
             public int chapter, successes, misses;
             public bool paused, resumeCountdown, worldTrapVisible, timingBoardVisible, runnerInScene, practiceResultVisible;
             public bool corePickupVisible;
+            public bool trapTelegraphVisible;
             public string pattern, runPhase, choice, avoidance, channel;
         }
 
@@ -173,6 +174,7 @@ namespace GreedLast.PlayerChecks
             public Vector3 worldTrapViewport;
             public int exitSlotAlpha, judgementAlpha;
             public bool paused, opening, resuming, motionComfortEnabled, sandTrapVisible, worldTrapVisible, previousPillarVisible;
+            public bool trapTelegraphVisible;
             public bool timingBoardVisible;
         }
 
@@ -1906,8 +1908,11 @@ namespace GreedLast.PlayerChecks
                     channel = run.ActivePattern ? run.Pattern.ResponseChannel.ToString() : string.Empty
                 };
                 if (run.ActivePattern)
+                {
                     frame.worldTrapVisible = corridor.TryGetTrapProjection(run.Pattern.PatternId,
                         out frame.worldTrapDistance, out frame.worldTrapViewport);
+                    frame.trapTelegraphVisible = corridor.IsTrapTelegraphVisible(run.Pattern.PatternId);
+                }
                 if (runnerSkin != null)
                 {
                     frame.runnerInScene = runnerSkin.enabled && runnerSkin.gameObject.activeInHierarchy && runnerSkin.bones.Length > 0;
@@ -2304,6 +2309,7 @@ namespace GreedLast.PlayerChecks
                     sandTrapVisible = sandTrapVisible, sandTrapViewportY = sandTrapVisible ? trapViewport.y : 0f,
                     sandTrapDistance = sandTrapVisible ? trapDistance : 0f,
                     worldTrapVisible = worldTrapVisible, worldTrapDistance = trapDistance, worldTrapViewport = trapViewport,
+                    trapTelegraphVisible = worldTrapVisible && corridor.IsTrapTelegraphVisible(run.Pattern.PatternId),
                     timingBoardVisible = judgementImage.GetComponent<CanvasGroup>().alpha > 0f
                         || Read<RawImage>(ui, "trapIllustration").enabled,
                     previousPillarVisible = previousPillarVisible,

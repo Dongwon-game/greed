@@ -13,6 +13,7 @@ namespace GreedLast
         private const int CorridorLayer = 31;
         private static readonly int ModuleDistanceProperty = Shader.PropertyToID("_CorridorStart");
         private static readonly int TrapWarningProperty = Shader.PropertyToID("_TrapWarning");
+        private static readonly int TrapTelegraphProperty = Shader.PropertyToID("_TrapTelegraph");
 
         private readonly GameObject stage;
         private readonly Camera camera;
@@ -20,6 +21,7 @@ namespace GreedLast
         private readonly Material stone;
         private readonly Mesh moduleMesh;
         private readonly Mesh resonanceMesh;
+        private readonly Mesh warningMarkMesh;
         private readonly Transform resonanceCore;
         private readonly WorldTrap[] traps;
         private readonly WorldTrap[] courseTraps;
@@ -82,6 +84,7 @@ namespace GreedLast
             resonanceMesh = BuildResonanceCore();
             resonanceCore = CreateStoneMesh("Resonance core pickup", resonanceMesh);
             resonanceCore.gameObject.SetActive(false);
+            warningMarkMesh = BuildWarningInlay();
             moduleMesh = BuildModule();
             moduleVertices = moduleMesh.vertices;
             curvedVertices = new Vector3[moduleVertices.Length];
@@ -94,13 +97,21 @@ namespace GreedLast
                 CreateTrap("right_pillar_clutch", "Right hanging pillar", BuildHangingPillar(), new Vector3(0.65f, 1.43f, 0f),
                     Vector3.up * 0.95f, Vector3.up * 3.8f, 2.6f),
                 CreateTrap("left_blade_offbeat", "Left wall blade", BuildWallBlade(-1f), new Vector3(-0.20f, 1.29f, 0f),
-                    Vector3.left * 0.85f, Vector3.left * 3.8f, 2.6f),
+                    Vector3.left * 0.85f, Vector3.left * 3.8f, 2.6f, BuildBladeHousing(-1f)),
                 CreateTrap("left_floor_perfect", "Left floor spikes", BuildFloorSpikes(), new Vector3(-0.42f, 0.64f, 0f),
                     Vector3.down * 0.66f, Vector3.down * 0.72f, 2.6f, BuildSpikeHousing()),
                 CreateTrap("center_gate_clutch", "Center pressure gate", BuildPressureGate(), new Vector3(0f, 1.38f, 0f),
                     Vector3.up * 2.70f, Vector3.up * 3.6f, 2.6f, BuildGateHousing()),
                 CreateTrap("right_blade_offbeat", "Right wall blade", BuildWallBlade(1f), new Vector3(0.20f, 1.29f, 0f),
-                    Vector3.right * 2.46f, Vector3.right * 3.8f, 2.6f, BuildBladeHousing(1f))
+                    Vector3.right * 2.46f, Vector3.right * 3.8f, 2.6f, BuildBladeHousing(1f)),
+                CreateTrap("center_weight_perfect", "Resonating weight plate", BuildWeightPlate(), new Vector3(0f, 0.59f, 0f),
+                    Vector3.down * 0.58f, Vector3.down * 0.65f, 2.6f),
+                CreateTrap("center_guard_clutch", "Center stone guardian", BuildStoneGuardian(0f), new Vector3(0f, 1.38f, 0f),
+                    Vector3.up * 2.55f, Vector3.up * 3.6f, 2.6f, BuildGateHousing()),
+                CreateTrap("right_guard_clutch", "Right stone guardian", BuildStoneGuardian(0.68f), new Vector3(0.68f, 1.38f, 0f),
+                    Vector3.up * 2.55f, Vector3.up * 3.6f, 2.6f, BuildGateHousing(0.68f)),
+                CreateTrap("center_falsebeat_offbeat", "Center offbeat steps", BuildFalsebeatSteps(), new Vector3(0f, 0.61f, 0f),
+                    Vector3.down * 0.61f, Vector3.down * 0.65f, 2.6f)
             };
             courseTraps = new[]
             {
@@ -321,11 +332,21 @@ namespace GreedLast
                     float warning = active
                         ? Mathf.Clamp01(1f - Mathf.Abs(run.CoreDeltaSeconds) / Mathf.Max(0.01f, run.Pattern.GoodWindowSeconds))
                         : 0f;
-                    if (spawned || trap.Warning != warning)
+                    float telegraph = active && run.CoreDeltaSeconds < -0.07f
+                        ? Mathf.Lerp(0.28f, 0.95f, Mathf.InverseLerp(-1.18f, -0.25f, run.CoreDeltaSeconds))
+                            * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.07f, -0.23f, run.CoreDeltaSeconds))
+                        : 0f;
+                    if (spawned || trap.Warning != warning || trap.Telegraph != telegraph)
                     {
                         changed = true;
                         trap.Warning = warning;
-                        SetStonePosition(trap.Moving, trap.Distance, warning);
+                        trap.Telegraph = telegraph;
+                        SetStonePosition(trap.Moving, trap.Distance, warning, trap.Mark == null ? telegraph : 0f);
+                        if (trap.Mark != null)
+                        {
+                            trap.Mark.gameObject.SetActive(telegraph > 0f);
+                            SetStonePosition(trap.Mark, trap.Distance, telegraph: telegraph);
+                        }
                     }
                 }
                 changed |= wasVisible != trap.Root.gameObject.activeSelf;
@@ -337,6 +358,15 @@ namespace GreedLast
         {
             return TryGetTrapProjection(traps, patternId, out distance, out viewport)
                 || TryGetTrapProjection(courseTraps, patternId, out distance, out viewport);
+        }
+
+        internal bool IsTrapTelegraphVisible(string patternId)
+        {
+            foreach (WorldTrap trap in traps)
+                if (trap.Tracking && trap.PatternId == patternId && trap.Telegraph > 0f) return true;
+            foreach (WorldTrap trap in courseTraps)
+                if (trap.Tracking && trap.PatternId == patternId && trap.Telegraph > 0f) return true;
+            return false;
         }
 
         private bool TryGetTrapProjection(WorldTrap[] set, string patternId, out float distance, out Vector3 viewport)
@@ -368,7 +398,23 @@ namespace GreedLast
                 frame = CreateStoneMesh("Housing", housing);
                 frame.SetParent(root, false);
             }
-            return new WorldTrap(pattern, root, moving, frame, featurePoint, approachOffset, retreatOffset, retreatDistance);
+            Transform mark = null;
+            if (approachOffset != Vector3.zero || featurePoint.y < 0.05f)
+            {
+                mark = CreateStoneMesh("Carved warning mark", warningMarkMesh);
+                mark.SetParent(root, false);
+                if (approachOffset.x != 0f)
+                {
+                    float side = Mathf.Sign(approachOffset.x);
+                    mark.SetLocalPositionAndRotation(new Vector3(side * 2.90f, 1.30f, -0.30f), Quaternion.Euler(0f, 0f, side * 90f));
+                }
+                else if (approachOffset.y > 0f)
+                    mark.SetLocalPositionAndRotation(new Vector3(featurePoint.x, 4.14f, -0.42f), Quaternion.Euler(180f, 0f, 0f));
+                else
+                    mark.localPosition = new Vector3(featurePoint.x, 0.019f, -0.96f);
+                mark.gameObject.SetActive(false);
+            }
+            return new WorldTrap(pattern, root, moving, frame, mark, featurePoint, approachOffset, retreatOffset, retreatDistance);
         }
 
         private sealed class WorldTrap
@@ -380,19 +426,21 @@ namespace GreedLast
             internal readonly Transform Root;
             internal readonly Transform Moving;
             internal readonly Transform Housing;
+            internal readonly Transform Mark;
             internal readonly Vector3 FeaturePoint;
             internal readonly float RetreatDistance;
             internal RunRoute.Pose Anchor;
             internal bool Tracking;
-            internal float Elapsed, Distance, Warning;
+            internal float Elapsed, Distance, Warning, Telegraph;
 
-            internal WorldTrap(string pattern, Transform root, Transform moving, Transform housing, Vector3 featurePoint,
+            internal WorldTrap(string pattern, Transform root, Transform moving, Transform housing, Transform mark, Vector3 featurePoint,
                 Vector3 approachOffset, Vector3 retreatOffset, float retreatDistance)
             {
                 Template = pattern;
                 Root = root;
                 Moving = moving;
                 Housing = housing;
+                Mark = mark;
                 FeaturePoint = featurePoint;
                 this.approachOffset = approachOffset;
                 this.retreatOffset = retreatOffset;
@@ -412,10 +460,11 @@ namespace GreedLast
             }
         }
 
-        private void SetStonePosition(Transform piece, float distance, float warning = 0f)
+        private void SetStonePosition(Transform piece, float distance, float warning = 0f, float telegraph = 0f)
         {
             stonePosition.SetFloat(ModuleDistanceProperty, distance);
             stonePosition.SetFloat(TrapWarningProperty, warning);
+            stonePosition.SetFloat(TrapTelegraphProperty, telegraph);
             piece.GetComponent<MeshRenderer>().SetPropertyBlock(stonePosition);
         }
 
@@ -438,6 +487,7 @@ namespace GreedLast
             UnityEngine.Object.Destroy(stone);
             UnityEngine.Object.Destroy(moduleMesh);
             UnityEngine.Object.Destroy(resonanceMesh);
+            UnityEngine.Object.Destroy(warningMarkMesh);
             foreach (Mesh mesh in curvedMeshes)
                 if (mesh != null) UnityEngine.Object.Destroy(mesh);
             DestroyTrapMeshes(traps);
@@ -557,6 +607,31 @@ namespace GreedLast
             return mesh.Finish();
         }
 
+        private static Mesh BuildWarningInlay()
+        {
+            var mesh = new StoneGeometry();
+            var copper = new Color32(36, 107, 97, 255);
+            var origin = new Vector3(0f, 0.002f, 0f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var front = origin + Vector3.forward * 0.38f;
+                var corner = origin + Vector3.right * (side * 0.69f);
+                var back = origin + Vector3.back * 0.38f;
+                var inset = origin + Vector3.right * (side * 0.52f);
+                if (side < 0)
+                {
+                    mesh.Triangle(back, corner, inset, copper);
+                    mesh.Triangle(inset, corner, front, copper);
+                }
+                else
+                {
+                    mesh.Triangle(inset, corner, back, copper);
+                    mesh.Triangle(front, corner, inset, copper);
+                }
+            }
+            return mesh.Finish();
+        }
+
         private static Mesh BuildSandTrap()
         {
             var mesh = new StoneGeometry();
@@ -648,6 +723,61 @@ namespace GreedLast
             mesh.Box(new Vector3(x, 0.44f, 0.07f), new Vector3(2.81f, 0.13f, 1.10f), rim);
             for (int i = -1; i <= 1; i++)
                 mesh.Box(new Vector3(x + i * 0.81f, 0.55f, 0.07f), new Vector3(0.70f, 0.12f, 0.82f), Shade(stone, 1.14f));
+            return mesh.Finish();
+        }
+
+        private static Mesh BuildWeightPlate()
+        {
+            var mesh = new StoneGeometry();
+            var stone = new Color32(131, 110, 79, 255);
+            var bronze = new Color32(183, 124, 61, 255);
+            mesh.Box(new Vector3(0f, 0.15f, 0f), new Vector3(3.35f, 0.28f, 1.32f), Shade(stone, 0.66f));
+            mesh.Box(new Vector3(0f, 0.36f, 0f), new Vector3(2.74f, 0.27f, 0.96f), stone);
+            mesh.PavingStone(new Vector3(0f, 0.55f, 0f), 2.86f, 1.06f, Shade(stone, 1.12f));
+            for (int side = -1; side <= 1; side += 2)
+            {
+                mesh.Box(new Vector3(side * 1.34f, 0.565f, 0f), new Vector3(0.09f, 0.030f, 0.88f), bronze);
+                mesh.Box(new Vector3(side * 0.92f, 0.47f, -0.49f), new Vector3(0.39f, 0.14f, 0.12f), bronze);
+            }
+            mesh.Box(new Vector3(0f, 0.571f, 0f), new Vector3(0.69f, 0.035f, 0.51f), bronze);
+            return mesh.Finish();
+        }
+
+        private static Mesh BuildStoneGuardian(float x)
+        {
+            var mesh = new StoneGeometry();
+            var stone = new Color32(127, 105, 84, 255);
+            var bronze = new Color32(170, 120, 66, 255);
+            var enamel = new Color32(55, 127, 112, 255);
+            mesh.Box(new Vector3(x, 1.60f, 0f), new Vector3(4.0f, 0.47f, 0.78f), stone);
+            mesh.Box(new Vector3(x, 1.41f, -0.37f), new Vector3(4.07f, 0.10f, 0.12f), bronze);
+            mesh.Box(new Vector3(x, 2.39f, 0.05f), new Vector3(1.74f, 1.30f, 0.83f), Shade(stone, 0.91f));
+            mesh.Box(new Vector3(x, 3.25f, -0.08f), new Vector3(0.99f, 0.98f, 0.94f), stone);
+            mesh.Box(new Vector3(x, 3.78f, -0.07f), new Vector3(1.21f, 0.22f, 0.97f), bronze);
+            mesh.Box(new Vector3(x, 3.20f, -0.57f), new Vector3(0.18f, 0.28f, 0.10f), Shade(stone, 1.12f));
+            for (int side = -1; side <= 1; side += 2)
+            {
+                mesh.Box(new Vector3(x + side * 1.18f, 2.26f, 0.02f), new Vector3(0.53f, 1.27f, 0.85f), stone);
+                mesh.Box(new Vector3(x + side * 1.18f, 1.97f, -0.38f), new Vector3(0.47f, 0.29f, 0.18f), bronze);
+                mesh.Box(new Vector3(x + side * 0.49f, 3.32f, -0.13f), new Vector3(0.21f, 0.74f, 0.87f), Shade(bronze, 0.73f));
+                mesh.Box(new Vector3(x + side * 0.28f, 3.36f, -0.55f), new Vector3(0.23f, 0.10f, 0.12f), enamel);
+            }
+            return mesh.Finish();
+        }
+
+        private static Mesh BuildFalsebeatSteps()
+        {
+            var mesh = new StoneGeometry();
+            var stone = new Color32(139, 122, 88, 255);
+            var bronze = new Color32(181, 133, 69, 255);
+            for (int i = -1; i <= 1; i++)
+            {
+                float height = i == 0 ? 0.61f : 0.38f;
+                float z = i * 0.27f;
+                mesh.Box(new Vector3(i * 0.91f, height * 0.5f - 0.02f, z), new Vector3(0.82f, height, 0.98f), stone);
+                mesh.PavingStone(new Vector3(i * 0.91f, height, z), 0.87f, 1.06f, Shade(stone, 1.09f));
+                mesh.Box(new Vector3(i * 0.91f, height + 0.017f, z - 0.34f), new Vector3(0.64f, 0.030f, 0.068f), bronze);
+            }
             return mesh.Finish();
         }
 

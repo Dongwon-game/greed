@@ -4,6 +4,7 @@ Shader "Greed Last/Run Corridor Stone"
     {
         [PerRendererData] _CorridorStart ("Corridor start distance", Float) = 0
         [PerRendererData] _TrapWarning ("Trap timing", Range(0, 1)) = 0
+        [PerRendererData] _TrapTelegraph ("Trap telegraph", Range(0, 1)) = 0
     }
     SubShader
     {
@@ -19,6 +20,7 @@ Shader "Greed Last/Run Corridor Stone"
 
             float _CorridorStart;
             float _TrapWarning;
+            float _TrapTelegraph;
             struct Vertex
             {
                 float4 position : POSITION;
@@ -81,7 +83,8 @@ Shader "Greed Last/Run Corridor Stone"
                 float settledDust = smoothstep(0.65, 1.0, normal.y) * smoothstep(0.53, 0.85, mineral);
                 float3 color = surface.color.rgb * GreedCorridorLight(position, normal) * weathering;
                 color += float3(0.068, 0.049, 0.027) * settledDust;
-                color += float3(0.28, 0.15, 0.046) * _TrapWarning;
+                color += float3(0.30, 0.085, 0.026) * _TrapWarning;
+                color += float3(0.036, 0.32, 0.29) * _TrapTelegraph;
                 color = lerp(color, surface.color.rgb * 1.16, surface.color.a);
                 return fixed4(GreedCorridorAir(color, surface.distance), 1.0);
             }

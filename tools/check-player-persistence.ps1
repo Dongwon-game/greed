@@ -420,6 +420,10 @@ try {
             if ($world.Count -lt 3 -or $world[-1].worldTrapViewport.z -ge $world[0].worldTrapViewport.z) {
                 throw ('The practice film must show the world hazard approaching without a timing board: ' + $trap.Name)
             }
+            if (!($world | Where-Object { $_.coreDeltaSeconds -lt -0.23 -and $_.trapTelegraphVisible }) -or
+                @($world | Where-Object { $_.coreDeltaSeconds -ge -0.07 -and $_.trapTelegraphVisible }).Count) {
+                throw ('A trap must signal from the environment before contact: ' + $trap.Name)
+            }
         }
         $blade = $practicePatterns | Where-Object Name -CLike 'right_blade_offbeat*'
         $bladeSamples = @($blade.Group | Where-Object worldTrapVisible)
@@ -799,6 +803,9 @@ try {
                     $near.worldTrapViewport.z -le $contact.worldTrapViewport.z -or $contact.worldTrapViewport.z -le 0) {
                     throw ('The world trap must advance in perspective: ' + $far.name)
                 }
+                if (!$far.trapTelegraphVisible -or $contact.trapTelegraphVisible) {
+                    throw ('The environment warning must be visible in advance and give way at contact: ' + $far.name)
+                }
             }
             $report.InfiniteFrames = @($result.frames | ForEach-Object {
                 $timing = switch -Wildcard ($_.pattern) {
@@ -824,6 +831,7 @@ try {
                     JudgementRoll=$_.judgementRoll; PauseRoll=$_.pauseRoll;
                     MotionComfortEnabled=$_.motionComfortEnabled;
                     ActionCue=$_.actionCue; TimingGuide=$_.timingGuide; WorldTrapVisible=$_.worldTrapVisible;
+                    TrapTelegraphVisible=$_.trapTelegraphVisible;
                     ComboBadge=$_.comboBadge; ComboBadgeLines=$_.comboBadgeLines;
                     ComboToPausePixels=$_.comboToPausePixels; ComboTextToPipsPixels=$_.comboTextToPipsPixels;
                     ExitSlotAlpha=$_.exitSlotAlpha;
