@@ -1257,11 +1257,15 @@ namespace GreedLast.PlayerChecks
 
             priorCaptureRate = Time.captureFramerate;
             priorTargetRate = Application.targetFrameRate;
-            Require(AudioRenderer.Start(), "Keep the listener muted unless Unity disabled speaker output.");
-            offlineAudioActive = true;
             try
             {
                 Time.captureFramerate = Application.targetFrameRate = 60;
+                Require(AudioRenderer.Start(), "Keep the listener muted unless Unity disabled speaker output.");
+                offlineAudioActive = true;
+                for (int frame = 0; frame < 60 && AudioRenderer.GetSampleCountForCaptureFrame() == 0; frame++)
+                    yield return null;
+                Require(AudioRenderer.GetSampleCountForCaptureFrame() > 0,
+                    "The private Unity mixer did not make a capture buffer available.");
                 AudioListener.volume = 1f;
                 Call(ui, "SetSfxVolume", 0f);
                 Call(app, "RequestPracticeRun");
@@ -1312,7 +1316,12 @@ namespace GreedLast.PlayerChecks
                 result.offlineAudioVerified = true;
                 result.scope = "Private Windows audio mixer samples with Unity speaker output disabled. Explicit app focus callbacks and game audio commands; no desktop input or device playback.";
             }
-            finally { StopOfflineAudio(); }
+            finally
+            {
+                StopOfflineAudio();
+                Time.captureFramerate = priorCaptureRate;
+                Application.targetFrameRate = priorTargetRate;
+            }
         }
 
         private IEnumerator ObserveOfflineAudio(Func<bool> ready, Action<float> measured)
