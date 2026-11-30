@@ -880,7 +880,7 @@ namespace GreedLast.PlayerChecks
                     && Count("normalClearCount") == saved.clears && Count("infiniteRunCount") == saved.infiniteRuns
                     && Count("growthPoints") == saved.growthPoints,
                     "A fresh process must keep both settlements and the two remaining uses in the other slot.");
-                SameRecord(From(Read<GreedLastRunRecord[]>(backend, "saveLoadoutSlots")[0]), saved.savedSlot);
+                VerifySavedSlotRecord(0, saved.savedSlot);
                 SameRecord(From(Read<GreedLastInfiniteRunRecord>(backend, "lastInfiniteRunRecord")), saved.record);
                 result.sameSetupOtherSlotPreserved = true;
             }
@@ -2751,7 +2751,7 @@ namespace GreedLast.PlayerChecks
                 yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady);
                 Require(UsesMatch(0) && Count("infiniteRunCount") == priorInfiniteRuns + 2,
                     "Canceling preparation must keep the remaining two uses and the two results.");
-                SameRecord(From(Read<GreedLastRunRecord[]>(backend, "saveLoadoutSlots")[0]), result.savedSlot);
+                VerifySavedSlotRecord(0, result.savedSlot);
                 result.sameSetupOtherSlotPreserved = true;
                 yield break;
             }
@@ -3107,9 +3107,11 @@ namespace GreedLast.PlayerChecks
             else result.attemptRecordComparisons++;
         }
 
-        private void VerifySavedSlotRecord()
+        private void VerifySavedSlotRecord() => VerifySavedSlotRecord(2, Previous("save").savedSlot);
+
+        private void VerifySavedSlotRecord(int slot, Record expected)
         {
-            SameRecord(From(Read<GreedLastRunRecord[]>(backend, "saveLoadoutSlots")[2]), Previous("save").savedSlot);
+            SameRecord(From(Read<GreedLastRunRecord[]>(backend, "saveLoadoutSlots")[slot]), expected);
             result.savedSlotComparisons++;
         }
 
