@@ -2615,9 +2615,11 @@ namespace GreedLast.PlayerChecks
                 "Natural failure must use the matching core boundary without a clear or save opportunity.");
             var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
             string expected = afterCore ? "공명핵 회수 · 탈출 실패" : run.ChapterIndex + "장 실패 · 공명핵 미회수";
-            yield return WaitFor(() => VisibleText(Read<Text>(ui, "runHudText")).StartsWith(expected, StringComparison.Ordinal));
             var frames = new List<Frame>(1);
             yield return CaptureFrame(phase, frames);
+            string summary = VisibleText(Read<Text>(ui, "detailText"));
+            Require(summary.StartsWith(expected, StringComparison.Ordinal),
+                "The visible normal failure summary must distinguish core recovery: " + summary);
             result.frames = frames.ToArray();
             result.record = From(core.CreateNormalAttemptRecord(GreedLastRunAttemptOutcome.Failed));
             Require(result.record.valid && result.record.misses > 0 && result.record.coreRetrieved == afterCore,

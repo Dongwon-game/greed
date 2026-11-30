@@ -20,6 +20,12 @@
 
 `frame-same-setup-offered.png`와 `frame-same-setup-exhausted.png`는 무음으로 렌더한 결과 화면이다. 재도전의 활성·비활성 문구, 버튼 사이 간격과 사용권 소진 뒤 `보충 안내 (Enter)`를 확인한다.
 
+## 공명핵 회수 전후의 실패
+
+`tools/check-player-persistence.ps1 -NormalFailureFrames -FrameSize 1024x768 -VerifiedReleasePath <후보 폴더>`는 서로 다른 일반 실패 두 건을 무음으로 렌더한다. 첫 실행은 기초 연습 후 함정에 대응하지 않아 공명핵 회수 전에 멈춘다. 두 번째 실행은 실제 네 장을 지나 회수를 마친 뒤 탈출 입력을 놓쳐 실패 화면을 만든다. `frame-normal-before-core-fail.png`와 `frame-normal-after-core-fail.png`에서 각 결과 문구를 확인한다.
+
+새 프로세스에서 두 실패가 각각 기록과 보상 한 번으로 남고, 슬롯과 저장 후보는 비어 있는지 확인한다. 에디터 바로가기와 물리 키 입력을 쓰지 않는다.
+
 ## 전달용 ZIP의 숨김 시작 확인
 
 `./tools/check-prototype-startup.ps1 -CandidateManifest 'Builds/PCReview-candidate-20261116-4a02566.json'`은 후보를 만든 원본 엔진 보고서와 빌드가 있는 작업 사본에서 실행한다. 격리 제품명과 빌드 식별을 대조하고 ZIP의 모든 파일을 원본과 검증한다. ZIP을 새 로그 하위 폴더에 푼 뒤 그 폴더에서 20초 동안 숨김으로 시작한다. 엔진 초기화, 관리 코드 예외, 개인 환경설정 보존과 해당 시험 프로세스의 종료를 기록한다. 정상 종료와 저장 재실행은 별도 플레이어 검사에서 확인한다. `-WhatIf`로 파일과 격리 조건만 대조할 수 있다.
