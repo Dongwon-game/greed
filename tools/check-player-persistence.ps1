@@ -31,8 +31,8 @@ Set-StrictMode -Version Latest
 if ($PSBoundParameters.ContainsKey('MenuWaitMinutes') -and !$InteractiveMenus) {
     throw 'MenuWaitMinutes requires InteractiveMenus.'
 }
-if ($PSBoundParameters.ContainsKey('FrameSize') -and !$CaptureFrames -and !$CaptureNormalRunClip) {
-    throw 'FrameSize requires CaptureFrames or CaptureNormalRunClip.'
+if ($PSBoundParameters.ContainsKey('FrameSize') -and !$CaptureFrames -and !$CaptureNormalRunClip -and !$SameSetupRetry) {
+    throw 'FrameSize requires CaptureFrames, CaptureNormalRunClip or SameSetupRetry.'
 }
 if ($MotionComfortOff -and !$CaptureFrames) {
     throw 'MotionComfortOff requires CaptureFrames.'
@@ -587,10 +587,11 @@ try {
         $interactive = $phase -in @('window-play','window-clear','window-loadout','window-menu','window-boards')
         $captureClear = $CaptureFrames -and $phase -eq 'clear'
         $captureFirstUse = $CaptureFrames -and $phase -eq 'first-use'
+        $captureRetry = $phase -eq 'same-setup-retry'
         $filmNormal = $CaptureNormalRunClip -and $phase -eq 'clear'
         $observeChoiceKeys = $InteractiveChoiceKeys -and $phase -eq 'window-clear'
         $modeArguments = if ($interactive) { @('-screen-fullscreen','0','-screen-width','1280','-screen-height','720') }
-            elseif ($captureClear -or $captureFirstUse -or $filmNormal) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
+            elseif ($captureClear -or $captureFirstUse -or $captureRetry -or $filmNormal) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
             else { @('-batchmode','-nographics') }
         $playerArguments = $modeArguments + @('-logFile',('"'+$log+'"'),
             '-greed-probe-id',$id,'-greed-probe-phase',$phase,'-greed-probe-root',('"'+$root+'"'))
@@ -858,6 +859,16 @@ try {
         if ($phase -eq 'same-setup-retry' -and ($result.sameSetupRetries -ne 1 -or !$result.secondRunAliveAfterSlotClear -or
             !$result.terminalBeforeQuit -or $result.infiniteRuns -ne 1 -or $result.savedSlotComparisons -lt 1)) {
             throw 'The real result button must produce one same-setup restart and one pre-quit settlement.'
+        }
+        if ($captureRetry) {
+            if (($result.frames.name -join ',') -cne 'same-setup-offered,same-setup-exhausted' -or
+                @($result.frames | Where-Object { $_.width -ne $frameWidth -or $_.height -ne $frameHeight }).Count) {
+                throw 'The isolated result render must show both retry states at the selected size.'
+            }
+            $report.SameSetupFrames = @($result.frames | ForEach-Object {
+                $image = Join-Path $root ('frame-' + $_.name + '.png')
+                @{Name=$_.name; Width=$_.width; Height=$_.height; SHA256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash}
+            })
         }
         if ($phase -in @('same-setup-verify','same-setup-verify-again') -and
             ($result.infiniteRuns -ne 2 -or $result.infiniteRecordComparisons -lt 2)) {

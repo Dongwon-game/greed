@@ -2201,6 +2201,33 @@ namespace GreedLast.PlayerChecks
                         "The PC practice title must render on one line: " + title.text);
                 }
                 camera.Render();
+                if (name == "same-setup-offered" || name == "same-setup-exhausted")
+                {
+                    Rect ScreenBox(Button button)
+                    {
+                        RectTransform box = (RectTransform)button.transform;
+                        Vector2 low = RectTransformUtility.WorldToScreenPoint(camera, box.TransformPoint(box.rect.min));
+                        Vector2 high = RectTransformUtility.WorldToScreenPoint(camera, box.TransformPoint(box.rect.max));
+                        return Rect.MinMaxRect(low.x, low.y, high.x, high.y);
+                    }
+
+                    Button retry = Read<Button>(ui, "infiniteRetryButton");
+                    Text label = retry.GetComponentInChildren<Text>();
+                    bool offered = name == "same-setup-offered";
+                    Rect retryBox = ScreenBox(retry);
+                    Rect safe = Screen.safeArea;
+                    Require(retry.isActiveAndEnabled && retry.IsInteractable() == offered
+                        && label.text == (offered ? "같은 조합 재도전 · 1회 사용" : "같은 조합 재도전 · 사용 불가")
+                        && label.cachedTextGenerator.lineCount == 1
+                        && safe.Contains(retryBox.min) && safe.Contains(retryBox.max),
+                        "The same-setup action must show its use state on one readable line inside the screen.");
+                    foreach (string field in new[] { "nextPatternButton", "returnLobbyButton" })
+                    {
+                        Button other = Read<Button>(ui, field);
+                        Require(other.isActiveAndEnabled && !retryBox.Overlaps(ScreenBox(other)),
+                            "The retry must leave the other result actions visible and separate: " + field);
+                    }
+                }
                 if (run.ActivePattern && !run.Paused && Read<RawImage>(ui, "runCorridorImage").isActiveAndEnabled)
                 {
                     foreach (string field in new[] { "healthGaugeText", "focusGaugeText" })
@@ -2487,6 +2514,8 @@ namespace GreedLast.PlayerChecks
                 "The first run must end naturally with one success and an unsettled record.");
             var retry = Read<Button>(Read<GreedLastRuntimeUi>(app, "runtimeUi"), "infiniteRetryButton");
             yield return WaitFor(() => retry.isActiveAndEnabled && retry.IsInteractable());
+            var frames = new List<Frame>(2);
+            yield return CaptureFrame("same-setup-offered", frames, settleSeconds: 0f);
             retry.onClick.Invoke();
             Require(!RunState().Stopped && RunState().StartCountdownActive && EmptySlots()
                 && state.CurrentDetail.Split('\n')[^1] == setup && Count("infiniteRunCount") == 1,
@@ -2498,6 +2527,8 @@ namespace GreedLast.PlayerChecks
             retry.onClick.Invoke();
             yield return WaitFor(() => RunState().Stopped);
             Require(!retry.IsInteractable(), "The exhausted same-setup button must be disabled on the next result.");
+            yield return CaptureFrame("same-setup-exhausted", frames, settleSeconds: 0f);
+            result.frames = frames.ToArray();
             retry.onClick.Invoke();
             GreedLastInfiniteRunRecord last = core.CreateInfiniteRunRecord();
             Require(RunState().Stopped && EmptySlots() && Count("infiniteRunCount") == 1
