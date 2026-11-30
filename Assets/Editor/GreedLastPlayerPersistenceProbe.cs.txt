@@ -2607,12 +2607,12 @@ namespace GreedLast.PlayerChecks
                 Call(app, "RequestNextRunPattern");
             }
             yield return WaitFor(() => !core.IsPracticeRun && state.CurrentState == GreedLastScreenState.RunCoreTest);
-            yield return DriveCourse(respond: afterCore, missDuringEscape: afterCore);
+            yield return DriveCourse(respond: afterCore, planEscapeFailure: afterCore);
             GreedLastRunSnapshot run = RunState();
             Require(core.IsStoppedNormalRun && run.Phase == GreedLastRunPhase.FailResolving && run.Health == 0
                 && run.CoreRetrieved == afterCore && !run.EscapeSucceeded && !run.SaveEligible
                 && !backend.HasSaveLoadoutCandidate && Count("normalFailCount") == failures,
-                "Natural failure must use the matching core boundary without a clear or save opportunity.");
+                $"Expected natural failure with core recovered={afterCore}, got {run.Phase}, chapter {run.ChapterIndex}, health {run.Health}, core recovered={run.CoreRetrieved}.");
             var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
             string expected = afterCore ? "공명핵 회수 · 탈출 실패" : run.ChapterIndex + "장 실패 · 공명핵 미회수";
             var frames = new List<Frame>(1);
@@ -2631,7 +2631,7 @@ namespace GreedLast.PlayerChecks
             bool chapterTwoGood = false, int maxResponses = int.MaxValue, string untilSideTrapAfter = null,
             GreedLastAvoidanceType? untilAvoidance = null, List<Frame> finishFrames = null,
             GreedLastRunChannel? untilChannel = null, bool requireRotation = false, NormalRunFilm film = null,
-            bool missDuringEscape = false)
+            bool planEscapeFailure = false)
         {
             float nextChoice = 0f;
             bool injectedGood = false;
@@ -2712,7 +2712,10 @@ namespace GreedLast.PlayerChecks
                     else if (choiceBoundaries != null && giftToRelic)
                         yield return VerifyChoiceBoundary(run.ChoiceKind, GreedLastChoiceKind.Relic, choiceBoundaries, finishFrames, film);
                 }
-                else if (respond && (!missDuringEscape || run.Phase != GreedLastRunPhase.EscapeRunning)
+                // A successful route can earn more health than three escape traps can take.
+                // Leave room for a natural failure using only ordinary missed inputs in chapter four.
+                else if (respond && !(planEscapeFailure && (run.Phase == GreedLastRunPhase.EscapeRunning
+                        || (run.Phase == GreedLastRunPhase.RunPlaying && run.ChapterIndex == 4 && run.Health > 1)))
                     && responses < maxResponses && run.ActivePattern && !run.CountdownActive && !run.Paused
                     && run.LastResult == GreedLastJudgementResult.None)
                 {
