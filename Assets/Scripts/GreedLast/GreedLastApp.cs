@@ -28935,7 +28935,9 @@ namespace GreedLast
 
             if (IsWindowsDesktop)
             {
-                AddRunGuideShadow(activeActionCueText);
+                var outline = activeActionCueText.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color32(5, 12, 14, 235);
+                outline.effectDistance = new Vector2(3f, -3f);
                 AddRunGuideShadow(timingGuideText);
             }
         }
@@ -38006,6 +38008,7 @@ namespace GreedLast
 
             bool compact = !DevToolsEnabled || devCleanViewEnabled;
             bool projectedTrap = IsProjectedWorldTrap(snapshot);
+            bool desktopWorldCue = projectedTrap && IsWindowsDesktop;
             string cue = projectedTrap
                 ? BuildActiveActionCueInputHintForPlatform(snapshot.Pattern, DevToolsEnabled,
                     IsRuntimeRotationTiltAvailable(), Application.isMobilePlatform) + " · " + BuildActiveActionResponseLabel(snapshot.Pattern)
@@ -38044,14 +38047,15 @@ namespace GreedLast
             }
 
             activeActionCueText.text = cue;
-            activeActionCueText.fontSize = projectedTrap ? 33 : compact ? 38 : BuildActiveActionCueFontSize(cue, coreNear, exactPulse);
+            activeActionCueText.fontSize = desktopWorldCue ? 42
+                : projectedTrap ? 33 : compact ? 38 : BuildActiveActionCueFontSize(cue, coreNear, exactPulse);
             int cueAlpha = Mathf.Clamp(
                 BuildActiveActionCueAlpha(coreNear, readinessPulse)
                     + BuildActiveActionCueDownbeatAlphaLift(downbeatPulse),
                 0,
                 255);
             cueAlpha = Mathf.Clamp(cueAlpha + BuildBeatCueUrgencyAlphaLift(beatCueUrgency), 0, 255);
-            if (compact && !Application.isMobilePlatform) cueAlpha = Mathf.Max(cueAlpha, 205);
+            if (compact && !Application.isMobilePlatform) cueAlpha = Mathf.Max(cueAlpha, desktopWorldCue ? 232 : 205);
             activeActionCueText.color = WithAlpha(color, cueAlpha);
             float pulseScale =
                 BuildActiveActionCueScale(coreNear, exactPulse, readinessPulse)
@@ -38060,7 +38064,7 @@ namespace GreedLast
             activeActionCueText.rectTransform.localScale = Vector3.one * (projectedTrap ? Mathf.Min(1.06f, pulseScale) : pulseScale);
             activeActionCueText.rectTransform.anchoredPosition = new Vector2(
                 projectedTrap ? 0f : BuildActiveActionCueOffsetX(snapshot.Pattern.Channel, coreNear, exactPulse),
-                0f);
+                desktopWorldCue ? 104f : 0f);
         }
 
         private static bool ShouldShowActiveActionCue(GreedLastRunSnapshot snapshot)
