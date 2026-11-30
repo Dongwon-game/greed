@@ -135,7 +135,7 @@ function Read-PersonalPreferences {
 }
 
 $operation = if ($GiftHistory) { 'Seed three synthetic gift histories in a unique product, then verify metadata and two uses/auto-empty across five normal-exit Windows processes with transient synthetic core checks' }
-    elseif ($SameSetupRetry) { 'Save a real clear, retry the same infinite setup, and verify its two settlements in five hidden Windows processes' }
+    elseif ($SameSetupRetry) { 'Retry the same infinite setup and verify both the empty and the other-slot paths across seven hidden Windows processes' }
     elseif ($NormalFailureFrames) { 'Render two natural normal-run failures before and after the core and verify their separate stored attempts in three hidden Windows processes' }
     elseif ($AudioBoundaries) { 'Check the private muted player audio settings, pause, focus loss, cue cancellation and music clock' }
     elseif ($PracticeQuit) { 'Verify incomplete, short review and completed first practice across normal quit and five fresh private player processes, without advancing gameplay records' }
@@ -584,7 +584,8 @@ try {
     }
 
     $phases = if ($GiftHistory) { @('gift-history-seed','gift-history-first','gift-history-last','gift-history-verify','gift-history-verify-again') }
-        elseif ($SameSetupRetry) { @('clear','save','same-setup-retry','same-setup-verify','same-setup-verify-again') }
+        elseif ($SameSetupRetry) { @('clear','save','same-setup-retry','same-setup-verify','same-setup-verify-again',
+            'same-setup-other-slot','same-setup-other-slot-verify') }
         elseif ($NormalFailureFrames) { @('normal-before-core-fail','normal-after-core-fail','normal-core-failure-verify') }
         elseif ($AudioBoundaries) { @('audio-boundaries') }
         elseif ($PracticeQuit) { @('practice-live','practice-review','practice-complete','practice-verify','practice-verify-again','practice-lobby-quit') }
@@ -603,7 +604,7 @@ try {
         $interactive = $phase -in @('window-play','window-clear','window-loadout','window-menu','window-boards')
         $captureClear = $CaptureFrames -and $phase -eq 'clear'
         $captureFirstUse = $CaptureFrames -and $phase -eq 'first-use'
-        $captureRetry = $phase -eq 'same-setup-retry'
+        $captureRetry = $phase -in @('same-setup-retry','same-setup-other-slot')
         $captureNormalFailure = $phase -in @('normal-before-core-fail','normal-after-core-fail')
         $filmNormal = $CaptureNormalRunClip -and $phase -eq 'clear'
         $observeChoiceKeys = $InteractiveChoiceKeys -and $phase -eq 'window-clear'
@@ -887,11 +888,13 @@ try {
             throw 'The real result button must produce one same-setup restart and one pre-quit settlement.'
         }
         if ($captureRetry) {
-            if (($result.frames.name -join ',') -cne 'same-setup-offered,same-setup-exhausted' -or
+            $expected = if ($phase -eq 'same-setup-other-slot') { 'same-setup-reserve' } else { 'same-setup-offered,same-setup-exhausted' }
+            if (($result.frames.name -join ',') -cne $expected -or
                 @($result.frames | Where-Object { $_.width -ne $frameWidth -or $_.height -ne $frameHeight }).Count) {
-                throw 'The isolated result render must show both retry states at the selected size.'
+                throw 'The isolated retry render must show each expected result at the selected size.'
             }
-            $report.SameSetupFrames = @($result.frames | ForEach-Object {
+            if ($phase -eq 'same-setup-retry') { $report.SameSetupFrames = @() }
+            $report.SameSetupFrames += @($result.frames | ForEach-Object {
                 $image = Join-Path $root ('frame-' + $_.name + '.png')
                 @{Name=$_.name; Width=$_.width; Height=$_.height; SHA256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash}
             })
@@ -899,6 +902,11 @@ try {
         if ($phase -in @('same-setup-verify','same-setup-verify-again') -and
             ($result.infiniteRuns -ne 2 -or $result.infiniteRecordComparisons -lt 2)) {
             throw 'Both stored infinite results must survive normal restart and relaunch.'
+        }
+        if ($phase -in @('same-setup-other-slot','same-setup-other-slot-verify') -and
+            (!$result.sameSetupOtherSlotPreserved -or $result.infiniteRuns -ne 4 -or $result.clears -ne 3 -or
+                ($result.uses -join ',') -cne '2,0,0' -or $result.savedSlotComparisons -lt 1)) {
+            throw 'The ready first slot and both additional settlements must remain after selecting and canceling Change Loadout.'
         }
         if ($captureNormalFailure) {
             $frames = @($result.frames)

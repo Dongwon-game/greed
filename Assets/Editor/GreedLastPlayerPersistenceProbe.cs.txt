@@ -70,6 +70,7 @@ namespace GreedLast.PlayerChecks
             public int[] uses;
             public int expectedInfiniteGrowthReward;
             public int sameSetupRetries;
+            public bool sameSetupOtherSlotPreserved;
             public Record firstSameSetupRecord;
             public bool giftHistoryRequested, giftHistoryMetadataPreserved, giftHistoryEmptyPreserved, giftHistoryThirdUseRejected;
             public int giftHistoryStarts;
@@ -280,7 +281,8 @@ namespace GreedLast.PlayerChecks
                 "gift-history-seed", "gift-history-first", "gift-history-last", "gift-history-verify", "gift-history-verify-again",
                 "audio-boundaries",
                 "normal-before-core-fail", "normal-after-core-fail", "normal-core-failure-verify",
-                "same-setup-retry", "same-setup-verify", "same-setup-verify-again" }, phase) >= 0,
+                "same-setup-retry", "same-setup-verify", "same-setup-verify-again",
+                "same-setup-other-slot", "same-setup-other-slot-verify" }, phase) >= 0,
                 "The output phase must be a fixed safe filename.");
             root = Path.GetFullPath(Argument("-greed-probe-root"));
             string expected = Path.GetDirectoryName(Path.GetDirectoryName(Application.dataPath));
@@ -861,13 +863,25 @@ namespace GreedLast.PlayerChecks
                 yield return WaitFor(() => finished, settleFrame: false);
                 yield break;
             }
-            else if (phase == "same-setup-retry")
+            else if (phase == "same-setup-retry" || phase == "same-setup-other-slot")
             {
-                yield return RunSameSetupRetry();
+                yield return RunSameSetupRetry(otherSlot: phase == "same-setup-other-slot");
             }
             else if (phase == "same-setup-verify" || phase == "same-setup-verify-again")
             {
                 VerifySameSetupRetryAfterRelaunch();
+            }
+            else if (phase == "same-setup-other-slot-verify")
+            {
+                Result saved = Previous("same-setup-other-slot");
+                Require(saved.sameSetupOtherSlotPreserved && !backend.HasSaveLoadoutCandidate
+                    && Uses()[0] == 2 && Uses()[1] == 0 && Uses()[2] == 0
+                    && Count("normalClearCount") == saved.clears && Count("infiniteRunCount") == saved.infiniteRuns
+                    && Count("growthPoints") == saved.growthPoints,
+                    "A fresh process must keep both settlements and the two remaining uses in the other slot.");
+                SameRecord(From(Read<GreedLastRunRecord[]>(backend, "saveLoadoutSlots")[0]), saved.savedSlot);
+                SameRecord(From(Read<GreedLastInfiniteRunRecord>(backend, "lastInfiniteRunRecord")), saved.record);
+                result.sameSetupOtherSlotPreserved = true;
             }
             else if (phase == "first-use" || phase == "last-use")
             {
@@ -2331,7 +2345,7 @@ namespace GreedLast.PlayerChecks
                         "The PC practice title must render on one line: " + title.text);
                 }
                 camera.Render();
-                if (name == "same-setup-offered" || name == "same-setup-exhausted")
+                if (name == "same-setup-offered" || name == "same-setup-exhausted" || name == "same-setup-reserve")
                 {
                     Rect ScreenBox(Button button)
                     {
@@ -2353,7 +2367,7 @@ namespace GreedLast.PlayerChecks
                         "The same-setup action must show its use state on one readable line inside the screen.");
                     Button primary = Read<Button>(ui, "nextPatternButton");
                     Require(primary.IsInteractable() && VisibleText(primary.GetComponentInChildren<Text>())
-                        == (offered ? "저장 조합 변경 (Enter)" : "보충 안내 (Enter)"),
+                        == (name == "same-setup-exhausted" ? "보충 안내 (Enter)" : "저장 조합 변경 (Enter)"),
                         "The result primary action must match whether a usable slot still exists.");
                     foreach (string field in new[] { "nextPatternButton", "returnLobbyButton" })
                     {
@@ -2642,29 +2656,69 @@ namespace GreedLast.PlayerChecks
             Require(Read<int>(app, "infinitePreparationStep") == 2, "Both ordinary preparation choices must complete.");
         }
 
-        private IEnumerator RunSameSetupRetry()
+        private IEnumerator SaveNormalCourseTo(GreedLastRunChannel selection, int slot)
         {
-            Require(OnlyThirdSlot() && Uses()[2] == 2 && !backend.HasSaveLoadoutCandidate
-                && Count("normalClearCount") == 1 && Count("infiniteRunCount") == 0 && Count("growthPoints") == 3,
-                "The hidden retry process needs the real saved third slot with two uses and no infinite records.");
-            VerifySavedSlotRecord();
+            Call(app, "RequestNormalRun");
+            yield return WaitFor(() => state.CurrentState == GreedLastScreenState.RunCoreTest && !core.IsPracticeRun);
+            yield return DriveCourse();
+            Require(RunState().EscapeSucceeded && !backend.HasSaveLoadoutCandidate,
+                "Each starting slot must come from its own real normal clear.");
+            Call(app, "RequestNextRunPattern");
+            yield return WaitFor(() => state.CurrentState == GreedLastScreenState.SaveLoadoutDraft);
+            yield return new WaitForSecondsRealtime(0.25f);
+            Call(app, "HandleRunChannelInput", selection);
+            Require(backend.LoadSelectedSaveSlotView().SelectedSaveSlotIndex == slot,
+                "The ordinary draft must select the explicitly requested slot.");
+            yield return new WaitForSecondsRealtime(0.25f);
+            Call(app, "RequestNextRunPattern");
+            yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady);
+            Require(Uses()[slot] == 2 && !backend.HasSaveLoadoutCandidate,
+                "The real save confirmation must fill its selected slot exactly once.");
+        }
+
+        private IEnumerator RunSameSetupRetry(bool otherSlot)
+        {
+            int priorInfiniteRuns = Count("infiniteRunCount");
+            if (otherSlot)
+            {
+                Require(EmptySlots() && priorInfiniteRuns == 2 && Previous("same-setup-verify-again").succeeded,
+                    "Start the other-slot control after the original two results have been verified.");
+                yield return SaveNormalCourseTo(GreedLastRunChannel.Left, 0);
+                result.savedSlot = From(Read<GreedLastRunRecord[]>(backend, "saveLoadoutSlots")[0]);
+                yield return SaveNormalCourseTo(GreedLastRunChannel.Right, 2);
+            }
+            else
+            {
+                Require(OnlyThirdSlot() && Count("normalClearCount") == 1 && priorInfiniteRuns == 0 && Count("growthPoints") == 3,
+                    "The original branch requires only the real saved third slot and no infinite results.");
+                VerifySavedSlotRecord();
+            }
+            int otherUses = otherSlot ? 2 : 0;
+            bool UsesMatch(int third)
+            {
+                int[] uses = Uses();
+                return uses[0] == otherUses && uses[1] == 0 && uses[2] == third;
+            }
+            Require(UsesMatch(2) && !backend.HasSaveLoadoutCandidate,
+                "The active slot must have two uses before entering preparation.");
             yield return PrepareInfinite(GreedLastRunChannel.Left, GreedLastRunChannel.Right);
             Call(app, "RequestNextRunPattern");
-            Require(state.CurrentState == GreedLastScreenState.InfiniteRun && Uses()[2] == 1,
-                "The first prepared start must consume one third-slot use.");
+            Require(state.CurrentState == GreedLastScreenState.InfiniteRun && UsesMatch(1),
+                "The first prepared start must consume only one third-slot use.");
             string setup = state.CurrentDetail.Split('\n')[^1];
             Require(setup.StartsWith("시작 정비: ", StringComparison.Ordinal), "The first start must state both preparations.");
             yield return DriveCourse(maxResponses: 1);
             GreedLastInfiniteRunRecord first = core.CreateInfiniteRunRecord();
-            Require(first.IsValid && first.SuccessCount == 1 && Count("infiniteRunCount") == 0,
+            Require(first.IsValid && first.SuccessCount == 1 && Count("infiniteRunCount") == priorInfiniteRuns,
                 "The first run must end naturally with one success and an unsettled record.");
-            var retry = Read<Button>(Read<GreedLastRuntimeUi>(app, "runtimeUi"), "infiniteRetryButton");
+            var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+            var retry = Read<Button>(ui, "infiniteRetryButton");
             yield return WaitFor(() => retry.isActiveAndEnabled && retry.IsInteractable());
             var frames = new List<Frame>(2);
-            yield return CaptureFrame("same-setup-offered", frames, settleSeconds: 0f);
+            if (!otherSlot) yield return CaptureFrame("same-setup-offered", frames, settleSeconds: 0f);
             retry.onClick.Invoke();
-            Require(!RunState().Stopped && RunState().StartCountdownActive && EmptySlots()
-                && state.CurrentDetail.Split('\n')[^1] == setup && Count("infiniteRunCount") == 1,
+            Require(!RunState().Stopped && RunState().StartCountdownActive && UsesMatch(0)
+                && state.CurrentDetail.Split('\n')[^1] == setup && Count("infiniteRunCount") == priorInfiniteRuns + 1,
                 "The result button must settle once, start the same preparations and empty the original slot.");
             result.sameSetupRetries = 1;
             result.secondRunAliveAfterSlotClear = true;
@@ -2673,14 +2727,28 @@ namespace GreedLast.PlayerChecks
             retry.onClick.Invoke();
             yield return WaitFor(() => RunState().Stopped);
             Require(!retry.IsInteractable(), "The exhausted same-setup button must be disabled on the next result.");
-            yield return CaptureFrame("same-setup-exhausted", frames, settleSeconds: 0f);
+            yield return CaptureFrame(otherSlot ? "same-setup-reserve" : "same-setup-exhausted", frames, settleSeconds: 0f);
             result.frames = frames.ToArray();
             retry.onClick.Invoke();
             GreedLastInfiniteRunRecord last = core.CreateInfiniteRunRecord();
-            Require(RunState().Stopped && EmptySlots() && Count("infiniteRunCount") == 1
+            Require(RunState().Stopped && UsesMatch(0) && Count("infiniteRunCount") == priorInfiniteRuns + 1
                 && last.IsValid && last.Score < first.Score && last.SuccessCount == 0,
                 "Extra commands must leave the empty slot and second distinct result untouched before normal quit.");
             result.record = From(last);
+            if (otherSlot)
+            {
+                Read<Button>(ui, "nextPatternButton").onClick.Invoke();
+                yield return WaitFor(() => state.CurrentState == GreedLastScreenState.InfiniteStartReady);
+                Require(UsesMatch(0) && Count("infiniteRunCount") == priorInfiniteRuns + 2,
+                    "Change Loadout must settle once and open preparation without spending the remaining slot.");
+                Call(app, "RequestReturnToLobby");
+                yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady);
+                Require(UsesMatch(0) && Count("infiniteRunCount") == priorInfiniteRuns + 2,
+                    "Canceling preparation must keep the remaining two uses and the two results.");
+                SameRecord(From(Read<GreedLastRunRecord[]>(backend, "saveLoadoutSlots")[0]), result.savedSlot);
+                result.sameSetupOtherSlotPreserved = true;
+                yield break;
+            }
             result.expectedInfiniteGrowthReward = (int)typeof(GreedLastMockBackend)
                 .GetMethod("BuildInfiniteGrowthReward", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { last });
             result.terminalBeforeQuit = true;
