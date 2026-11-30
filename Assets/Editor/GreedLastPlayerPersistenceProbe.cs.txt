@@ -46,6 +46,7 @@ namespace GreedLast.PlayerChecks
             public bool audioBoundariesVerified;
             public double pausedBeatSeconds, resumedBeatSeconds;
             public string[] timingAccentClips;
+            public ImportedAudioClip[] importedAudioClips;
             public ChoiceBoundary[] choiceBoundaries;
             public bool backgroundResultsRequested;
             public bool scopedGoalsRequested, normalReviewGoalEarned, normalReviewGoalPersisted;
@@ -93,6 +94,14 @@ namespace GreedLast.PlayerChecks
             public RunClipFrame[] practiceRunFrames, normalRunFrames;
             public string[] corridorCourseResponses;
             public int corridorCourseResumedTurns;
+        }
+
+        [Serializable]
+        private sealed class ImportedAudioClip
+        {
+            public string name;
+            public int sampleFrames, channels, sampleRate;
+            public float durationSeconds, peak, attackMilliseconds, loopStep;
         }
 
         [Serializable]
@@ -1239,7 +1248,9 @@ namespace GreedLast.PlayerChecks
                 "Use the muted private player before a saved game.");
             var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
             var music = Read<GreedLastRunMusic>(ui, "runMusic");
-            Require(music != null && Read<AudioSource>(music, "source").clip != null,
+            Require(music != null, "The run music controller must exist in the real private player.");
+            AudioSource backing = Read<AudioSource>(music, "source");
+            Require(backing.clip != null && backing.loop,
                 "The backing track must load in the real private player.");
             var clock = Read<GreedLastRunMusicClock>(music, "clock");
             AudioSource rhythm = Read<AudioSource>(ui, "rhythmAudio");
@@ -1253,6 +1264,11 @@ namespace GreedLast.PlayerChecks
                 && clips[0] != clips[1] && clips[0] != clips[2] && clips[1] != clips[2],
                 "The three authored timing accents must load as distinct clips.");
             result.timingAccentClips = Array.ConvertAll(clips, clip => clip.name);
+            var imported = new List<ImportedAudioClip>(10) { VerifyImportedAudioClip(backing.clip, loop: true) };
+            foreach (AudioClip clip in clips) imported.Add(VerifyImportedAudioClip(clip));
+            foreach (string name in new[] { "TrapLeft", "TrapCenter", "TrapRight", "TrapHit", "EscapeExact", "EscapeGood" })
+                imported.Add(VerifyImportedAudioClip(Resources.Load<AudioClip>(GreedLastRunMusic.ResourcePath + name)));
+            result.importedAudioClips = imported.ToArray();
             Call(ui, "SetSfxVolume", 0f);
             Require(rhythm.mute && Read<float>(ui, "musicVolume") == 0.65f,
                 "Turning effects off must preserve the default music volume.");
@@ -1302,7 +1318,33 @@ namespace GreedLast.PlayerChecks
             Require(Read<float>(ui, "musicVolume") == 0f && !rhythm.mute && AudioListener.volume == 0f,
                 "Turning music off must leave effects enabled without unmuting the private listener.");
             result.audioBoundariesVerified = true;
-            result.scope = "Muted Windows player. Loaded audio clip identities, real music clock and source mute state, explicit app pause and focus callbacks, synthetic queued clip cancellation. No mixer samples or device audio playback.";
+            result.scope = "Muted Windows player. Imported audio PCM, real music clock and source mute state, explicit app pause and focus callbacks, synthetic queued clip cancellation. No mixer samples or device audio playback.";
+        }
+
+        private static ImportedAudioClip VerifyImportedAudioClip(AudioClip clip, bool loop = false)
+        {
+            Require(clip != null && clip.loadState == AudioDataLoadState.Loaded && clip.channels == 2
+                && clip.frequency == 44100 && clip.samples > 1, "Authored audio must be loaded as stereo 44.1 kHz.");
+            float[] data = new float[clip.samples * clip.channels];
+            Require(clip.GetData(data, 0), "Read imported PCM without playing it: " + clip.name);
+            float peak = 0f;
+            foreach (float sample in data)
+            {
+                Require(!float.IsNaN(sample) && !float.IsInfinity(sample), "Audio samples must be finite.");
+                peak = Mathf.Max(peak, Mathf.Abs(sample));
+            }
+            Require(peak > 0.1f && peak < 1f, "Authored clip must contain unclipped audio: " + clip.name);
+            int attack = 0;
+            while (Mathf.Max(Mathf.Abs(data[attack * 2]), Mathf.Abs(data[attack * 2 + 1])) < peak * 0.1f) attack++;
+            float attackMilliseconds = attack * 1000f / clip.frequency;
+            Require(attackMilliseconds < 5f, "The imported onset must not add a leading wait: " + clip.name);
+            float loopStep = Mathf.Max(Mathf.Abs(data[0] - data[^2]), Mathf.Abs(data[1] - data[^1]));
+            Require(loop ? clip.samples == 16 * clip.frequency && loopStep < 0.001f
+                    : data[0] == 0f && data[1] == 0f && data[^2] == 0f && data[^1] == 0f,
+                "The backing loop must join smoothly and one-shot clips must begin and end at zero: " + clip.name);
+            return new ImportedAudioClip { name = clip.name, sampleFrames = clip.samples, channels = clip.channels,
+                sampleRate = clip.frequency, durationSeconds = (float)clip.samples / clip.frequency,
+                attackMilliseconds = attackMilliseconds, peak = peak, loopStep = loopStep };
         }
 
         private void RequireBoardProgressPreserved(Record expected, bool compareRecord = true)
