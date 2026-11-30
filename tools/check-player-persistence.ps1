@@ -20,6 +20,7 @@ param(
     [switch]$PracticeQuit,
     [switch]$ScopedGoals,
     [switch]$GiftHistory,
+    [switch]$SameSetupRetry,
     [ValidateSet('1280x720','960x540','1024x768')]
     [string]$FrameSize = '1280x720',
     [string]$ArtifactsDirectory
@@ -54,6 +55,11 @@ if ($InteractiveBoards -and ($CaptureFrames -or $InteractiveWindow -or $Interact
 }
 if ($GiftHistory -and ($ScopedGoals -or $PracticeQuit -or $UnreadableSave -or $CaptureFrames -or $InteractiveWindow -or $InteractiveLoadout -or $InteractiveMenus -or $BackgroundResults)) {
     throw 'Choose the private gift-history check separately from all other modes.'
+}
+if ($SameSetupRetry -and ($ScopedGoals -or $GiftHistory -or $PracticeQuit -or $UnreadableSave -or $CaptureFrames -or
+    $CaptureNormalRunClip -or $InteractiveWindow -or $InteractiveLoadout -or $InteractiveMenus -or $InteractiveBoards -or
+    $InteractiveChoiceKeys -or $BackgroundResults)) {
+    throw 'Choose the hidden same-setup retry check separately from all other modes.'
 }
 if ($ScopedGoals -and ($PracticeQuit -or $UnreadableSave -or $CaptureFrames -or $InteractiveWindow -or $InteractiveLoadout -or $InteractiveMenus)) {
     throw 'Choose scoped goals with only the optional background callback mode.'
@@ -117,6 +123,7 @@ function Read-PersonalPreferences {
 }
 
 $operation = if ($GiftHistory) { 'Seed three synthetic gift histories in a unique product, then verify metadata and two uses/auto-empty across five normal-exit Windows processes with transient synthetic core checks' }
+    elseif ($SameSetupRetry) { 'Save a real clear, retry the same infinite setup, and verify its two settlements in five hidden Windows processes' }
     elseif ($PracticeQuit) { 'Verify incomplete, short review and completed first practice across normal quit and five fresh private player processes, without advancing gameplay records' }
     elseif ($UnreadableSave) { 'Seed unreadable data only in a new private test product, then verify real blocked boots, locked commands, retries and preservation across three normal-exit processes' }
     elseif ($InteractiveLoadout) { 'Build a private native S3 save/cancel/two-start/auto-empty loop; await external menu input and closure, then verify fresh processes' }
@@ -563,6 +570,7 @@ try {
     }
 
     $phases = if ($GiftHistory) { @('gift-history-seed','gift-history-first','gift-history-last','gift-history-verify','gift-history-verify-again') }
+        elseif ($SameSetupRetry) { @('clear','save','same-setup-retry','same-setup-verify','same-setup-verify-again') }
         elseif ($PracticeQuit) { @('practice-live','practice-review','practice-complete','practice-verify','practice-verify-again','practice-lobby-quit') }
         elseif ($UnreadableSave) { @('unreadable-seed','unreadable-blocked','unreadable-verify') }
         elseif ($InteractiveLoadout) { @('window-loadout','window-loadout-verify','window-loadout-verify-again') }
@@ -847,6 +855,14 @@ try {
         if ($phase -in @('first-use','last-use') -and $result.savedSlotComparisons -lt 1) {
             throw ('Fresh-process saved-slot metadata comparison is missing: ' + $phase)
         }
+        if ($phase -eq 'same-setup-retry' -and ($result.sameSetupRetries -ne 1 -or !$result.secondRunAliveAfterSlotClear -or
+            !$result.terminalBeforeQuit -or $result.infiniteRuns -ne 1 -or $result.savedSlotComparisons -lt 1)) {
+            throw 'The real result button must produce one same-setup restart and one pre-quit settlement.'
+        }
+        if ($phase -in @('same-setup-verify','same-setup-verify-again') -and
+            ($result.infiniteRuns -ne 2 -or $result.infiniteRecordComparisons -lt 2)) {
+            throw 'Both stored infinite results must survive normal restart and relaunch.'
+        }
         if ($UnreadableSave -and (!$result.unreadableSavePreserved -or
             ($phase -eq 'unreadable-seed' -and !$result.unreadableSaveSeeded) -or
             ($phase -ne 'unreadable-seed' -and (!$result.unreadableRetryPreserved -or $result.unreadableBlockedCommands -ne 4)))) {
@@ -926,6 +942,7 @@ try {
         $report.Phases += @{Phase=$phase; SHA256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash;
             QuitCallbackObserved=$result.quitCallbackObserved; AudioOutputMuted=$result.audioOutputMuted;
             Clears=$result.clears; InfiniteRuns=$result.infiniteRuns; Growth=$result.growthPoints;
+            SameSetupRetries=$result.sameSetupRetries;
             PracticeCompletedBeforeCourseEntry=$result.practiceCompletedBeforeCourseEntry;
             Uses=$result.uses; AutomaticResumes=$result.automaticResumes; BackgroundChecks=$result.backgroundChecks;
             InputUnavailableWaitFrames=$result.inputUnavailableWaitFrames; ResumeCountdownWaitFrames=$result.resumeCountdownWaitFrames;
