@@ -71,7 +71,7 @@ if ($NormalFailureFrames -and ($SameSetupRetry -or $ScopedGoals -or $GiftHistory
 if ($AudioBoundaries -and ($NormalFailureFrames -or $SameSetupRetry -or $ScopedGoals -or $GiftHistory -or $PracticeQuit -or
     $UnreadableSave -or $CaptureFrames -or $CaptureNormalRunClip -or $InteractiveWindow -or $InteractiveLoadout -or
     $InteractiveMenus -or $InteractiveBoards -or $InteractiveChoiceKeys -or $BackgroundResults)) {
-    throw 'Choose the offline audio check separately from all other modes.'
+    throw 'Choose the muted audio controls check separately from all other modes.'
 }
 if ($ScopedGoals -and ($PracticeQuit -or $UnreadableSave -or $CaptureFrames -or $InteractiveWindow -or $InteractiveLoadout -or $InteractiveMenus)) {
     throw 'Choose scoped goals with only the optional background callback mode.'
@@ -137,7 +137,7 @@ function Read-PersonalPreferences {
 $operation = if ($GiftHistory) { 'Seed three synthetic gift histories in a unique product, then verify metadata and two uses/auto-empty across five normal-exit Windows processes with transient synthetic core checks' }
     elseif ($SameSetupRetry) { 'Save a real clear, retry the same infinite setup, and verify its two settlements in five hidden Windows processes' }
     elseif ($NormalFailureFrames) { 'Render two natural normal-run failures before and after the core and verify their separate stored attempts in three hidden Windows processes' }
-    elseif ($AudioBoundaries) { 'Measure the private player mixer during sound settings, pause, focus loss and resume with speaker output disabled' }
+    elseif ($AudioBoundaries) { 'Check the private muted player audio settings, pause, focus loss, cue cancellation and music clock' }
     elseif ($PracticeQuit) { 'Verify incomplete, short review and completed first practice across normal quit and five fresh private player processes, without advancing gameplay records' }
     elseif ($UnreadableSave) { 'Seed unreadable data only in a new private test product, then verify real blocked boots, locked commands, retries and preservation across three normal-exit processes' }
     elseif ($InteractiveLoadout) { 'Build a private native S3 save/cancel/two-start/auto-empty loop; await external menu input and closure, then verify fresh processes' }
@@ -608,7 +608,7 @@ try {
         $filmNormal = $CaptureNormalRunClip -and $phase -eq 'clear'
         $observeChoiceKeys = $InteractiveChoiceKeys -and $phase -eq 'window-clear'
         $modeArguments = if ($interactive) { @('-screen-fullscreen','0','-screen-width','1280','-screen-height','720') }
-            elseif ($captureClear -or $captureFirstUse -or $captureRetry -or $captureNormalFailure -or $filmNormal -or $AudioBoundaries) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
+            elseif ($captureClear -or $captureFirstUse -or $captureRetry -or $captureNormalFailure -or $filmNormal) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
             else { @('-batchmode','-nographics') }
         $playerArguments = $modeArguments + @('-logFile',('"'+$log+'"'),
             '-greed-probe-id',$id,'-greed-probe-phase',$phase,'-greed-probe-root',('"'+$root+'"'))
@@ -635,12 +635,12 @@ try {
         }
         if (!$result.audioOutputMuted) { throw ('The persistence player must keep its audio output muted: ' + $phase) }
         if ($phase -eq 'audio-boundaries') {
-            if (!$result.offlineAudioVerified -or @($result.timingAccentClips | Select-Object -Unique).Count -ne 3 -or
+            if (!$result.audioBoundariesVerified -or $result.resumedBeatSeconds -le $result.pausedBeatSeconds -or
+                @($result.timingAccentClips | Select-Object -Unique).Count -ne 3 -or
                 $result.clears -ne 0 -or $result.failures -ne 0 -or $result.abandons -ne 0 -or $result.infiniteRuns -ne 0 -or $result.candidate) {
-                throw 'Offline audio must be verified without settling any gameplay record.'
+                throw 'Muted audio controls must be verified without settling any gameplay record.'
             }
-            $report.AudioBoundaries = $result | Select-Object musicOnlyPeak,pausePeak,resumedMusicPeak,unfocusedPeak,
-                refocusedPausePeak,sfxOnlyPeak,timingAccentClips
+            $report.AudioBoundaries = $result | Select-Object pausedBeatSeconds,resumedBeatSeconds,timingAccentClips
         }
         if ($filmNormal) {
             $samples = @($result.normalRunFrames)
