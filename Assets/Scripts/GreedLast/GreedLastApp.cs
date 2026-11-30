@@ -9200,7 +9200,7 @@ namespace GreedLast
             return false;
         }
 
-        private bool HasAnyUsableSaveLoadoutSlot()
+        internal bool HasAnyUsableSaveLoadoutSlot()
         {
             for (int i = 0; i < saveLoadoutSlots.Length; i += 1)
             {
@@ -11295,7 +11295,9 @@ namespace GreedLast
             if (runtimeUi != null)
             {
                 PublishRotationTiltGateState();
-                runtimeUi.SetInfiniteRetryAvailability(snapshot.Stopped && snapshot.InfiniteMode && CanRetryInfiniteRun());
+                bool infiniteResult = snapshot.Stopped && snapshot.InfiniteMode;
+                runtimeUi.SetInfiniteResultActions(infiniteResult && CanRetryInfiniteRun(),
+                    !infiniteResult || backend.HasAnyUsableSaveLoadoutSlot());
                 runtimeUi.RenderRun(snapshot);
             }
         }
@@ -16093,6 +16095,7 @@ namespace GreedLast
         private Button musicVolumeButton;
         private Button infiniteRetryButton;
         private bool infiniteRetryAvailable;
+        private bool infiniteResultHasUsableSlot = true;
         private Button[] devShortcutButtons;
         private Button[] timingOffsetButtons;
         private Button[] sfxVolumeButtons;
@@ -16471,7 +16474,13 @@ namespace GreedLast
         public event Action QuitRequested;
         public event Action InfiniteRetryRequested;
 
-        internal void SetInfiniteRetryAvailability(bool available) => infiniteRetryAvailable = available;
+        internal void SetInfiniteResultActions(bool retryAvailable, bool hasUsableSlot)
+        {
+            infiniteRetryAvailable = retryAvailable;
+            infiniteResultHasUsableSlot = hasUsableSlot;
+        }
+
+        private string InfiniteResultPrimaryAction => infiniteResultHasUsableSlot ? "저장 조합 변경" : "보충 안내";
 
         public void Initialize(
             Action onPracticeRunRequested,
@@ -17555,6 +17564,7 @@ namespace GreedLast
                 && GreedLastApp.ShouldContinuePracticeToFirstNormal(snapshot,
                     PlayerPrefs.GetInt(GreedLastApp.PracticeCompletedPrefsKey, 0) == 1);
             string primaryLabel = practiceCandidateHandoff ? "저장 후보 확인"
+                : snapshot.InfiniteMode && snapshot.Stopped ? InfiniteResultPrimaryAction
                 : BuildRunPrimaryButtonLabelForPlatform(snapshot, normalClearReady, UsePlayerRunControls,
                     DevToolsEnabled, Application.isMobilePlatform);
             string primaryShortcut = snapshot.Stopped && !snapshot.CountdownActive && !Application.isMobilePlatform
@@ -21510,7 +21520,7 @@ namespace GreedLast
                     + BuildStoppedReviewTargetResultLine(snapshot)
                     + BuildRoutePayoffSettlementLine(snapshot)
                     + BuildThreeActionExactHudResultLine(snapshot)
-                    + "저장 조합 변경 또는 로비로 이동할 수 있습니다.";
+                    + InfiniteResultPrimaryAction + " 또는 로비로 이동할 수 있습니다.";
             }
 
             string sectionText = snapshot.Stopped
@@ -24664,7 +24674,7 @@ namespace GreedLast
                 detailText.text = snapshot.Stopped
                     ? "무한모드 종료\n"
                         + $"등급 {BuildInfiniteSnapshotGrade(snapshot)}  점수 {snapshot.Score}  구간 {snapshot.InfiniteSectionsCleared}  거리 {snapshot.Distance:0.0}m\n"
-                        + "저장 조합 변경 또는 로비로 이동할 수 있습니다."
+                        + InfiniteResultPrimaryAction + " 또는 로비로 이동할 수 있습니다."
                     : "저장 조합으로 함정을 계속 돌파합니다.";
                 return;
             }

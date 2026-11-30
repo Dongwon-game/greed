@@ -977,6 +977,8 @@ namespace GreedLast.Editor
                 RunToFailure(core, latest);
                 Require(!Read<Button>(ui, "infiniteRetryButton").IsInteractable(),
                     "An empty original slot must disable retry even if another slot is ready.");
+                Require(Read<Button>(ui, "nextPatternButton").GetComponentInChildren<Text>().text == "저장 조합 변경 (Enter)",
+                    "A different usable slot must still offer Change Loadout after the original slot runs out.");
                 Method(app, "RequestInfiniteRetry").Invoke(app, null);
                 Require(latest().Stopped && uses[1] == 2 && Read<int>(backend, "infiniteRunCount") == 1,
                     "Repeated and exhausted retry commands must never spend a different slot or settle twice.");

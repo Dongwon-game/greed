@@ -2221,6 +2221,10 @@ namespace GreedLast.PlayerChecks
                         && label.cachedTextGenerator.lineCount == 1
                         && safe.Contains(retryBox.min) && safe.Contains(retryBox.max),
                         "The same-setup action must show its use state on one readable line inside the screen.");
+                    Button primary = Read<Button>(ui, "nextPatternButton");
+                    Require(primary.IsInteractable() && VisibleText(primary.GetComponentInChildren<Text>())
+                        == (offered ? "저장 조합 변경 (Enter)" : "보충 안내 (Enter)"),
+                        "The result primary action must match whether a usable slot still exists.");
                     foreach (string field in new[] { "nextPatternButton", "returnLobbyButton" })
                     {
                         Button other = Read<Button>(ui, field);
