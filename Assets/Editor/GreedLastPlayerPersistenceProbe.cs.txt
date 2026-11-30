@@ -266,6 +266,7 @@ namespace GreedLast.PlayerChecks
                 "unreadable-seed", "unreadable-blocked", "unreadable-verify",
                 "practice-live", "practice-review", "practice-complete", "practice-verify", "practice-verify-again", "practice-lobby-quit",
                 "gift-history-seed", "gift-history-first", "gift-history-last", "gift-history-verify", "gift-history-verify-again",
+                "normal-before-core-fail", "normal-after-core-fail", "normal-core-failure-verify",
                 "same-setup-retry", "same-setup-verify", "same-setup-verify-again" }, phase) >= 0,
                 "The output phase must be a fixed safe filename.");
             root = Path.GetFullPath(Argument("-greed-probe-root"));
@@ -332,6 +333,11 @@ namespace GreedLast.PlayerChecks
             if (phase == "corridor-course")
             {
                 yield return CaptureCorridorCourse();
+                yield break;
+            }
+            if (phase == "normal-before-core-fail" || phase == "normal-after-core-fail" || phase == "normal-core-failure-verify")
+            {
+                yield return CheckNormalFailureBoundary();
                 yield break;
             }
             if (phase != "clear" && phase != "render" && phase != "window-play" && phase != "window-clear"
@@ -2567,10 +2573,63 @@ namespace GreedLast.PlayerChecks
         private static bool IsSideTrap(GreedLastRunSnapshot run)
             => run.Pattern.Channel == GreedLastRunChannel.Left || run.Pattern.Channel == GreedLastRunChannel.Right;
 
+        private IEnumerator CheckNormalFailureBoundary()
+        {
+            bool afterCore = phase == "normal-after-core-fail";
+            bool verify = phase == "normal-core-failure-verify";
+            int failures = verify ? 2 : afterCore ? 1 : 0;
+            result.scope = "Actual Windows normal-course frames, offscreen failure render and normal quit with fresh-process record reads. No developer jump or physical input.";
+            Require(EmptySlots() && !backend.HasSaveLoadoutCandidate && Count("normalClearCount") == 0
+                && Count("normalFailCount") == failures && Count("normalAbandonCount") == 0 && Count("infiniteRunCount") == 0
+                && Count("growthPoints") == failures, "Only the expected normal failures must be persisted so far.");
+            if (failures > 0)
+            {
+                Result prior = Previous(verify ? "normal-after-core-fail" : "normal-before-core-fail");
+                Require(prior.succeeded && prior.terminalBeforeQuit && prior.record.coreRetrieved == verify,
+                    "The prior process must have observed the corresponding real failure.");
+                result.record = From(Read<GreedLastRunAttemptRecord>(backend, "lastRunAttemptRecord"));
+                SameRecord(result.record, prior.record);
+            }
+            if (verify)
+            {
+                var history = Read<GreedLastRunAttemptRecord[]>(backend, "normalAttemptHistory");
+                SameRecord(From(history[0]), result.record);
+                SameRecord(From(history[1]), Previous("normal-before-core-fail").record);
+                yield break;
+            }
+
+            if (afterCore) Call(app, "RequestNormalRun");
+            else
+            {
+                Call(app, "RequestPracticeRun");
+                yield return DriveCourse();
+                Require(core.IsPracticeComplete, "Complete the actual first practice before entering normal play.");
+                Call(app, "RequestNextRunPattern");
+            }
+            yield return WaitFor(() => !core.IsPracticeRun && state.CurrentState == GreedLastScreenState.RunCoreTest);
+            yield return DriveCourse(respond: afterCore, missDuringEscape: afterCore);
+            GreedLastRunSnapshot run = RunState();
+            Require(core.IsStoppedNormalRun && run.Phase == GreedLastRunPhase.FailResolving && run.Health == 0
+                && run.CoreRetrieved == afterCore && !run.EscapeSucceeded && !run.SaveEligible
+                && !backend.HasSaveLoadoutCandidate && Count("normalFailCount") == failures,
+                "Natural failure must use the matching core boundary without a clear or save opportunity.");
+            var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+            string expected = afterCore ? "공명핵 회수 · 탈출 실패" : run.ChapterIndex + "장 실패 · 공명핵 미회수";
+            yield return WaitFor(() => VisibleText(Read<Text>(ui, "runHudText")).StartsWith(expected, StringComparison.Ordinal));
+            var frames = new List<Frame>(1);
+            yield return CaptureFrame(phase, frames);
+            result.frames = frames.ToArray();
+            result.record = From(core.CreateNormalAttemptRecord(GreedLastRunAttemptOutcome.Failed));
+            Require(result.record.valid && result.record.misses > 0 && result.record.coreRetrieved == afterCore,
+                "The record must distinguish the failure boundary and include actual misses.");
+            result.terminalBeforeQuit = true;
+        }
+
         private IEnumerator DriveCourse(bool respond = true, bool untilFirstTrap = false,
             bool chapterTwoGood = false, int maxResponses = int.MaxValue, string untilSideTrapAfter = null,
             GreedLastAvoidanceType? untilAvoidance = null, List<Frame> finishFrames = null,
-            GreedLastRunChannel? untilChannel = null, bool requireRotation = false, NormalRunFilm film = null)
+            GreedLastRunChannel? untilChannel = null, bool requireRotation = false, NormalRunFilm film = null,
+            bool missDuringEscape = false)
         {
             float nextChoice = 0f;
             bool injectedGood = false;
@@ -2651,7 +2710,8 @@ namespace GreedLast.PlayerChecks
                     else if (choiceBoundaries != null && giftToRelic)
                         yield return VerifyChoiceBoundary(run.ChoiceKind, GreedLastChoiceKind.Relic, choiceBoundaries, finishFrames, film);
                 }
-                else if (respond && responses < maxResponses && run.ActivePattern && !run.CountdownActive && !run.Paused
+                else if (respond && (!missDuringEscape || run.Phase != GreedLastRunPhase.EscapeRunning)
+                    && responses < maxResponses && run.ActivePattern && !run.CountdownActive && !run.Paused
                     && run.LastResult == GreedLastJudgementResult.None)
                 {
                     bool good = chapterTwoGood && !injectedGood && run.Phase == GreedLastRunPhase.RunPlaying && run.ChapterIndex == 2;

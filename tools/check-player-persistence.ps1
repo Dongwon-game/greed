@@ -21,6 +21,7 @@ param(
     [switch]$ScopedGoals,
     [switch]$GiftHistory,
     [switch]$SameSetupRetry,
+    [switch]$NormalFailureFrames,
     [ValidateSet('1280x720','960x540','1024x768')]
     [string]$FrameSize = '1280x720',
     [string]$ArtifactsDirectory
@@ -31,8 +32,8 @@ Set-StrictMode -Version Latest
 if ($PSBoundParameters.ContainsKey('MenuWaitMinutes') -and !$InteractiveMenus) {
     throw 'MenuWaitMinutes requires InteractiveMenus.'
 }
-if ($PSBoundParameters.ContainsKey('FrameSize') -and !$CaptureFrames -and !$CaptureNormalRunClip -and !$SameSetupRetry) {
-    throw 'FrameSize requires CaptureFrames, CaptureNormalRunClip or SameSetupRetry.'
+if ($PSBoundParameters.ContainsKey('FrameSize') -and !$CaptureFrames -and !$CaptureNormalRunClip -and !$SameSetupRetry -and !$NormalFailureFrames) {
+    throw 'FrameSize requires CaptureFrames, CaptureNormalRunClip, SameSetupRetry or NormalFailureFrames.'
 }
 if ($MotionComfortOff -and !$CaptureFrames) {
     throw 'MotionComfortOff requires CaptureFrames.'
@@ -60,6 +61,11 @@ if ($SameSetupRetry -and ($ScopedGoals -or $GiftHistory -or $PracticeQuit -or $U
     $CaptureNormalRunClip -or $InteractiveWindow -or $InteractiveLoadout -or $InteractiveMenus -or $InteractiveBoards -or
     $InteractiveChoiceKeys -or $BackgroundResults)) {
     throw 'Choose the hidden same-setup retry check separately from all other modes.'
+}
+if ($NormalFailureFrames -and ($SameSetupRetry -or $ScopedGoals -or $GiftHistory -or $PracticeQuit -or $UnreadableSave -or
+    $CaptureFrames -or $CaptureNormalRunClip -or $InteractiveWindow -or $InteractiveLoadout -or $InteractiveMenus -or
+    $InteractiveBoards -or $InteractiveChoiceKeys -or $BackgroundResults)) {
+    throw 'Choose the hidden normal failure frame check separately from all other modes.'
 }
 if ($ScopedGoals -and ($PracticeQuit -or $UnreadableSave -or $CaptureFrames -or $InteractiveWindow -or $InteractiveLoadout -or $InteractiveMenus)) {
     throw 'Choose scoped goals with only the optional background callback mode.'
@@ -124,6 +130,7 @@ function Read-PersonalPreferences {
 
 $operation = if ($GiftHistory) { 'Seed three synthetic gift histories in a unique product, then verify metadata and two uses/auto-empty across five normal-exit Windows processes with transient synthetic core checks' }
     elseif ($SameSetupRetry) { 'Save a real clear, retry the same infinite setup, and verify its two settlements in five hidden Windows processes' }
+    elseif ($NormalFailureFrames) { 'Render two natural normal-run failures before and after the core and verify their separate stored attempts in three hidden Windows processes' }
     elseif ($PracticeQuit) { 'Verify incomplete, short review and completed first practice across normal quit and five fresh private player processes, without advancing gameplay records' }
     elseif ($UnreadableSave) { 'Seed unreadable data only in a new private test product, then verify real blocked boots, locked commands, retries and preservation across three normal-exit processes' }
     elseif ($InteractiveLoadout) { 'Build a private native S3 save/cancel/two-start/auto-empty loop; await external menu input and closure, then verify fresh processes' }
@@ -571,6 +578,7 @@ try {
 
     $phases = if ($GiftHistory) { @('gift-history-seed','gift-history-first','gift-history-last','gift-history-verify','gift-history-verify-again') }
         elseif ($SameSetupRetry) { @('clear','save','same-setup-retry','same-setup-verify','same-setup-verify-again') }
+        elseif ($NormalFailureFrames) { @('normal-before-core-fail','normal-after-core-fail','normal-core-failure-verify') }
         elseif ($PracticeQuit) { @('practice-live','practice-review','practice-complete','practice-verify','practice-verify-again','practice-lobby-quit') }
         elseif ($UnreadableSave) { @('unreadable-seed','unreadable-blocked','unreadable-verify') }
         elseif ($InteractiveLoadout) { @('window-loadout','window-loadout-verify','window-loadout-verify-again') }
@@ -588,10 +596,11 @@ try {
         $captureClear = $CaptureFrames -and $phase -eq 'clear'
         $captureFirstUse = $CaptureFrames -and $phase -eq 'first-use'
         $captureRetry = $phase -eq 'same-setup-retry'
+        $captureNormalFailure = $phase -in @('normal-before-core-fail','normal-after-core-fail')
         $filmNormal = $CaptureNormalRunClip -and $phase -eq 'clear'
         $observeChoiceKeys = $InteractiveChoiceKeys -and $phase -eq 'window-clear'
         $modeArguments = if ($interactive) { @('-screen-fullscreen','0','-screen-width','1280','-screen-height','720') }
-            elseif ($captureClear -or $captureFirstUse -or $captureRetry -or $filmNormal) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
+            elseif ($captureClear -or $captureFirstUse -or $captureRetry -or $captureNormalFailure -or $filmNormal) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
             else { @('-batchmode','-nographics') }
         $playerArguments = $modeArguments + @('-logFile',('"'+$log+'"'),
             '-greed-probe-id',$id,'-greed-probe-phase',$phase,'-greed-probe-root',('"'+$root+'"'))
@@ -873,6 +882,23 @@ try {
         if ($phase -in @('same-setup-verify','same-setup-verify-again') -and
             ($result.infiniteRuns -ne 2 -or $result.infiniteRecordComparisons -lt 2)) {
             throw 'Both stored infinite results must survive normal restart and relaunch.'
+        }
+        if ($captureNormalFailure) {
+            $frames = @($result.frames)
+            $afterCore = $phase -eq 'normal-after-core-fail'
+            if (!$result.terminalBeforeQuit -or !$result.record.valid -or $result.record.coreRetrieved -ne $afterCore -or
+                $frames.Count -ne 1 -or $frames[0].name -cne $phase -or
+                $frames[0].width -ne $frameWidth -or $frames[0].height -ne $frameHeight) {
+                throw ('The expected normal failure must be visible on its rendered result: ' + $phase)
+            }
+            $image = Join-Path $root ('frame-' + $phase + '.png')
+            if (!$afterCore) { $report.NormalFailureFrames = @() }
+            $report.NormalFailureFrames += @{Name=$phase; Width=$frames[0].width; Height=$frames[0].height;
+                SHA256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash}
+        }
+        if ($phase -eq 'normal-core-failure-verify' -and ($result.failures -ne 2 -or $result.attemptRecordComparisons -ne 3 -or
+            @($report.NormalFailureFrames | Select-Object -ExpandProperty SHA256 -Unique).Count -ne 2)) {
+            throw 'Both distinct normal failures must survive restart and render separately.'
         }
         if ($UnreadableSave -and (!$result.unreadableSavePreserved -or
             ($phase -eq 'unreadable-seed' -and !$result.unreadableSaveSeeded) -or
