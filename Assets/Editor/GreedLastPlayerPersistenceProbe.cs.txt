@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
@@ -28,6 +29,8 @@ namespace GreedLast.PlayerChecks
         private bool backgroundResults, scopedGoals, giftHistory;
         private bool nativeChoiceKeys;
         private bool windowAwaitingClose, windowReady;
+        private bool offlineAudioActive;
+        private int priorCaptureRate, priorTargetRate;
         private int nativeRecordChordObservationCount;
         private readonly Result result = new Result();
 
@@ -43,6 +46,9 @@ namespace GreedLast.PlayerChecks
             public NativeChoiceBoundary[] nativeChoiceBoundaries;
             public bool quitCallbackObserved;
             public bool audioOutputMuted;
+            public bool offlineAudioVerified;
+            public float musicOnlyPeak, pausePeak, resumedMusicPeak, unfocusedPeak, refocusedPausePeak, sfxOnlyPeak;
+            public string[] timingAccentClips;
             public ChoiceBoundary[] choiceBoundaries;
             public bool backgroundResultsRequested;
             public bool scopedGoalsRequested, normalReviewGoalEarned, normalReviewGoalPersisted;
@@ -266,6 +272,7 @@ namespace GreedLast.PlayerChecks
                 "unreadable-seed", "unreadable-blocked", "unreadable-verify",
                 "practice-live", "practice-review", "practice-complete", "practice-verify", "practice-verify-again", "practice-lobby-quit",
                 "gift-history-seed", "gift-history-first", "gift-history-last", "gift-history-verify", "gift-history-verify-again",
+                "audio-boundaries",
                 "normal-before-core-fail", "normal-after-core-fail", "normal-core-failure-verify",
                 "same-setup-retry", "same-setup-verify", "same-setup-verify-again" }, phase) >= 0,
                 "The output phase must be a fixed safe filename.");
@@ -333,6 +340,11 @@ namespace GreedLast.PlayerChecks
             if (phase == "corridor-course")
             {
                 yield return CaptureCorridorCourse();
+                yield break;
+            }
+            if (phase == "audio-boundaries")
+            {
+                yield return VerifyOfflineAudioBoundaries();
                 yield break;
             }
             if (phase == "normal-before-core-fail" || phase == "normal-after-core-fail" || phase == "normal-core-failure-verify")
@@ -1222,6 +1234,130 @@ namespace GreedLast.PlayerChecks
             result.backgroundChecks++;
             result.scope = "Real-frame isolated Windows player with explicitly invoked app pause/focus handlers and fresh-process persistence. Terminal results settle before Application.Quit; live controls remain paused and unrecorded. Not actual OS suspension/kill, native window input, audible output or physical mobile testing.";
         }
+
+        private IEnumerator VerifyOfflineAudioBoundaries()
+        {
+            Require(Application.isBatchMode && EmptySlots() && !backend.HasSaveLoadoutCandidate,
+                "Use only the verified private batch player before a saved game.");
+            var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+            var music = Read<GreedLastRunMusic>(ui, "runMusic");
+            Require(music != null && Read<float>(ui, "musicVolume") == 0.65f,
+                "The authored run music must load at its ordinary default volume.");
+            AudioSource rhythm = Read<AudioSource>(ui, "rhythmAudio");
+            AudioSource accent = Read<AudioSource>(music, "accent");
+            var clips = new[] {
+                (AudioClip)Call(ui, "GetInstrumentTimingCue", GreedLastTimingType.Perfect),
+                (AudioClip)Call(ui, "GetInstrumentTimingCue", GreedLastTimingType.Clutch),
+                (AudioClip)Call(ui, "GetInstrumentTimingCue", GreedLastTimingType.Offbeat)
+            };
+            Require(clips[0] != null && clips[1] != null && clips[2] != null
+                && clips[0] != clips[1] && clips[0] != clips[2] && clips[1] != clips[2],
+                "The three authored timing accents must load as distinct clips.");
+            result.timingAccentClips = Array.ConvertAll(clips, clip => clip.name);
+
+            priorCaptureRate = Time.captureFramerate;
+            priorTargetRate = Application.targetFrameRate;
+            Require(AudioRenderer.Start(), "Keep the listener muted unless Unity disabled speaker output.");
+            offlineAudioActive = true;
+            try
+            {
+                Time.captureFramerate = Application.targetFrameRate = 60;
+                AudioListener.volume = 1f;
+                Call(ui, "SetSfxVolume", 0f);
+                Call(app, "RequestPracticeRun");
+                bool MusicPlaying() => Read<bool>(music, "playing");
+                yield return null;
+                yield return ObserveOfflineAudio(MusicPlaying, value => result.musicOnlyPeak = value);
+                Require(result.musicOnlyPeak > 0.0001f && rhythm.mute,
+                    "The backing track must reach the mixer with effects turned off.");
+
+                music.CueTrapBeat(clips[0], -0.4f, 0.6f);
+                Require(accent.clip == clips[0] && Read<double>(music, "pendingAccentAt") > AudioSettings.dspTime,
+                    "Arm a future timing accent before checking menu cancellation.");
+                Call(app, "RequestToggleRunPause");
+                Require(RunState().Paused && !MusicPlaying() && accent.clip == null,
+                    "Pausing must stop the backing track and clear the queued accent.");
+                yield return ObserveOfflineAudio(() => true, value => result.pausePeak = value);
+                Call(app, "RequestToggleRunPause");
+                Require(RunState().ResumeCountdownActive, "Resume must start its new countdown.");
+                yield return ObserveOfflineAudio(MusicPlaying, value => result.resumedMusicPeak = value);
+                Require(result.resumedMusicPeak > 0.0001f && rhythm.mute,
+                    "The backing track must return after the countdown without changing effects volume.");
+
+                music.CueTrapBeat(clips[1], -0.4f, 0.6f);
+                Call(app, "OnApplicationFocus", false);
+                Call(ui, "OnApplicationFocus", false);
+                Require(RunState().Paused && rhythm.mute && !MusicPlaying() && accent.clip == null,
+                    "Focus loss must stop the sources and pause the run.");
+                yield return ObserveOfflineAudio(() => true, value => result.unfocusedPeak = value);
+                Call(app, "OnApplicationFocus", true);
+                Call(ui, "OnApplicationFocus", true);
+                Require(RunState().Paused && (bool)Call(app, "CanAcceptPlayerInput"),
+                    "Focus return must accept commands and keep the pause open.");
+                yield return ObserveOfflineAudio(() => true, value => result.refocusedPausePeak = value);
+
+                Call(ui, "CycleMusicVolume");
+                Call(ui, "CycleMusicVolume");
+                Call(ui, "SetSfxVolume", 1f);
+                Require(Read<float>(ui, "musicVolume") == 0f && !rhythm.mute,
+                    "Switching the music off must leave sound effects available.");
+                Call(app, "RequestToggleRunPause");
+                yield return ObserveOfflineAudio(() => !RunState().Paused && !RunState().ResumeCountdownActive, _ => { });
+                Call(ui, "PlayClip", clips[2], 0.75f);
+                yield return ObserveOfflineAudio(() => true, value => result.sfxOnlyPeak = value);
+                Require(result.sfxOnlyPeak > 0.0001f && !MusicPlaying(),
+                    "The game effects source must reach the mixer with music off.");
+                Require(Mathf.Max(result.pausePeak, result.unfocusedPeak, result.refocusedPausePeak) <= 0.00001f,
+                    $"The settled pause and inactive mix must be silent: {result.pausePeak}, {result.unfocusedPeak}, {result.refocusedPausePeak}.");
+                result.offlineAudioVerified = true;
+                result.scope = "Private Windows audio mixer samples with Unity speaker output disabled. Explicit app focus callbacks and game audio commands; no desktop input or device playback.";
+            }
+            finally { StopOfflineAudio(); }
+        }
+
+        private IEnumerator ObserveOfflineAudio(Func<bool> ready, Action<float> measured)
+        {
+            while (!ready())
+            {
+                CheckDeadline();
+                ReadOfflineAudioPeak();
+                yield return null;
+            }
+            float peak = 0f;
+            for (int i = 0; i < 14; i++)
+            {
+                float value = ReadOfflineAudioPeak();
+                if (i >= 5) peak = Mathf.Max(peak, value);
+                yield return null;
+            }
+            measured(peak);
+        }
+
+        private static float ReadOfflineAudioPeak()
+        {
+            int count = AudioRenderer.GetSampleCountForCaptureFrame();
+            Require(count > 0, "The offline mixer must provide a sample buffer.");
+            using var samples = new NativeArray<float>(count, Allocator.Temp);
+            Require(AudioRenderer.Render(samples), "Unity must render the mixer into memory.");
+            float peak = 0f;
+            foreach (float sample in samples)
+            {
+                Require(!float.IsNaN(sample) && !float.IsInfinity(sample), "Rendered audio must contain finite samples.");
+                peak = Mathf.Max(peak, Mathf.Abs(sample));
+            }
+            return peak;
+        }
+
+        private void StopOfflineAudio()
+        {
+            if (!offlineAudioActive) return;
+            AudioListener.volume = 0f;
+            AudioRenderer.Stop();
+            Time.captureFramerate = priorCaptureRate;
+            Application.targetFrameRate = priorTargetRate;
+            offlineAudioActive = false;
+        }
+
 
         private void RequireBoardProgressPreserved(Record expected, bool compareRecord = true)
         {
@@ -3050,6 +3186,7 @@ namespace GreedLast.PlayerChecks
         private void Finish(bool success, string error)
         {
             if (finished) return;
+            StopOfflineAudio();
             finished = true;
             result.succeeded = success;
             result.error = error;

@@ -22,6 +22,7 @@ param(
     [switch]$GiftHistory,
     [switch]$SameSetupRetry,
     [switch]$NormalFailureFrames,
+    [switch]$AudioBoundaries,
     [ValidateSet('1280x720','960x540','1024x768')]
     [string]$FrameSize = '1280x720',
     [string]$ArtifactsDirectory
@@ -66,6 +67,11 @@ if ($NormalFailureFrames -and ($SameSetupRetry -or $ScopedGoals -or $GiftHistory
     $CaptureFrames -or $CaptureNormalRunClip -or $InteractiveWindow -or $InteractiveLoadout -or $InteractiveMenus -or
     $InteractiveBoards -or $InteractiveChoiceKeys -or $BackgroundResults)) {
     throw 'Choose the hidden normal failure frame check separately from all other modes.'
+}
+if ($AudioBoundaries -and ($NormalFailureFrames -or $SameSetupRetry -or $ScopedGoals -or $GiftHistory -or $PracticeQuit -or
+    $UnreadableSave -or $CaptureFrames -or $CaptureNormalRunClip -or $InteractiveWindow -or $InteractiveLoadout -or
+    $InteractiveMenus -or $InteractiveBoards -or $InteractiveChoiceKeys -or $BackgroundResults)) {
+    throw 'Choose the offline audio check separately from all other modes.'
 }
 if ($ScopedGoals -and ($PracticeQuit -or $UnreadableSave -or $CaptureFrames -or $InteractiveWindow -or $InteractiveLoadout -or $InteractiveMenus)) {
     throw 'Choose scoped goals with only the optional background callback mode.'
@@ -131,6 +137,7 @@ function Read-PersonalPreferences {
 $operation = if ($GiftHistory) { 'Seed three synthetic gift histories in a unique product, then verify metadata and two uses/auto-empty across five normal-exit Windows processes with transient synthetic core checks' }
     elseif ($SameSetupRetry) { 'Save a real clear, retry the same infinite setup, and verify its two settlements in five hidden Windows processes' }
     elseif ($NormalFailureFrames) { 'Render two natural normal-run failures before and after the core and verify their separate stored attempts in three hidden Windows processes' }
+    elseif ($AudioBoundaries) { 'Measure the private player mixer during sound settings, pause, focus loss and resume with speaker output disabled' }
     elseif ($PracticeQuit) { 'Verify incomplete, short review and completed first practice across normal quit and five fresh private player processes, without advancing gameplay records' }
     elseif ($UnreadableSave) { 'Seed unreadable data only in a new private test product, then verify real blocked boots, locked commands, retries and preservation across three normal-exit processes' }
     elseif ($InteractiveLoadout) { 'Build a private native S3 save/cancel/two-start/auto-empty loop; await external menu input and closure, then verify fresh processes' }
@@ -579,6 +586,7 @@ try {
     $phases = if ($GiftHistory) { @('gift-history-seed','gift-history-first','gift-history-last','gift-history-verify','gift-history-verify-again') }
         elseif ($SameSetupRetry) { @('clear','save','same-setup-retry','same-setup-verify','same-setup-verify-again') }
         elseif ($NormalFailureFrames) { @('normal-before-core-fail','normal-after-core-fail','normal-core-failure-verify') }
+        elseif ($AudioBoundaries) { @('audio-boundaries') }
         elseif ($PracticeQuit) { @('practice-live','practice-review','practice-complete','practice-verify','practice-verify-again','practice-lobby-quit') }
         elseif ($UnreadableSave) { @('unreadable-seed','unreadable-blocked','unreadable-verify') }
         elseif ($InteractiveLoadout) { @('window-loadout','window-loadout-verify','window-loadout-verify-again') }
@@ -626,6 +634,14 @@ try {
             throw ('Phase result identity or assertions failed: ' + $phase)
         }
         if (!$result.audioOutputMuted) { throw ('The persistence player must keep its audio output muted: ' + $phase) }
+        if ($phase -eq 'audio-boundaries') {
+            if (!$result.offlineAudioVerified -or @($result.timingAccentClips | Select-Object -Unique).Count -ne 3 -or
+                $result.clears -ne 0 -or $result.failures -ne 0 -or $result.abandons -ne 0 -or $result.infiniteRuns -ne 0 -or $result.candidate) {
+                throw 'Offline audio must be verified without settling any gameplay record.'
+            }
+            $report.AudioBoundaries = $result | Select-Object musicOnlyPeak,pausePeak,resumedMusicPeak,unfocusedPeak,
+                refocusedPausePeak,sfxOnlyPeak,timingAccentClips
+        }
         if ($filmNormal) {
             $samples = @($result.normalRunFrames)
             $clipFile = Join-Path $root 'normal-run.avi'
