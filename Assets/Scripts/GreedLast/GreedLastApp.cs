@@ -20547,7 +20547,7 @@ namespace GreedLast
             bool showBadgeBelowScore = UsePlayerRunControls && !snapshot.Stopped && !Application.isMobilePlatform;
             RectTransform badge = comboBadgeRoot.GetComponent<RectTransform>();
             if (showBadgeBelowScore && runCorridorImage != null && runCorridorImage.enabled)
-                SetAnchored(badge, 0.15f, 0.665f, 520f, 58f);
+                SetAnchored(badge, GetCorridorHudCenterRatio(), 0.665f, 520f, 58f);
             else
                 SetAnchored(badge, 0.5f, showBadgeBelowScore ? 0.225f : 0.672f, showBadgeBelowScore ? 620f : 430f, 58f);
 
@@ -22226,8 +22226,23 @@ namespace GreedLast
         private void PositionRunHud(float y, float width, float height)
         {
             bool corridorVisible = runCorridorImage != null && runCorridorImage.enabled;
-            SetAnchored(runHudText.rectTransform, corridorVisible ? 0.15f : 0.5f,
+            SetAnchored(runHudText.rectTransform, corridorVisible ? GetCorridorHudCenterRatio() : 0.5f,
                 y + (corridorVisible ? 0.50f : 0f), width, height);
+        }
+
+        private float GetCorridorHudCenterRatio()
+        {
+            float safeWidth = rootPanelRect != null ? rootPanelRect.rect.width : 0f;
+            float gaugeWidth = runGaugeRoot != null ? ((RectTransform)runGaugeRoot.transform).rect.width : 0f;
+            return BuildCorridorHudCenterRatio(safeWidth, gaugeWidth);
+        }
+
+        private static float BuildCorridorHudCenterRatio(float safeWidth, float gaugeWidth)
+        {
+            const float preferredCenter = 0.15f;
+            const float margin = 20f;
+            if (safeWidth <= 0f || gaugeWidth <= 0f) return preferredCenter;
+            return Mathf.Clamp((gaugeWidth * 0.5f + margin) / safeWidth, preferredCenter, 0.5f);
         }
 
         private static string BuildRunObjectiveLine(GreedLastRunSnapshot snapshot)
@@ -32023,14 +32038,16 @@ namespace GreedLast
 
         private void SetRunCorridorVisible(bool visible)
         {
-            bool visibilityChanged = runCorridorImage.enabled != visible;
+            bool wasVisible = runCorridorImage.enabled;
+            bool visibilityChanged = wasVisible != visible;
             runCorridorImage.enabled = visible;
             prototypeRunCorridorBackdrop.enabled = !visible;
-            if (visibilityChanged && runHudText != null)
+            float hudCenter = visible ? GetCorridorHudCenterRatio() : 0.5f;
+            if (runHudText != null && (visibilityChanged || visible && !Mathf.Approximately(runHudText.rectTransform.anchorMin.x, hudCenter)))
             {
                 RectTransform hud = runHudText.rectTransform;
-                float y = hud.anchorMin.y - (visible ? 0f : 0.50f);
-                PositionRunHud(y, hud.sizeDelta.x, hud.sizeDelta.y);
+                float previousOffset = wasVisible ? 0.50f : 0f;
+                PositionRunHud(hud.anchorMin.y - previousOffset, hud.sizeDelta.x, hud.sizeDelta.y);
             }
             if (runnerPresentationRoot == null) return;
             if (runnerIllustration != null)
@@ -32067,7 +32084,8 @@ namespace GreedLast
 
             Vector2 size = runCorridorImage.rectTransform.rect.size;
             if (runGaugeRoot != null)
-                ((RectTransform)runGaugeRoot.transform).anchoredPosition = visible ? Vector2.Scale(size, new Vector2(-0.35f, 0.365f)) : Vector2.zero;
+                ((RectTransform)runGaugeRoot.transform).anchoredPosition = visible
+                    ? new Vector2(size.x * (hudCenter - 0.5f), size.y * 0.365f) : Vector2.zero;
         }
 
         private bool IsPracticeFinishMotionVisible()

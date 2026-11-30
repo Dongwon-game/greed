@@ -2190,6 +2190,22 @@ namespace GreedLast.PlayerChecks
                         "The PC practice title must render on one line: " + title.text);
                 }
                 camera.Render();
+                if (run.ActivePattern && !run.Paused && Read<RawImage>(ui, "runCorridorImage").isActiveAndEnabled)
+                {
+                    foreach (string field in new[] { "healthGaugeText", "focusGaugeText" })
+                    {
+                        Text label = Read<Text>(ui, field);
+                        RectTransform box = label.rectTransform;
+                        float left = RectTransformUtility.WorldToScreenPoint(camera,
+                            box.TransformPoint(new Vector3(box.rect.xMin, 0f, 0f))).x;
+                        float right = RectTransformUtility.WorldToScreenPoint(camera,
+                            box.TransformPoint(new Vector3(box.rect.xMax, 0f, 0f))).x;
+                        Rect safe = Screen.safeArea;
+                        Require(label.isActiveAndEnabled && label.cachedTextGenerator.lineCount == 1
+                            && left >= safe.xMin + 4f && right <= safe.xMax - 4f,
+                            $"The live resource label must fit the safe area: {field}, {name}, x={left:F1}–{right:F1}.");
+                    }
+                }
                 string capturedUtc = DateTime.UtcNow.ToString("O");
                 Vector2 markerAnchor = Read<Image>(ui, "trapMarker").rectTransform.anchorMin;
                 Image judgementImage = Read<Image>(ui, "judgementLine");

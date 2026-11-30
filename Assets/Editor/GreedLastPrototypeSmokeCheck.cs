@@ -5150,6 +5150,15 @@ namespace GreedLast.Editor
                     && denseHudFont < compactHudFont
                     && denseHudFont >= 22,
                 "The live run HUD must shrink dense prototype status text without becoming unreadable.");
+            foreach (float safeWidth in new[] { 3413.33f, 2560f, 1920f, 1080f })
+            {
+                const float gaugeWidth = 860f;
+                float center = safeWidth * InvokeRuntimeUiFloat("BuildCorridorHudCenterRatio", safeWidth, gaugeWidth);
+                Require(center - gaugeWidth * 0.5f >= 19.99f && center + gaugeWidth * 0.5f <= safeWidth - 19.99f,
+                    "The corridor resource group must fit inside the safe area: " + safeWidth);
+            }
+            Require(Mathf.Approximately(0.15f, InvokeRuntimeUiFloat("BuildCorridorHudCenterRatio", 3413.33f, 860f)),
+                "The original 16:9 HUD position must remain when there is room for the gauges.");
             float farHudLift = InvokeRuntimeUiFloat(
                 "BuildRunHudDownbeatLiftFromValues",
                 true,
