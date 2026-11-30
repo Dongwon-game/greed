@@ -6,6 +6,8 @@
 
 현재 Unity 프로젝트는 `C:\Users\ehddn\OneDrive\문서\ChatGPT\greed`다. Windows 체험본은 이 폴더의 `Builds/PCReview-current.json`에 기록한 실행 파일과 ZIP을 사용한다. 해당 파일이 없다면 새 체험본 배포가 끝난 상태가 아니므로 Unity에서 시작하거나 [확인 이력](GreedLast_Prototype_CheckHistory.md)의 실제 검증된 사본 위치를 확인한다.
 
+11월 30일 확인에서 Unity Hub의 **Greed - PC 플레이**는 `04e7045`, 기존 Windows 체험본과 ZIP은 `53c3c31`이었다. 가장 최근 작업 브랜치의 보충 안내와 후속 확인은 정식 후보 검증 뒤 Hub에 반영한다. 최신 후보 확인 순서는 [검증 이력](GreedLast_Prototype_CheckHistory.md#2026-11-30-pc-후보-인계-전-확인)을 따른다.
+
 실행 파일만 떼어 전달하지 않고 ZIP을 푼 전체 폴더를 유지한다. 공개 GitHub에는 실행 파일/ZIP과 개인 저장이 없고 소스·그림·문서만 있다. 포맷 전 `C:\Projectunity\greed last`와 Demo31 파일명은 과거 기록이며 현재 PC의 실행 경로가 아니다.
 
 현재 체험본은 개인 게임과 저장 공간이 다르다. **같은 체험본을 다시 열면 해당 체험 진행은 유지**한다. 처음 화면과 다르더라도 저장을 지우지 말고 로비의 연습을 선택한다. 개인 진행을 복원·이전하거나 기존 Demo31 저장과 합친 제품이라는 뜻은 아니다. [체험 실행본 안내](GreedLast_Prototype_Demo.md)에 저장 분리와 남은 확인을 정리했다.
