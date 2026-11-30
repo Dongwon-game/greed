@@ -876,6 +876,7 @@ namespace GreedLast.PlayerChecks
                 Result saved = Previous("same-setup-other-slot");
                 Require(saved.sameSetupOtherSlotPreserved && !backend.HasSaveLoadoutCandidate
                     && Uses()[0] == 2 && Uses()[1] == 0 && Uses()[2] == 0
+                    && !backend.LoadSelectedSaveSlotView().SaveSlotOccupied[2]
                     && Count("normalClearCount") == saved.clears && Count("infiniteRunCount") == saved.infiniteRuns
                     && Count("growthPoints") == saved.growthPoints,
                     "A fresh process must keep both settlements and the two remaining uses in the other slot.");
@@ -2671,6 +2672,9 @@ namespace GreedLast.PlayerChecks
                 "The ordinary draft must select the explicitly requested slot.");
             yield return new WaitForSecondsRealtime(0.25f);
             Call(app, "RequestNextRunPattern");
+            yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady
+                || state.CurrentState == GreedLastScreenState.InfiniteStartReady);
+            if (state.CurrentState == GreedLastScreenState.InfiniteStartReady) Call(app, "RequestReturnToLobby");
             yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady);
             Require(Uses()[slot] == 2 && !backend.HasSaveLoadoutCandidate,
                 "The real save confirmation must fill its selected slot exactly once.");
@@ -2697,7 +2701,9 @@ namespace GreedLast.PlayerChecks
             bool UsesMatch(int third)
             {
                 int[] uses = Uses();
-                return uses[0] == otherUses && uses[1] == 0 && uses[2] == third;
+                bool[] occupied = backend.LoadSelectedSaveSlotView().SaveSlotOccupied;
+                return uses[0] == otherUses && uses[1] == 0 && uses[2] == third
+                    && occupied[0] == otherSlot && !occupied[1] && occupied[2] == (third > 0);
             }
             Require(UsesMatch(2) && !backend.HasSaveLoadoutCandidate,
                 "The active slot must have two uses before entering preparation.");

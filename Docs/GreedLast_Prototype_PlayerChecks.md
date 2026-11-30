@@ -18,7 +18,9 @@
 
 `tools/check-player-persistence.ps1 -SameSetupRetry -FrameSize 1024x768 -VerifiedReleasePath <후보 폴더>`는 격리 저장소로 일반 런 완주, 3번 슬롯 저장, 같은 조합 재도전, 두 번의 재실행을 확인한다. 무한 런에서 왼쪽 기프트와 오른쪽 유물을 고른 뒤 실제 결과 화면의 재도전 버튼으로 두 번째 런을 시작한다. 마지막 사용권 차감, 두 번의 정산과 보상, 비워진 슬롯, 서로 다른 최고·최근 기록이 재실행 두 번 뒤에도 일치해야 한다.
 
-`frame-same-setup-offered.png`와 `frame-same-setup-exhausted.png`는 무음으로 렌더한 결과 화면이다. 재도전의 활성·비활성 문구, 버튼 사이 간격과 사용권 소진 뒤 `보충 안내 (Enter)`를 확인한다.
+이어서 실제 일반 런 두 판을 완주해 1번과 3번 슬롯을 채운다. 3번의 마지막 사용권을 소진하면 재도전을 잠그고 `저장 조합 변경 (Enter)`가 보여야 한다. 조합 변경으로 정비를 열었다가 취소한 뒤 새 실행에서도 1번 슬롯의 두 사용권과 기록이 그대로 남는지 확인한다.
+
+`frame-same-setup-offered.png`, `frame-same-setup-exhausted.png`, `frame-same-setup-reserve.png`는 무음으로 렌더한 결과 화면이다. 재도전 활성·비활성, 버튼 사이 간격, 사용 가능한 슬롯 유무에 따라 보충 안내와 조합 변경이 표시되는지 확인한다.
 
 ## 공명핵 회수 전후의 실패
 
