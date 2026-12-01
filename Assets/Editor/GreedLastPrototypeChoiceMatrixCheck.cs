@@ -366,11 +366,12 @@ namespace GreedLast.Editor
                     core.HandleInput(channel, clock);
                     judgements++;
                 }
-                int expectedExact = accuracy == 0 ? 15 : accuracy == 1 ? 0 : accuracy == 3 ? 14 : 8;
                 int expectedMiss = accuracy == 3 ? 1 : 0;
+                int traps = GreedLastRunCore.NormalCoursePatternCount;
+                int expectedExact = accuracy == 1 ? 0 : accuracy == 2 ? (traps + 1) / 2 : traps - expectedMiss;
                 Require(core.CanExitAfterClear && run.EscapeSucceeded && run.SaveEligible && run.Health > 0
-                    && choices == 8 && judgements == 15 && run.SuccessCount == expectedExact
-                    && run.GoodCount == 15 - expectedExact - expectedMiss && run.MissCount == expectedMiss,
+                    && choices == 8 && judgements == traps && run.SuccessCount == expectedExact
+                    && run.GoodCount == traps - expectedExact - expectedMiss && run.MissCount == expectedMiss,
                     "Every mixed path must finish the real core, including all-Good survival: " + context);
                 var backend = new GreedLastMockBackend(loadPersistedData: false, persistData: false);
                 backend.RegisterClear(core.CreateRunRecord());

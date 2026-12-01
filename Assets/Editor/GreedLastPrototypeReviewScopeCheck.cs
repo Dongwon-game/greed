@@ -74,9 +74,10 @@ namespace GreedLast.Editor
                             failures.Add(target + "/" + badSegment + "/live");
                     }
                 }
-                Require(injected && run.Stopped && run.EscapeSucceeded && judgements == 15 && choices == 8
-                    && run.SuccessCount == 14 && run.GoodCount == (noGood ? 1 : 0) && run.MissCount == (noGood ? 0 : 1),
-                    "Every scope case must retain a real full clear, eight choices and all fifteen unchanged judgements.");
+                Require(injected && run.Stopped && run.EscapeSucceeded && judgements == GreedLastRunCore.NormalCoursePatternCount
+                    && choices == 8 && run.SuccessCount == judgements - 1
+                    && run.GoodCount == (noGood ? 1 : 0) && run.MissCount == (noGood ? 0 : 1),
+                    "Every scope case must retain a real full clear and eight choices with one requested non-exact judgement.");
                 string expected = inside ? noGood ? "실패 보정 1" : "실패 실수 1"
                     : noGood ? "달성 보정 0" : "달성 무실수";
                 GreedLastRunRecord record = core.CreateRunRecord();

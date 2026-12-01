@@ -66,8 +66,9 @@ namespace GreedLast.Editor
                     core.HandleInput(run.Pattern.ResponseChannel, clock);
                     judgements++;
                 }
-                Require(core.CanExitAfterClear && judgements == 15 && choices == 8 && run.MissCount == 0
-                    && run.SuccessCount == (accurate ? 8 : 1) && run.GoodCount == (accurate ? 7 : 14)
+                int expectedExact = accurate ? (GreedLastRunCore.NormalCoursePatternCount + 1) / 2 : 1;
+                Require(core.CanExitAfterClear && judgements == GreedLastRunCore.NormalCoursePatternCount && choices == 8 && run.MissCount == 0
+                    && run.SuccessCount == expectedExact && run.GoodCount == judgements - expectedExact
                     && run.MaxPrecisionStreak == 1, "Bonus reason fixtures must clear with isolated accuracy/growth/start-gift controls.");
                 var backend = CreateIsolatedBackend();
                 backend.RegisterClear(core.CreateRunRecord());
@@ -212,7 +213,8 @@ namespace GreedLast.Editor
                     judgements++;
                 }
                 Require(core.CanExitAfterClear && run.Stopped && run.EscapeSucceeded && run.SaveEligible
-                    && judgements == 15 && choices == 8, "Clear action controls must finish normal/refill runs without shortcuts.");
+                    && judgements == GreedLastRunCore.NormalCoursePatternCount && choices == 8,
+                    "Clear action controls must finish normal/refill runs without shortcuts.");
                 GreedLastRunSnapshot before = run;
                 int beforePublications = publications;
                 string primary = InvokeRuntimeUiLabel("BuildRunNextActionButtonLabel", run, true);
@@ -7805,7 +7807,7 @@ namespace GreedLast.Editor
             chapterTransitionCore.Enter("chapter transition objective smoke", refillRun: false);
             chapterTransitionCore.HandleInput(GreedLastRunChannel.Center, chapterTransitionClock);
             StartBufferedPattern(chapterTransitionCore, ref chapterTransitionSnapshot, ref chapterTransitionClock);
-            for (int i = 0; i < 2; i += 1)
+            for (int i = 0; i < chapterTransitionSnapshot.ChapterTarget - 1; i += 1)
             {
                 if (i > 0)
                 {
@@ -7819,7 +7821,8 @@ namespace GreedLast.Editor
 
             chapterTransitionCore.RequestNextPattern(chapterTransitionClock += 2f);
             Require(
-                chapterTransitionSnapshot.ActivePattern && chapterTransitionSnapshot.ChapterProgress == 2,
+                chapterTransitionSnapshot.ActivePattern
+                    && chapterTransitionSnapshot.ChapterProgress == chapterTransitionSnapshot.ChapterTarget - 1,
                 "The chapter transition objective test must stand one trap before a chapter choice.");
             string chapterTransitionObjective = InvokeRuntimeUiLabel("BuildRunObjectiveLine", chapterTransitionSnapshot);
             Require(

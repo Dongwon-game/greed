@@ -466,7 +466,7 @@ namespace GreedLast.Editor
                 }
                 if (run.Stopped || run.ChoiceActive || run.CountdownActive) continue;
                 if (correct % 3 == 0) PauseCycle();
-                if (mode == 2 && correct >= 30)
+                if (mode == 2 && run.ActiveRunSeconds >= 120f)
                 {
                     Advance(Mathf.Max(0f, Mathf.Max(run.Pattern.HitSeconds,
                         run.Pattern.CoreSeconds + run.Pattern.GoodWindowSeconds - core.InputTimingOffsetSeconds)
@@ -505,7 +505,7 @@ namespace GreedLast.Editor
             else if (mode == 1)
             {
                 record = core.CreateRunRecord();
-                Require(run.EscapeSucceeded && run.SaveEligible && sawCore && correct == 15
+                Require(run.EscapeSucceeded && run.SaveEligible && sawCore && correct == GreedLastRunCore.NormalCoursePatternCount
                     && record.IsValid && record.SuccessCount == correct && record.Score == run.Score,
                     "Normal play must clear all chapters and escape, preserving its final save candidate.");
             }
@@ -513,6 +513,7 @@ namespace GreedLast.Editor
             {
                 GreedLastInfiniteRunRecord infinite = core.CreateInfiniteRunRecord();
                 Require(run.Health == 0 && run.InfiniteSectionsCleared >= 10 && run.MaxInfiniteThreatLevel == 5
+                    && run.ActiveRunSeconds >= 120f
                     && infinite.IsValid && infinite.Score == run.Score && !run.SaveEligible,
                     "Infinite play must reach maximum threat and naturally fail with a valid non-saveable record.");
             }

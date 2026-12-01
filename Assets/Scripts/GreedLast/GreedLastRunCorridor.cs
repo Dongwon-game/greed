@@ -835,30 +835,54 @@ namespace GreedLast
         private static Mesh BuildBladeHousing(float side)
         {
             var mesh = new StoneGeometry();
-            mesh.Box(new Vector3(side * 3.13f, 1.29f, 0f), new Vector3(0.37f, 1.25f, 1.03f), new Color32(127, 96, 69, 255));
-            mesh.Box(new Vector3(side * 2.94f, 1.29f, 0f), new Vector3(0.06f, 0.61f, 0.66f), new Color32(42, 34, 29, 255));
+            var stone = new Color32(130, 105, 78, 255);
+            var bronze = new Color32(154, 110, 62, 255);
+            var recess = new Color32(37, 30, 25, 255);
+            mesh.Box(new Vector3(side * 3.30f, 1.29f, 0f), new Vector3(0.18f, 1.34f, 1.12f), recess);
+            for (int edge = -1; edge <= 1; edge += 2)
+            {
+                mesh.Box(new Vector3(side * 3.14f, 1.29f, edge * 0.49f), new Vector3(0.37f, 1.34f, 0.15f), stone);
+                mesh.Box(new Vector3(side * 2.94f, 1.29f, edge * 0.42f), new Vector3(0.09f, 1.17f, 0.10f), bronze);
+                mesh.Box(new Vector3(side * 3.14f, 1.29f + edge * 0.58f, 0f), new Vector3(0.37f, 0.18f, 1.12f), stone);
+                mesh.Box(new Vector3(side * 3.09f, 1.29f + edge * 0.29f, 0f), new Vector3(0.14f, 0.08f, 0.79f), bronze);
+            }
             return mesh.Finish();
         }
 
         private static Mesh BuildWallBlade(float side)
         {
             var mesh = new StoneGeometry();
-            var bronze = new Color32(170, 113, 61, 255);
-            var blade = new Color32(128, 134, 126, 255);
-            var edge = new Color32(207, 182, 138, 255);
-            mesh.Box(new Vector3(side * 3.54f, 1.28f, 0f), new Vector3(0.53f, 1.38f, 0.97f), new Color32(88, 79, 64, 255));
-            mesh.Box(new Vector3(side * 3.22f, 1.29f, 0f), new Vector3(0.41f, 0.58f, 0.76f), bronze);
-            mesh.Box(new Vector3(side * 1.90f, 1.29f, 0f), new Vector3(2.49f, 0.26f, 0.46f), blade);
-            mesh.Box(new Vector3(side * 1.84f, 1.18f, -0.235f), new Vector3(2.35f, 0.06f, 0.06f), edge);
-            var near = new Vector3(side * 0.66f, 1.42f, -0.23f * side);
-            var far = new Vector3(side * 0.66f, 1.42f, 0.23f * side);
-            var point = new Vector3(side * 0.065f, 1.27f, -0.06f);
-            var lowerNear = near - Vector3.up * 0.26f;
-            var lowerFar = far - Vector3.up * 0.26f;
-            mesh.Triangle(near, point, far, Shade(blade, 1.28f));
-            mesh.Triangle(lowerFar, point, lowerNear, Shade(blade, 0.74f));
-            mesh.Triangle(near, lowerNear, point, side > 0f ? edge : blade);
-            mesh.Triangle(far, point, lowerFar, side > 0f ? blade : edge);
+            var bronze = new Color32(147, 99, 55, 255);
+            var blade = new Color32(117, 104, 81, 255);
+            var edge = new Color32(219, 187, 133, 255);
+            mesh.Box(new Vector3(side * 3.47f, 1.29f, 0f), new Vector3(0.70f, 0.42f, 0.64f), Shade(bronze, 0.60f));
+            mesh.Box(new Vector3(side * 3.18f, 1.29f, 0f), new Vector3(0.32f, 0.52f, 0.70f), bronze);
+
+            // Sections run from the curved tip to the collar. Thin bevels catch the light on either side.
+            float[] stations = { 0.065f, 0.36f, 0.73f, 1.21f, 1.82f, 2.46f, 3.14f };
+            float[] spine = { 1.43f, 1.40f, 1.38f, 1.42f, 1.48f, 1.51f, 1.51f };
+            float[] cuttingEdge = { 1.43f, 1.22f, 1.09f, 1.04f, 1.05f, 1.11f, 1.21f };
+            float[] halfThickness = { 0.012f, 0.09f, 0.16f, 0.21f, 0.22f, 0.22f, 0.22f };
+            for (int i = 1; i < stations.Length; i++)
+            {
+                int previous = i - 1;
+                float x0 = side * stations[previous], x1 = side * stations[i];
+                float t0 = halfThickness[previous], t1 = halfThickness[i];
+                mesh.BladeFace(new Vector3(x0, spine[previous], -t0), new Vector3(x0, spine[previous], t0),
+                    new Vector3(x1, spine[i], t1), new Vector3(x1, spine[i], -t1), blade, side < 0f);
+                for (int face = -1; face <= 1; face += 2)
+                {
+                    float bevel0 = Mathf.Lerp(cuttingEdge[previous], spine[previous], 0.27f);
+                    float bevel1 = Mathf.Lerp(cuttingEdge[i], spine[i], 0.27f);
+                    var shoulder0 = new Vector3(x0, bevel0, face * t0);
+                    var shoulder1 = new Vector3(x1, bevel1, face * t1);
+                    bool reverse = face * side > 0f;
+                    mesh.BladeFace(shoulder0, new Vector3(x0, spine[previous], face * t0),
+                        new Vector3(x1, spine[i], face * t1), shoulder1, blade, reverse);
+                    mesh.BladeFace(new Vector3(x0, cuttingEdge[previous], 0f), shoulder0,
+                        shoulder1, new Vector3(x1, cuttingEdge[i], 0f), edge, reverse);
+                }
+            }
             return mesh.Finish();
         }
 
@@ -972,6 +996,12 @@ namespace GreedLast
                     colors.Add(tint);
                     triangles.Add(start + i);
                 }
+            }
+
+            internal void BladeFace(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color32 tint, bool reverse)
+            {
+                if (reverse) Quad(d, c, b, a, tint);
+                else Quad(a, b, c, d, tint);
             }
 
             private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color32 tint)

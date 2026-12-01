@@ -17253,7 +17253,7 @@ namespace GreedLast
             saveLoadoutButton.gameObject.SetActive(
                 infinitePrepLike
                 || (lobbyLike && (snapshot.SaveLoadoutUnlocked || snapshot.FirstSaveCompleted || snapshot.SaveLoadoutCandidateAvailable)));
-            infiniteButton.gameObject.SetActive(lobbyLike && snapshot.FirstSaveCompleted);
+            infiniteButton.gameObject.SetActive(lobbyLike && (onboardingComplete || snapshot.FirstSaveCompleted));
             infiniteRecordButton.gameObject.SetActive(lobbyLike && (snapshot.FirstSaveCompleted || snapshot.InfiniteUnlocked));
             growthButton.gameObject.SetActive(lobbyLike && onboardingComplete);
             profileButton.gameObject.SetActive(lobbyLike && onboardingComplete);
@@ -20101,7 +20101,7 @@ namespace GreedLast
                 return "hidden";
             }
 
-            int progress = Mathf.Clamp(snapshot.ChapterProgress, 0, 3);
+            int progress = Mathf.Max(0, snapshot.ChapterProgress) % 3;
             if (index < progress)
             {
                 return snapshot.PracticeMode || snapshot.PerfectBundleIntact ? "done" : "broken";
@@ -24792,7 +24792,7 @@ namespace GreedLast
                     : "읽기 변화 · 선택한 루트가 다음 함정을 바꿉니다.";
             }
 
-            int activeStep = Mathf.Clamp(snapshot.ChapterProgress, 0, timings.Length - 1);
+            int activeStep = Mathf.Max(0, snapshot.ChapterProgress) % timings.Length;
             string cadence = string.Empty;
             for (int i = 0; i < timings.Length; i += 1)
             {
@@ -24834,7 +24834,7 @@ namespace GreedLast
             return "동작 " + BuildAvoidanceCadenceText(
                 snapshot.ActiveRouteProfile,
                 finalValidation,
-                Mathf.Clamp(snapshot.ChapterProgress, 0, 2));
+                Mathf.Max(0, snapshot.ChapterProgress) % 3);
         }
 
         private static string BuildAvoidanceCadenceText(string routeProfile, bool finalValidation, int activeStep)
@@ -26338,7 +26338,7 @@ namespace GreedLast
                 return "무한 조합 보충";
             }
 
-            return "무한모드";
+            return "무한모드 · 첫 저장 후";
         }
 
         private static bool HasReviewTargetResultDetail(string detail)
@@ -46765,7 +46765,7 @@ namespace GreedLast
                 return false;
             }
 
-            int nextStep = Mathf.Clamp(snapshot.ChapterProgress, 0, timings.Length - 1);
+            int nextStep = snapshot.ChapterProgress % timings.Length;
             nextTiming = BuildCadenceToken(timings[nextStep]);
             bool finalValidation = snapshot.Phase == GreedLastRunPhase.EscapeRunning || snapshot.ChapterIndex >= 4;
             GreedLastAvoidanceType avoidance = GreedLastRunCore.GetAuthoredAvoidanceType(

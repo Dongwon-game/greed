@@ -149,7 +149,7 @@ namespace GreedLast.Editor
                     Require(run.ActivePattern && !run.CountdownActive, "Cadence value controls must use actual authored traps.");
                     Verify(run);
                     Measure(run);
-                    Require(run.Pattern.TimingType == ExpectedTiming(run, run.ChapterProgress),
+                    Require(run.Pattern.TimingType == ExpectedTiming(run, run.ChapterProgress % 3),
                         "The independent cadence table must match the actual current trap, including relic/final steps.");
                     clock += run.Pattern.CoreSeconds - run.ElapsedSeconds - core.InputTimingOffsetSeconds;
                     bool miss = run.ChapterIndex == 2 && run.ChapterProgress == 0;
@@ -160,7 +160,8 @@ namespace GreedLast.Editor
                     judgements++;
                     Verify(run);
                 }
-                Require(run.Stopped && run.EscapeSucceeded && judgements == 15 && choices == 8 && run.MissCount == 1,
+                Require(run.Stopped && run.EscapeSucceeded && judgements == GreedLastRunCore.NormalCoursePatternCount
+                    && choices == 8 && run.MissCount == 1,
                     "All nine route/relic combinations must actually clear, including broken and completed cadence states.");
                 core.Exit();
                 Verify(run);
@@ -190,12 +191,13 @@ namespace GreedLast.Editor
                 checks++;
                 bool visible = available && !snapshot.InfiniteMode && !snapshot.ChoiceActive
                     && !snapshot.Stopped && !snapshot.Paused && !snapshot.CountdownActive;
+                int cadenceStep = snapshot.ChapterProgress % 3;
                 for (int index = -1; index <= 3; index++)
                 {
                     string expectedState = !visible || index < 0 || index > 2 ? "hidden"
-                        : index < Mathf.Clamp(snapshot.ChapterProgress, 0, 3)
+                        : index < cadenceStep
                             ? snapshot.PracticeMode || snapshot.PerfectBundleIntact ? "done" : "broken"
-                            : index == snapshot.ChapterProgress && (!snapshot.PracticeMode || snapshot.ActivePattern)
+                            : index == cadenceStep && (!snapshot.PracticeMode || snapshot.ActivePattern)
                                 ? "active" : "pending";
                     string expectedAction = !available || index < 0 || index > 2 ? string.Empty : ExpectedAction(snapshot, index);
                     Require(state(snapshot, index) == expectedState && action(snapshot, index) == expectedAction,

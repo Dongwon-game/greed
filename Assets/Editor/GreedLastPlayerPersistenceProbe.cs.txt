@@ -93,6 +93,7 @@ namespace GreedLast.PlayerChecks
             public MotionSample beforePauseMotion, pausedMotion, heldPauseMotion, countdownMotion, resumedMotion;
             public RunClipFrame[] straightRunFrames, corridorCourseFrames;
             public RunClipFrame[] practiceRunFrames, normalRunFrames;
+            public float normalActiveSeconds, infiniteSurvivalSeconds;
             public string[] corridorCourseResponses;
             public int corridorCourseResumedTurns;
         }
@@ -297,9 +298,12 @@ namespace GreedLast.PlayerChecks
             Require(giftHistory == phase.StartsWith("gift-history-", StringComparison.Ordinal)
                 && (!giftHistory || (!backgroundResults && !scopedGoals)), "Gift history checks require their dedicated noninteractive mode.");
             Require(!File.Exists(Path.Combine(root, phase + ".json")), "Never overwrite an earlier phase result.");
+            bool checkTwoMinuteInfinite = phase == "first-use"
+                && Array.IndexOf(Environment.GetCommandLineArgs(), "-greed-probe-two-minute-infinite") >= 0;
             deadline = Time.realtimeSinceStartup + (phase == "window-loadout" || phase == "window-menu" ? 600f
                 : nativeChoiceKeys ? 540f
-                : phase == "window-play" || phase == "window-clear" || phase == "window-boards" ? 330f : 150f);
+                : phase == "window-play" || phase == "window-clear" || phase == "window-boards" ? 330f
+                : checkTwoMinuteInfinite ? 210f : 150f);
             result.phase = phase;
             result.startedUtc = DateTime.UtcNow.ToString("O");
             result.company = Application.companyName;
@@ -965,6 +969,15 @@ namespace GreedLast.PlayerChecks
                         yield return CaptureTrapApproach("infinite-right-rotation", infiniteFrames, farSettleSeconds: 0f,
                             rotations: rotations);
                         result.rotationRecoveries = rotations.ToArray();
+                    }
+                    if (checkTwoMinuteInfinite)
+                    {
+                        yield return DriveCourse(stopAtActiveSeconds: 120f);
+                        GreedLastRunSnapshot endurance = RunState();
+                        Require(endurance.InfiniteMode && !endurance.Stopped && endurance.Health > 0
+                            && endurance.ActiveRunSeconds >= 120f && Uses()[2] == 1,
+                            "The same live infinite run must cross two active minutes without finishing or consuming another use.");
+                        result.infiniteSurvivalSeconds = endurance.ActiveRunSeconds;
                     }
                     if (backgroundResults) yield return VerifyBackgroundBoundary();
                     yield return QuitFromLivePause();
@@ -2179,8 +2192,12 @@ namespace GreedLast.PlayerChecks
             {
                 var film = new NormalRunFilm(clip, "normal-run");
                 yield return DriveCourse(finishFrames: finishFrames, film: film);
-                Require(RunState().CoreRetrieved && RunState().EscapeSucceeded && RunState().SuccessCount == 15
-                    && RunState().MissCount == 0, "The original course must actually clear after all fifteen exact responses.");
+                GreedLastRunSnapshot cleared = RunState();
+                result.normalActiveSeconds = cleared.ActiveRunSeconds;
+                Require(cleared.CoreRetrieved && cleared.EscapeSucceeded
+                    && cleared.SuccessCount == GreedLastRunCore.NormalCoursePatternCount && cleared.MissCount == 0
+                    && result.normalActiveSeconds >= 55f && result.normalActiveSeconds <= 65f,
+                    $"The full normal course must clear all traps in about one active minute; actual={result.normalActiveSeconds:F2}s.");
                 yield return HoldRunFilm(film, 1.5);
                 clip.Save("normal-run");
                 result.normalRunFrames = film.Frames.ToArray();
@@ -2841,7 +2858,7 @@ namespace GreedLast.PlayerChecks
             bool chapterTwoGood = false, int maxResponses = int.MaxValue, string untilSideTrapAfter = null,
             GreedLastAvoidanceType? untilAvoidance = null, List<Frame> finishFrames = null,
             GreedLastRunChannel? untilChannel = null, bool requireRotation = false, NormalRunFilm film = null,
-            bool planEscapeFailure = false)
+            bool planEscapeFailure = false, float stopAtActiveSeconds = float.PositiveInfinity)
         {
             float nextChoice = 0f;
             bool injectedGood = false;
@@ -2851,6 +2868,7 @@ namespace GreedLast.PlayerChecks
             {
                 CheckDeadline();
                 GreedLastRunSnapshot run = RunState();
+                if (run.ActiveRunSeconds >= stopAtActiveSeconds) break;
                 film?.Tick(run);
                 if (run.ActivePattern && !run.CountdownActive && !run.Paused
                     && (untilFirstTrap || (untilSideTrapAfter != null && IsSideTrap(run)

@@ -700,6 +700,7 @@ namespace GreedLast
         public int NextInfiniteThreatLevel { get; }
         public int MaxInfiniteThreatLevel { get; }
         public float Distance { get; }
+        public float ActiveRunSeconds => Distance / GreedLastRunCore.RunSpeedMetersPerSecond;
         public int ChapterIndex { get; }
         public int ChapterProgress { get; }
         public int ChapterTarget { get; }
@@ -786,12 +787,15 @@ namespace GreedLast
         private const float ChapterThreeGapSeconds = 0.40f;
         private const float ChapterFourGapSeconds = 0.54f;
         private const float EscapeGapSeconds = 0.44f;
+        private const float NormalChapterTravelSeconds = 0.8f;
         private const float InfiniteBaseGapSeconds = 0.68f;
         private const float InfiniteThreatRiseBreatherSeconds = 0.45f;
         internal const float RunSpeedMetersPerSecond = 4.2f;
         private const float MinInputTimingOffsetSeconds = -0.2f;
         private const float MaxInputTimingOffsetSeconds = 0.2f;
-        private const int ChapterTargetPatterns = 3;
+        private const int ShortSectionPatterns = 3;
+        private const int NormalChapterPatterns = 6;
+        public const int NormalCoursePatternCount = 4 * NormalChapterPatterns + ShortSectionPatterns;
         private const int InfiniteThreatMaxLevel = 5;
         internal const float StartCountdownSeconds = 1.4f;
         private const float StartBufferSeconds = 0.25f;
@@ -1008,6 +1012,10 @@ namespace GreedLast
 
         public bool CanExitAfterClear => stopped && saveEligible && phase == GreedLastRunPhase.ClearResolving;
         public bool CanExitAfterPractice => practiceMode && stopped;
+        private int CurrentChapterTarget => practiceMode || infiniteMode || coreRetrieved
+            ? ShortSectionPatterns
+            : NormalChapterPatterns;
+
         public bool IsStoppedInfiniteRun => stopped && infiniteMode;
         public bool IsStoppedNormalRun => stopped && !infiniteMode && !practiceMode;
         public bool IsPracticeRun => practiceMode;
@@ -1288,7 +1296,7 @@ namespace GreedLast
 
         private static string BuildPracticeOpeningStepGuide(int chapterProgress)
         {
-            switch (Mathf.Clamp(chapterProgress, 0, ChapterTargetPatterns - 1))
+            switch (Mathf.Clamp(chapterProgress, 0, ShortSectionPatterns - 1))
             {
                 case 1:
                     return "복기 시작: 클러치 상단→↓숙이기부터 남은 단계를 확인합니다. 정확→반격.";
@@ -1569,7 +1577,7 @@ namespace GreedLast
                 distance,
                 chapterIndex,
                 chapterProgress,
-                ChapterTargetPatterns,
+                CurrentChapterTarget,
                 coreRetrieved,
                 missReason,
                 summary,
@@ -3086,7 +3094,7 @@ namespace GreedLast
                 gain += BuildFocusStateScoreBonus(gain, IsFocusStateActive);
                 int chainLevel = GetRhythmChainLevel(nextCombo);
                 if (chainLevel > 0) gain += 30 * chainLevel + (infiniteMode ? 10 * GetInfiniteThreatLevel() : 0);
-                if (!practiceMode && chapterProgress + 1 >= ChapterTargetPatterns
+                if (!practiceMode && chapterProgress + 1 >= CurrentChapterTarget
                     && patternBundleBreakCount <= 0 && HasActiveRoute("압박 루트"))
                     gain += PressureRouteBundleScoreBonus;
             }
@@ -3098,7 +3106,7 @@ namespace GreedLast
             }
 
             // Chain/route/section awards are added after the focus multiplier by Resolve.
-            if (infiniteMode && chapterProgress + 1 >= ChapterTargetPatterns)
+            if (infiniteMode && chapterProgress + 1 >= ShortSectionPatterns)
                 gain += 50 * GetInfiniteThreatLevelForSections(infiniteSectionsCleared + 1);
             return Math.Min(Mathf.Max(0, gain), int.MaxValue - Mathf.Max(0, score));
         }
@@ -3346,7 +3354,7 @@ namespace GreedLast
                     break;
                 case GreedLastDevShortcut.BeforeClear:
                     chapterIndex = 4;
-                    chapterProgress = ChapterTargetPatterns - 1;
+                    chapterProgress = ShortSectionPatterns - 1;
                     coreRetrieved = true;
                     SeedFullDevRoute();
                     phase = GreedLastRunPhase.EscapeRunning;
@@ -3400,7 +3408,7 @@ namespace GreedLast
             distance = 0f;
             ResetRunVitals();
             chapterIndex = 1;
-            chapterProgress = Mathf.Clamp((int)avoidanceType - 1, 0, ChapterTargetPatterns - 1);
+            chapterProgress = Mathf.Clamp((int)avoidanceType - 1, 0, ShortSectionPatterns - 1);
             patternIndex = chapterProgress;
             phase = GreedLastRunPhase.RunPlaying;
             SeedDevChoice(GreedLastChoiceKind.StartGift, "박자 감각");
@@ -3460,9 +3468,9 @@ namespace GreedLast
                 || target.Contains("보정 0회", StringComparison.Ordinal))
             {
                 if (target.Length >= 3 && target[0] >= '1' && target[0] <= '4' && target[1] == '장' && char.IsWhiteSpace(target[2]))
-                    chapterExactCounts[target[0] - '1'] = ChapterTargetPatterns;
+                    chapterExactCounts[target[0] - '1'] = NormalChapterPatterns;
                 chapterIndex = 4;
-                chapterProgress = ChapterTargetPatterns - 1;
+                chapterProgress = ShortSectionPatterns - 1;
                 coreRetrieved = true;
                 SeedFullDevRoute();
                 phase = GreedLastRunPhase.EscapeRunning;
@@ -3523,7 +3531,7 @@ namespace GreedLast
             if (target.Contains("무실수", StringComparison.Ordinal)
                 || target.Contains("보정 0회", StringComparison.Ordinal))
             {
-                chapterProgress = ChapterTargetPatterns - 1;
+                chapterProgress = ShortSectionPatterns - 1;
                 goodCount = 0;
                 missCount = 0;
                 currentBundleExactCount = 0;
@@ -3542,7 +3550,7 @@ namespace GreedLast
             {
                 int targetNoInput = ExtractTargetNumberAfterKeyword(target, "입력 없음");
                 noInputMissCount = Mathf.Max(0, targetNoInput);
-                chapterProgress = ChapterTargetPatterns - 1;
+                chapterProgress = ShortSectionPatterns - 1;
                 ResetCurrentBundlePerformance();
                 PrepareStartCountdown(
                     now,
@@ -3554,7 +3562,7 @@ namespace GreedLast
             {
                 int targetSections = ExtractTargetNumberBeforeMarker(target, "구간");
                 infiniteSectionsCleared = Mathf.Max(0, targetSections - 1);
-                chapterProgress = ChapterTargetPatterns - 1;
+                chapterProgress = ShortSectionPatterns - 1;
                 ResetCurrentBundlePerformance();
                 PrepareStartCountdown(
                     now,
@@ -3568,7 +3576,7 @@ namespace GreedLast
                 infiniteSectionsCleared = targetThreat <= 1 ? 0 : targetThreat * 2 - 3;
                 infiniteThreatTestOffset = 0;
                 maxInfiniteThreatLevel = Mathf.Max(1, GetInfiniteThreatLevel());
-                chapterProgress = ChapterTargetPatterns - 1;
+                chapterProgress = ShortSectionPatterns - 1;
                 ResetCurrentBundlePerformance();
                 PrepareStartCountdown(
                     now,
@@ -3581,7 +3589,7 @@ namespace GreedLast
             {
                 int targetMisses = ExtractTargetNumberAfterKeyword(target, "실수");
                 missCount = Mathf.Max(0, targetMisses);
-                chapterProgress = ChapterTargetPatterns - 1;
+                chapterProgress = ShortSectionPatterns - 1;
                 ResetCurrentBundlePerformance();
                 PrepareStartCountdown(
                     now,
@@ -4974,7 +4982,7 @@ namespace GreedLast
         private void AdvanceRunAfterPattern(float now)
         {
             chapterProgress += 1;
-            bool patternBundleCompleted = chapterProgress >= ChapterTargetPatterns;
+            bool patternBundleCompleted = chapterProgress >= CurrentChapterTarget;
             string patternBundleRewardText = patternBundleCompleted && !practiceMode
                 ? ApplyCompletedPatternBundleReward()
                 : string.Empty;
@@ -5003,7 +5011,7 @@ namespace GreedLast
                     + (string.IsNullOrEmpty(patternBundleRewardText) ? string.Empty : "\n" + patternBundleRewardText)
                     + "\n" + BuildPracticeCompletionReviewText()
                     + "\n"
-                    + (successCount >= ChapterTargetPatterns && goodCount == 0 && missCount == 0
+                    + (successCount >= ShortSectionPatterns && goodCount == 0 && missCount == 0
                         ? "일반 런으로 바로 이어가거나 3축을 다시 확인하세요."
                         : "다시 연습하거나 연습을 마친 뒤 일반 런을 시작하세요.");
                 ResetCurrentBundlePerformance();
@@ -5266,7 +5274,10 @@ namespace GreedLast
                 gap += 0.20f;
             }
 
-            return Mathf.Clamp(gap, 0.28f, 1.05f);
+            float baseGap = Mathf.Clamp(gap, 0.28f, 1.05f);
+            return !practiceMode && !infiniteMode && phase == GreedLastRunPhase.RunPlaying
+                ? baseGap + NormalChapterTravelSeconds
+                : baseGap;
         }
 
         private string ApplyCompletedPatternBundleReward()
@@ -5771,7 +5782,7 @@ namespace GreedLast
         {
             if (practiceMode)
             {
-                switch (chapterProgress % ChapterTargetPatterns)
+                switch (chapterProgress % ShortSectionPatterns)
                 {
                     case 0:
                         return GreedLastTimingType.Perfect;
@@ -5866,7 +5877,7 @@ namespace GreedLast
             bool finalValidation,
             string activeRouteProfile)
         {
-            int step = Mathf.Max(0, chapterProgress) % ChapterTargetPatterns;
+            int step = Mathf.Max(0, chapterProgress) % ShortSectionPatterns;
             if (infiniteMode)
             {
                 return GreedLastAvoidanceType.None;
@@ -5958,7 +5969,7 @@ namespace GreedLast
 
         private GreedLastTimingType BuildPreferredRouteTiming()
         {
-            int step = Mathf.Clamp(chapterProgress, 0, ChapterTargetPatterns - 1);
+            int step = Mathf.Max(0, chapterProgress) % ShortSectionPatterns;
             if (HasChoice(lastNode, "안정 루트"))
             {
                 return step == 1
@@ -6662,7 +6673,7 @@ namespace GreedLast
                 good = escapeGoodCount;
                 miss = escapeMissCount;
                 hasProgress = escapeExactCount > 0 || good > 0 || miss > 0;
-                completed = escapeExactCount + good + miss >= ChapterTargetPatterns;
+                completed = escapeExactCount + good + miss >= ShortSectionPatterns;
                 return true;
             }
             if (target.Length < 3 || target[0] < '1' || target[0] > '4' || target[1] != '장' || !char.IsWhiteSpace(target[2]))
@@ -6671,7 +6682,7 @@ namespace GreedLast
             good = chapterGoodCounts[slot];
             miss = chapterMissCounts[slot];
             hasProgress = chapterExactCounts[slot] > 0 || good > 0 || miss > 0;
-            completed = chapterExactCounts[slot] + good + miss >= ChapterTargetPatterns;
+            completed = chapterExactCounts[slot] + good + miss >= NormalChapterPatterns;
             return true;
         }
 
@@ -6781,7 +6792,7 @@ namespace GreedLast
             }
 
             return " / 종료 구간 무한 " + (infiniteSectionsCleared + 1) + "구간"
-                + " / 종료 구간 진행 " + resolvedPatternCount + "/" + ChapterTargetPatterns
+                + " / 종료 구간 진행 " + resolvedPatternCount + "/" + ShortSectionPatterns
                 + " / 종료 구간 정확 " + currentBundleExactCount
                 + "회 / 종료 구간 보정 " + currentBundleGoodCount
                 + "회 / 종료 구간 실수 " + currentBundleMissCount + "회";
@@ -6905,7 +6916,7 @@ namespace GreedLast
                 distance,
                 chapterIndex,
                 chapterProgress,
-                ChapterTargetPatterns,
+                CurrentChapterTarget,
                 lastCompletedSegment,
                 lastCompletedSegmentExactCount,
                 lastCompletedSegmentGoodCount,

@@ -4315,9 +4315,10 @@ namespace GreedLast.Editor
                     injected |= bad;
                 }
             }
-            Require(injected && latest().EscapeSucceeded && latest().Stopped && latest().SuccessCount == 14
+            Require(injected && latest().EscapeSucceeded && latest().Stopped
+                && latest().SuccessCount == GreedLastRunCore.NormalCoursePatternCount - 1
                 && latest().GoodCount == (noGood ? 1 : 0) && latest().MissCount == (noGood ? 0 : 1),
-                "A scoped normal quit control must complete the full actual fifteen-judgement course.");
+                "A scoped normal quit control must complete the full actual course.");
         }
 
         private static void RunScopedInfiniteToFailure(GreedLastRunCore core, Func<GreedLastRunSnapshot> latest,

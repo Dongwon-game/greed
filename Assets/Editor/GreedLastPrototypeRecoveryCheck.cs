@@ -560,7 +560,7 @@ namespace GreedLast.Editor
             // Public synthetic time has a declared origin; coverage counts must not depend on editor uptime.
             float clock = 16f;
             int inputs = 0;
-            while (!run.Stopped && inputs < 15)
+            while (!run.Stopped && inputs < GreedLastRunCore.NormalCoursePatternCount)
             {
                 if (run.ChoiceActive)
                 {
@@ -595,8 +595,8 @@ namespace GreedLast.Editor
                 }
                 inputs++;
             }
-            Require(run.EscapeSucceeded && inputs == 15 && samples.Count == 4,
-                "Every finisher sample must naturally clear 15 traps, all choices, core recovery and escape with four route bundles.");
+            Require(run.EscapeSucceeded && inputs == GreedLastRunCore.NormalCoursePatternCount && samples.Count == 4,
+                "Every finisher sample must naturally clear all traps, choices, core recovery and escape with four route bundles.");
             core.Exit();
             return samples;
 

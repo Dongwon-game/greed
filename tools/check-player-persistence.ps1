@@ -7,6 +7,7 @@ param(
     [switch]$CaptureStraightRunClip,
     [switch]$CaptureCorridorCourseClip,
     [switch]$CaptureNormalRunClip,
+    [switch]$CheckTwoMinuteInfinite,
     [switch]$MotionComfortOff,
     [switch]$InteractiveWindow,
     [switch]$InteractiveChoiceKeys,
@@ -183,6 +184,7 @@ $report.BackgroundResultsRequested = [bool]$BackgroundResults
 $report.StraightRunClipRequested = [bool]$CaptureStraightRunClip
 $report.CorridorCourseClipRequested = [bool]$CaptureCorridorCourseClip
 $report.NormalRunClipRequested = [bool]$CaptureNormalRunClip
+$report.TwoMinuteInfiniteRequested = [bool]$CheckTwoMinuteInfinite
 $report.InteractiveLoadoutRequested = [bool]$InteractiveLoadout
 $report.InteractiveMenusRequested = [bool]$InteractiveMenus
 $report.MenuWaitMinutes = if ($InteractiveMenus) { $MenuWaitMinutes } else { 0 }
@@ -607,6 +609,7 @@ try {
         $captureRetry = $phase -in @('same-setup-retry','same-setup-other-slot')
         $captureNormalFailure = $phase -in @('normal-before-core-fail','normal-after-core-fail')
         $filmNormal = $CaptureNormalRunClip -and $phase -eq 'clear'
+        $checkTwoMinutes = $CheckTwoMinuteInfinite -and $phase -eq 'first-use'
         $observeChoiceKeys = $InteractiveChoiceKeys -and $phase -eq 'window-clear'
         $modeArguments = if ($interactive) { @('-screen-fullscreen','0','-screen-width','1280','-screen-height','720') }
             elseif ($captureClear -or $captureFirstUse -or $captureRetry -or $captureNormalFailure -or $filmNormal) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
@@ -618,6 +621,7 @@ try {
         if ($GiftHistory) { $playerArguments += '-greed-probe-gift-history' }
         if ($captureClear) { $playerArguments += '-greed-probe-capture-clear' }
         if ($filmNormal) { $playerArguments += '-greed-probe-film-normal' }
+        if ($checkTwoMinutes) { $playerArguments += '-greed-probe-two-minute-infinite' }
         if ($captureFirstUse) { $playerArguments += '-greed-probe-capture-first-use' }
         if ($captureFirstUse -and $MotionComfortOff) { $playerArguments += '-greed-probe-motion-comfort-off' }
         if ($observeChoiceKeys) { $playerArguments += '-greed-probe-native-choice-keys' }
@@ -626,7 +630,7 @@ try {
         # a full, separate wait budget after the comparison observers are ready.
         $timeout = if ($phase -eq 'window-menu') { (600 + 60 * $MenuWaitMinutes + 30) * 1000 }
             elseif ($phase -eq 'window-loadout') { 630000 } elseif ($observeChoiceKeys) { 570000 }
-            elseif ($interactive) { 360000 } else { 180000 }
+            elseif ($interactive) { 360000 } elseif ($checkTwoMinutes) { 240000 } else { 180000 }
         Invoke-OwnedProcess $exe $playerArguments $timeout $phase 0 $interactive
         $report.PlayerLogChecks += Assert-CleanPlayerLog $log
         $path = Join-Path $root ($phase + '.json')
@@ -635,6 +639,12 @@ try {
             throw ('Phase result identity or assertions failed: ' + $phase)
         }
         if (!$result.audioOutputMuted) { throw ('The persistence player must keep its audio output muted: ' + $phase) }
+        if ($checkTwoMinutes) {
+            if ($result.infiniteSurvivalSeconds -lt 120 -or !$result.quitCallbackObserved) {
+                throw 'The first-use process must complete two live minutes and quit through the normal pause menu.'
+            }
+            $report.InfiniteSurvivalSeconds = $result.infiniteSurvivalSeconds
+        }
         if ($phase -eq 'audio-boundaries') {
             if (!$result.audioBoundariesVerified -or $result.resumedBeatSeconds -le $result.pausedBeatSeconds -or
                 @($result.timingAccentClips | Select-Object -Unique).Count -ne 3 -or
@@ -648,9 +658,10 @@ try {
             $samples = @($result.normalRunFrames)
             $clipFile = Join-Path $root 'normal-run.avi'
             if ($samples.Count -lt 240 -or !$result.terminalBeforeQuit -or !$result.record.valid -or
-                $result.record.successes -ne 15 -or $result.record.misses -ne 0 -or
+                $result.record.successes -ne 27 -or $result.record.misses -ne 0 -or
+                $result.normalActiveSeconds -lt 55 -or $result.normalActiveSeconds -gt 65 -or
                 $samples[0].choice -cne 'StartGift' -or $samples[-1].runPhase -cne 'ClearResolving' -or
-                $samples[-1].successes -ne 15) { throw 'The complete film must begin at the opening gift and end on the real 15-exact clear.' }
+                $samples[-1].successes -ne 27) { throw 'The complete film must begin at the opening gift and end on the real one-minute clear.' }
             $choices = @($samples | Where-Object choice -CNE 'None' | Select-Object -ExpandProperty choice -Unique)
             $chapters = @($samples | Where-Object runPhase -CEQ 'RunPlaying' | Select-Object -ExpandProperty chapter -Unique)
             if (($choices -join ',') -cne 'StartGift,Node,Gift,Relic' -or ($chapters -join ',') -cne '1,2,3,4' -or
@@ -668,7 +679,8 @@ try {
                 }
             }
             $report.NormalRunClip = @{Path=$clipFile; SHA256=(Get-FileHash -LiteralPath $clipFile -Algorithm SHA256).Hash;
-                Frames=$samples.Count; FrameRate=12; Seconds=$samples[-1].seconds; Choices=$choices; Chapters=$chapters;
+                Frames=$samples.Count; FrameRate=12; Seconds=$samples[-1].seconds; ActiveSeconds=$result.normalActiveSeconds;
+                Choices=$choices; Chapters=$chapters;
                 SamplesSHA256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
         }
         if ($phase -in @('save','first-use','live-normal') -and !$result.quitCallbackObserved) {
