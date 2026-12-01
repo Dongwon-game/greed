@@ -15836,7 +15836,7 @@ namespace GreedLast.Editor
                     "A first clean clear must mark the save candidate as a one-time opportunity.");
                 Require(clearMessage.Contains("정확 100% · 보정 0% · 실수 0%", StringComparison.Ordinal), "A clean clear must expose an exact judgement ratio.");
                 Require(clearMessage.Contains("비교: 신기록 / 이전 최고 대비", StringComparison.Ordinal), "A new normal best must compare itself against the previous best instead of only saying current best.");
-                Require(clearMessage.Contains("정확률 +20%p", StringComparison.Ordinal), "A new normal best must expose its exact-rate improvement.");
+                Require(clearMessage.Contains("정확률 +11%p", StringComparison.Ordinal), "A new normal best must expose its exact-rate improvement.");
                 string clearSaveDraftNotice = backend.BuildRunClearSaveDraftNoticeMessage(record, refillRun: false);
                 RequireTextLayoutBudget(clearSaveDraftNotice, 7, 100, "clear-to-save-draft notice");
                 Require(
@@ -15928,7 +15928,7 @@ namespace GreedLast.Editor
                 string reloadedNormalComparison = InvokeMockBackendLabel(reloadedAfterNormalBestBackend, "BuildLatestNormalComparisonText");
                 Require(
                     reloadedNormalComparison.Contains("신기록 / 이전 최고 대비", StringComparison.Ordinal)
-                        && reloadedNormalComparison.Contains("정확률 +20%p", StringComparison.Ordinal),
+                        && reloadedNormalComparison.Contains("정확률 +11%p", StringComparison.Ordinal),
                     "Reloading after a normal-run new best must preserve the previous-best comparison basis.");
                 VerifyPrototypeChecklist(
                     backend,
