@@ -74,16 +74,19 @@ Shader "Greed Last/Run Corridor Stone"
                 float3 normal = normalize(surface.normal);
                 float3 footprint = fwidth(position);
                 float pixelWidth = max(footprint.x, max(footprint.y, footprint.z));
-                float mineral = stoneNoise(position * float3(1.80, 4.65, 1.60));
-                float flecks = stoneNoise(position * 8.2) - 0.5;
-                float sand = stoneNoise(position * 29.0) - 0.5;
-                float weathering = 0.87 + mineral * 0.23
-                    + flecks * 0.18 * (1.0 - smoothstep(0.04, 0.15, pixelWidth))
-                    + sand * 0.12 * (1.0 - smoothstep(0.016, 0.046, pixelWidth));
-                float settledDust = smoothstep(0.65, 1.0, normal.y) * smoothstep(0.53, 0.85, mineral);
-                float3 color = surface.color.rgb * GreedCorridorLight(position, normal) * weathering;
-                color += float3(0.068, 0.049, 0.027) * settledDust;
-                color += float3(0.30, 0.085, 0.026) * _TrapWarning;
+                float mineral = stoneNoise(position * float3(0.82, 1.74, 0.72));
+                float strata = stoneNoise(position * float3(0.72, 7.1, 1.48) + mineral * 1.3);
+                float pores = stoneNoise(position * 12.5) - 0.5;
+                float fineDetail = 1.0 - smoothstep(0.025, 0.10, pixelWidth);
+                float weathering = 0.91 + mineral * 0.15 + (strata - 0.5) * 0.13 + pores * 0.11 * fineDetail;
+                float horizontal = smoothstep(0.3, 0.94, normal.y);
+                float settledDust = horizontal * smoothstep(0.46, 0.82, mineral);
+                float wallContact = horizontal * smoothstep(2.85, 3.77, abs(position.x));
+                float lowerWall = (1.0 - smoothstep(0.02, 0.74, position.y)) * (1.0 - horizontal);
+                float contact = 1.0 - max(wallContact * 0.32, lowerWall * 0.20);
+                float3 color = surface.color.rgb * GreedCorridorLight(position, normal) * (weathering * contact);
+                color += float3(0.048, 0.037, 0.023) * settledDust;
+                color += float3(0.34, 0.099, 0.031) * _TrapWarning;
                 color += float3(0.036, 0.32, 0.29) * _TrapTelegraph;
                 color = lerp(color, surface.color.rgb * 1.16, surface.color.a);
                 return fixed4(GreedCorridorAir(color, surface.distance), 1.0);
