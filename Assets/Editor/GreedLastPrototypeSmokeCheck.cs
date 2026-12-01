@@ -275,7 +275,7 @@ namespace GreedLast.Editor
                 core.Exit();
             }
             Require(failures.Count == 0, "Clear follow-up guidance must name the actual save-slot button: " + string.Join(" | ", failures));
-            Debug.Log("Greed clear action consistency passed: two actual 15-judgement/8-choice clears and two natural failures; "
+            Debug.Log("Greed clear action consistency passed: two actual full-course/8-choice clears and two natural failures; "
                 + layoutCases + " result layouts with complete visible text and non-overlapping controls; "
                 + "header/progress/playtest guidance matches both primary button modes, alternate lobby and failure actions retained. "
                 + "Transient cores/backends only; no personal saves, desktop input/capture or audible/device verification.");
@@ -1312,13 +1312,23 @@ namespace GreedLast.Editor
                 }
             }
 
-            Require(cleanSnapshot.ChoiceActive, "Completing a normal chapter must open its route choice.");
+            Require(!cleanSnapshot.ChoiceActive && cleanSnapshot.ChapterProgress == 3
+                && cleanSnapshot.ChapterTarget == 6, "The first three lessons must continue into the rest of chapter one.");
             Require(
                 cleanSnapshot.PerfectSuccessCount == 1
                     && cleanSnapshot.ClutchSuccessCount == 1
                     && cleanSnapshot.OffbeatSuccessCount == 1,
                 "The learning bundle must preserve Perfect, Clutch, and Offbeat successes separately.");
-            Require(cleanSnapshot.JudgementText.Contains("패턴 묶음 완벽", StringComparison.Ordinal), "Three clean successes must grant the pattern bundle reward.");
+            for (int i = cleanSnapshot.ChapterProgress; i < cleanSnapshot.ChapterTarget; i++)
+            {
+                cleanBundleCore.RequestNextPattern(patternStart += 2f);
+                Require(cleanSnapshot.ActivePattern, "Each added chapter-one trap must become playable.");
+                cleanBundleCore.HandleInput(cleanSnapshot.Pattern.ResponseChannel,
+                    patternStart + cleanSnapshot.Pattern.CoreSeconds - cleanBundleCore.InputTimingOffsetSeconds);
+                Require(cleanSnapshot.LastResult == GreedLastJudgementResult.Success, "Added chapter-one traps must accept exact inputs.");
+            }
+            Require(cleanSnapshot.ChoiceActive, "Completing a normal chapter must open its route choice.");
+            Require(cleanSnapshot.JudgementText.Contains("패턴 묶음 완벽", StringComparison.Ordinal), "A clean chapter must grant the pattern bundle reward.");
             Require(
                 cleanSnapshot.JudgementText.Contains("3동작 정확", StringComparison.Ordinal)
                     && cleanSnapshot.TimingProfile.Contains("3동작 정확 1회", StringComparison.Ordinal),
@@ -1326,7 +1336,7 @@ namespace GreedLast.Editor
             Require(cleanSnapshot.ThreeActionExactBundleCount == 1, "The live snapshot must expose the accumulated three-action exact bundle count.");
             Require(
                 InvokeRuntimeUiLabel("BuildPatternBundleBannerLabel", cleanSnapshot)
-                    == "3 패턴 완벽 · 3동작 정확",
+                    == "패턴 묶음 완벽 · 3동작 정확",
                 "The learning bundle banner must celebrate its exact three-action clear.");
             Require(
                 InvokeRuntimeUiLabel("BuildRunFlowLine", cleanSnapshot).Contains("3동작 정확", StringComparison.Ordinal),
@@ -1367,14 +1377,14 @@ namespace GreedLast.Editor
             Require(cleanSnapshot.FocusStateActive, "The clean bundle sequence must reach focus state.");
             Require(cleanSnapshot.LastCompletedSegment == "1장", "The first completed bundle must expose chapter one as the latest segment.");
             Require(
-                cleanSnapshot.LastCompletedSegmentExactCount == 3
+                cleanSnapshot.LastCompletedSegmentExactCount == 6
                     && cleanSnapshot.LastCompletedSegmentGoodCount == 0
                     && cleanSnapshot.LastCompletedSegmentMissCount == 0,
-                "The chapter transition snapshot must expose a clean 3/0/0 segment summary.");
-            Require(cleanSnapshot.TimingProfile.Contains("1장 정확 3회", StringComparison.Ordinal), "A clean learning bundle must report three chapter-one exact judgements.");
+                "The chapter transition snapshot must expose a clean 6/0/0 segment summary.");
+            Require(cleanSnapshot.TimingProfile.Contains("1장 정확 6회", StringComparison.Ordinal), "A clean learning bundle must report six chapter-one exact judgements.");
             Require(cleanSnapshot.TimingProfile.Contains("1장 보정 0회", StringComparison.Ordinal), "A clean learning bundle must keep chapter-one Good at zero.");
             string cleanNodeRecommendation = GreedLastRuntimeUi.BuildChoiceRecommendationLine(cleanSnapshot);
-            Require(cleanNodeRecommendation.Contains("추천: 압박 루트", StringComparison.Ordinal), "A clean 3/0/0 chapter must recommend the higher-pressure node.");
+            Require(cleanNodeRecommendation.Contains("추천: 압박 루트", StringComparison.Ordinal), "A clean chapter must recommend the higher-pressure node.");
             Require(cleanNodeRecommendation.Contains("완전 정확 고점", StringComparison.Ordinal), "A clean node recommendation must explain its segment-performance reason.");
             Require(cleanNodeRecommendation.Contains("압-엇-압", StringComparison.Ordinal), "A clean node recommendation must preview the pressure cadence it is recommending.");
             float distanceAtChoice = cleanSnapshot.Distance;
@@ -2118,10 +2128,10 @@ namespace GreedLast.Editor
                 ResolveExactBundle(fullRunCore, ref fullRunSnapshot, ref fullRunClock, "normal chapter " + chapter);
                 Require(fullRunSnapshot.LastCompletedSegment == chapter + "장", "Every normal chapter must publish its completed-segment identity.");
                 Require(
-                    fullRunSnapshot.LastCompletedSegmentExactCount == 3
+                    fullRunSnapshot.LastCompletedSegmentExactCount == 6
                         && fullRunSnapshot.LastCompletedSegmentGoodCount == 0
                         && fullRunSnapshot.LastCompletedSegmentMissCount == 0,
-                    "Every clean normal chapter must publish a 3/0/0 transition summary.");
+                    "Every clean normal chapter must publish a 6/0/0 transition summary.");
                 if (chapter <= 3)
                 {
                     Require(fullRunSnapshot.ChoiceKind == GreedLastChoiceKind.Node, "Every direction-building chapter must open a node choice.");
@@ -2217,8 +2227,8 @@ namespace GreedLast.Editor
             Require(!fullRunRecord.TimingProfile.Contains("정박 충전 0회", StringComparison.Ordinal), "A full exact clear must preserve at least one Perfect focus charge.");
             Require(!fullRunRecord.TimingProfile.Contains("압박 반격 0회", StringComparison.Ordinal), "A full exact clear must preserve at least one Clutch counter.");
             Require(!fullRunRecord.TimingProfile.Contains("엇박 연쇄 0회", StringComparison.Ordinal), "A full exact clear must preserve at least one Offbeat chain payoff.");
-            Require(fullRunRecord.TimingProfile.Contains("1장 정확 3회", StringComparison.Ordinal), "A clean clear must preserve chapter-one exact performance.");
-            Require(fullRunRecord.TimingProfile.Contains("4장 정확 3회", StringComparison.Ordinal), "A clean clear must preserve chapter-four exact performance.");
+            Require(fullRunRecord.TimingProfile.Contains("1장 정확 6회", StringComparison.Ordinal), "A clean clear must preserve chapter-one exact performance.");
+            Require(fullRunRecord.TimingProfile.Contains("4장 정확 6회", StringComparison.Ordinal), "A clean clear must preserve chapter-four exact performance.");
             Require(fullRunRecord.TimingProfile.Contains("탈출 정확 3회", StringComparison.Ordinal), "A clean clear must preserve escape exact performance.");
             Require(fullRunRecord.TimingProfile.Contains("탈출 실수 0회", StringComparison.Ordinal), "A clean escape must preserve a zero-miss escape segment.");
             Require(
@@ -12495,6 +12505,16 @@ namespace GreedLast.Editor
                 achievedPrecisionColor.g > achievedPrecisionColor.r && achievedPrecisionColor.g > achievedPrecisionColor.b,
                 "The exact judgement that reaches a precision target must use the achievement color.");
 
+            while (!scopedPrecisionSnapshot.ChoiceActive)
+            {
+                Require(scopedPrecisionSnapshot.ChapterProgress < scopedPrecisionSnapshot.ChapterTarget,
+                    "The precision target chapter must reach its node choice at the configured boundary.");
+                scopedPrecisionCore.RequestNextPattern(scopedPrecisionClock += 2f);
+                scopedPrecisionClock += scopedPrecisionSnapshot.Pattern.CoreSeconds - scopedPrecisionCore.InputTimingOffsetSeconds;
+                scopedPrecisionCore.HandleInput(scopedPrecisionSnapshot.Pattern.ResponseChannel, scopedPrecisionClock);
+                Require(scopedPrecisionSnapshot.LastResult == GreedLastJudgementResult.Success,
+                    "The rest of the precision goal chapter must accept exact inputs.");
+            }
             Require(scopedPrecisionSnapshot.ChoiceKind == GreedLastChoiceKind.Node, "Completing the precision target chapter must open its node choice.");
             scopedPrecisionCore.HandleInput(GreedLastRunChannel.Left, scopedPrecisionClock += 0.2f);
             scopedPrecisionCore.HandleInput(GreedLastRunChannel.Center, scopedPrecisionClock += 0.2f);
@@ -15449,7 +15469,7 @@ namespace GreedLast.Editor
             core.HandleInput(
                 snapshot.Pattern.ResponseChannel,
                 clock + snapshot.Pattern.CoreSeconds + goodDelta - core.InputTimingOffsetSeconds);
-            for (int i = 0; i < 2; i += 1)
+            for (int i = snapshot.ChapterProgress; i < snapshot.ChapterTarget; i += 1)
             {
                 core.RequestNextPattern(clock += 2f);
                 Require(snapshot.ActivePattern, "The mixed segment recommendation test must expose all chapter traps.");
@@ -15460,10 +15480,10 @@ namespace GreedLast.Editor
 
             Require(snapshot.ChoiceKind == GreedLastChoiceKind.Node, "A completed mixed chapter must open its node choice.");
             Require(
-                snapshot.LastCompletedSegmentExactCount == 2
+                snapshot.LastCompletedSegmentExactCount == 5
                     && snapshot.LastCompletedSegmentGoodCount == 1
                     && snapshot.LastCompletedSegmentMissCount == 0,
-                "A mixed chapter must publish its 2/1/0 segment summary.");
+                "A mixed chapter must publish its 5/1/0 segment summary.");
             string recommendation = GreedLastRuntimeUi.BuildChoiceRecommendationLine(snapshot);
             Require(recommendation.Contains("추천: 안정 루트", StringComparison.Ordinal), "A chapter with Good reliance must recommend the wider stable node.");
             Require(recommendation.Contains("보정 정확 전환", StringComparison.Ordinal), "A Good-reliant node recommendation must explain the exact-conversion goal.");
@@ -15515,14 +15535,15 @@ namespace GreedLast.Editor
             ref float clock,
             string context)
         {
-            for (int i = 0; i < 3; i += 1)
+            int remaining = snapshot.ChapterTarget - snapshot.ChapterProgress;
+            for (int i = 0; i < remaining; i += 1)
             {
                 if (i > 0)
                 {
                     core.RequestNextPattern(clock += 2f);
                 }
 
-                Require(snapshot.ActivePattern && snapshot.Pattern.IsValid, context + " must expose all three traps.");
+                Require(snapshot.ActivePattern && snapshot.Pattern.IsValid, context + " must expose all its traps.");
                 float inputAt = clock + snapshot.Pattern.CoreSeconds - core.InputTimingOffsetSeconds;
                 core.HandleInput(snapshot.Pattern.ResponseChannel, inputAt);
                 clock = inputAt;
@@ -19677,7 +19698,7 @@ namespace GreedLast.Editor
         private static GreedLastRunRecord BuildUnstableLateRunRecord(GreedLastRunRecord record)
         {
             string timingProfile = record.TimingProfile
-                .Replace("4장 정확 3회", "4장 정확 1회")
+                .Replace("4장 정확 6회", "4장 정확 4회")
                 .Replace("4장 보정 0회", "4장 보정 1회")
                 .Replace("4장 실수 0회", "4장 실수 1회")
                 .Replace("탈출 정확 3회", "탈출 정확 1회")

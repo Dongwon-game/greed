@@ -31,6 +31,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+if ($CheckTwoMinuteInfinite -and ($GiftHistory -or $SameSetupRetry -or $NormalFailureFrames -or
+    $AudioBoundaries -or $PracticeQuit -or $UnreadableSave -or $InteractiveLoadout -or
+    $InteractiveMenus -or $InteractiveBoards -or $InteractiveChoiceKeys -or $InteractiveWindow)) {
+    throw 'Two-minute infinite verification requires the standard hidden save-to-infinite sequence.'
+}
 if ($PSBoundParameters.ContainsKey('MenuWaitMinutes') -and !$InteractiveMenus) {
     throw 'MenuWaitMinutes requires InteractiveMenus.'
 }

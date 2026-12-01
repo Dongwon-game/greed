@@ -785,7 +785,8 @@ namespace GreedLast.PlayerChecks
                     GreedLastRunSnapshot run = RunState();
                     Require(run.ReviewTargetText == NormalReviewGoal && run.ReviewTargetScoped && run.ReviewTargetScopeCompleted
                         && run.ReviewTargetGoodCount == 0 && run.ReviewTargetMissCount == 0
-                        && record.SuccessCount == 14 && record.GoodCount == 1 && record.MissCount == 0,
+                        && record.SuccessCount == GreedLastRunCore.NormalCoursePatternCount - 1
+                        && record.GoodCount == 1 && record.MissCount == 0,
                         "The actual normal course must finish its named first chapter with only a later off-scope Good.");
                     RequireReviewProfile(record.TimingProfile, NormalReviewGoal, "달성 보정 0");
                     result.normalReviewGoalEarned = true;

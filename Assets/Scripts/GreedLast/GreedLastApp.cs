@@ -45644,7 +45644,7 @@ namespace GreedLast
                     ? "변주 완주"
                     : JudgementTextContains(snapshot, "압박 완주")
                         ? "압박 완주"
-                        : "3 패턴 완벽";
+                        : "패턴 묶음 완벽";
             return JudgementTextContains(snapshot, "3동작 정확")
                 ? label + " · 3동작 정확"
                 : label;
