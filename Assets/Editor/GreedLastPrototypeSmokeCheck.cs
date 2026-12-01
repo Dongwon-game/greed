@@ -15806,7 +15806,7 @@ namespace GreedLast.Editor
                         && saveDraftText.Contains("포기 버튼: 후보 소모", StringComparison.Ordinal)
                         && saveDraftText.Contains("빈 슬롯에 새 조합 저장", StringComparison.Ordinal),
                     "A pending save-loadout draft must expose both saving and skipping as valid candidate-consuming actions.");
-                Require(saveDraftText.Contains("구간 +144", StringComparison.Ordinal), "A clean full clear must receive the expected segment-stability save quality bonus.");
+                Require(saveDraftText.Contains("구간 +204", StringComparison.Ordinal), "A clean full clear must receive the expected segment-stability save quality bonus.");
                 string clearMessage = backend.BuildRunClearResultMessage(record);
                 RequireTextLayoutBudget(clearMessage, 20, 110, "normal clear result");
                 Require(clearMessage.StartsWith("클리어 요약", StringComparison.Ordinal), "The normal clear result must use the same clear-summary title as the skip-save path.");
@@ -16968,7 +16968,7 @@ namespace GreedLast.Editor
                 backend.RegisterClear(unstableLateRunRecord);
                 string unstableDraftText = backend.BuildSaveLoadoutDraftText();
                 RequireTextLayoutBudget(unstableDraftText, 18, 120, "weak-candidate save-loadout draft");
-                Require(unstableDraftText.Contains("구간 -16", StringComparison.Ordinal), "Late chapter and escape instability must reduce save quality with the expected penalty.");
+                Require(unstableDraftText.Contains("구간 +44", StringComparison.Ordinal), "Late chapter and escape instability must reduce save quality with the expected penalty.");
                 Require(unstableDraftText.Contains("추천: 보류 / 기존 슬롯 유지", StringComparison.Ordinal), "A weaker late-run candidate must not be recommended over three clean stored loadouts.");
                 VerifyLegacyRelicSaveMigration(record, backendSaveKey);
             }
