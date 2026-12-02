@@ -170,8 +170,8 @@ function addWrap({ upper, length, start, sweep, layer, linen }) {
     });
 }
 
-addWrap({ upper: 0.951, length: 0.401, start: -1.10, sweep: 6.12, layer: 0,
-    linen: [193, 167, 137] });
+addWrap({ upper: 0.951, length: 0.420, start: -1.10, sweep: 6.12, layer: 0,
+    linen: [180, 151, 122] });
 addWrap({ upper: 0.948, length: 0.276, start: 1.06, sweep: 4.83, layer: 0.017,
     linen: [224, 200, 163] });
 
@@ -186,18 +186,34 @@ addSheet(9, 48, (t, u) => {
         shade(color, 0.92 + fold * 0.08), cloth, [[pelvis, 1]]];
 }, { closed: true });
 
-// Long teal corner hangs off the side and opens as the trailing leg moves.
+function sashCenter(t) {
+    const curve = Math.sin(t * 2.28);
+    return [0.153 + 0.148 * curve, 0.987 - 0.423 * t, -0.133 - t * 0.151 - curve * 0.035];
+}
+
+const sashJoints = [];
+for (const [name, at] of [['greed_sash_top', 0.16], ['greed_sash_end', 0.61]]) {
+    const [x, y, z] = sashCenter(at).map(rounded);
+    const parent = sashJoints.at(-1) ?? pelvis;
+    sashJoints.push(joints.length);
+    joints.push({ name, parent, x, y, z });
+}
+
+// Use two joints to let the tip lag behind the hip without dragging the belt.
 addSheet(24, 25, (t, u) => {
     const fold = Math.sin(u * 17 - t * 3.0);
-    const sweep = Math.sin(t * 2.28);
-    const x = 0.153 + 0.148 * sweep + (u - 0.5) * (0.128 + 0.071 * t);
-    const y = 0.987 - 0.423 * t + (u - 0.5) * (0.025 + 0.074 * t * t);
-    const z = -0.133 - t * 0.151 - sweep * 0.035 + fold * 0.016;
-    const border = u < 0.10 || u > 0.90 || t > 0.95;
-    const weave = Math.sin((u + t) * 83) * Math.cos((u - t) * 83);
-    const color = border ? shade([151, 111, 63], 0.86 + 0.14 * weave) : [26, 83, 81];
+    const [cx, cy, cz] = sashCenter(t);
+    const x = cx + (u - 0.5) * (0.128 + 0.066 * t);
+    const y = cy + (u - 0.5) * (0.024 + 0.108 * t * t);
+    const z = cz + fold * 0.016;
+    const border = u < 0.081 || u > 0.919 || t > 0.95;
+    const stitch = (u < 0.16 || u > 0.84) && Math.abs(Math.sin(t * 45 + u * 13)) > 0.77;
+    const color = border ? [159, 119, 68] : stitch ? [94, 97, 64] : [27, 78, 75];
+    const free = Math.sin(t * Math.PI * 0.5) * 0.80;
+    const tip = Math.max(0, (t - 0.40) / 0.60) * free * 0.87;
+    const leg = t * 0.12;
     return [[x, y, z], shade(color, 0.92 + fold * 0.08), cloth,
-        [[pelvis, 1 - t * 0.68], [leftThigh, t * 0.68]]];
+        [[pelvis, 1 - free - leg], [leftThigh, leg], [sashJoints[0], free - tip], [sashJoints[1], tip]]];
 }, { reverse: true });
 
 // A broad folded shoulder wrap hangs in front of the braid at the base of the neck.

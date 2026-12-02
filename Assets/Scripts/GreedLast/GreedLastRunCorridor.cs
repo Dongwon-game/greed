@@ -8,10 +8,10 @@ namespace GreedLast
     internal sealed class GreedLastRunCorridor : IDisposable
     {
         private const float ModuleLength = 8f;
-        private const float CameraHeight = 1.90f;
-        private const float CameraFollowDistance = 3.55f;
+        private const float CameraHeight = 1.69f;
+        private const float CameraFollowDistance = 3.32f;
         private const float GroundTrapRetreatDistance = 7.2f;
-        private const int BayKinds = 4;
+        private const int BayKinds = 5;
         private const int CorridorLayer = 31;
         private static readonly int ModuleDistanceProperty = Shader.PropertyToID("_CorridorStart");
         private static readonly int TrapWarningProperty = Shader.PropertyToID("_TrapWarning");
@@ -75,7 +75,7 @@ namespace GreedLast
             camera = cameraObject.AddComponent<Camera>();
             camera.hideFlags = HideFlags.HideAndDontSave;
             camera.enabled = false;
-            camera.fieldOfView = 50f;
+            camera.fieldOfView = 52f;
             camera.nearClipPlane = 0.22f;
             camera.farClipPlane = 62f;
             camera.cullingMask = 1 << CorridorLayer;
@@ -89,6 +89,8 @@ namespace GreedLast
             stone = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             stone.SetTexture("_Relief", Resources.Load<Texture2D>("GreedLast/TempleSandstoneRelief"));
             stone.SetTexture("_StoneSurface", Resources.Load<Texture2D>("GreedLast/TempleSandstoneSurface"));
+            stone.SetTexture("_PavingSurface", Resources.Load<Texture2D>("GreedLast/SanctuaryPaving"));
+            stone.SetTexture("_BronzeSurface", Resources.Load<Texture2D>("GreedLast/SanctuaryBronze"));
             Shader fireShader = Resources.Load<Shader>("GreedLast/RunCorridorFire");
             if (fireShader != null && fireShader.isSupported)
                 fire = new Material(fireShader) { hideFlags = HideFlags.HideAndDontSave };
@@ -225,7 +227,7 @@ namespace GreedLast
             RunnerHeading = Mathf.DeltaAngle(0f, runner.Rotation.eulerAngles.y);
             Vector3 ahead = route.Sample(distance + 1.6f).Position;
             camera.transform.localPosition = eye + Vector3.up * CameraHeight;
-            camera.transform.localRotation = Quaternion.LookRotation(ahead - eye) * Quaternion.Euler(8.9f, 0f, -roll);
+            camera.transform.localRotation = Quaternion.LookRotation(ahead - eye) * Quaternion.Euler(6.7f, 0f, -roll);
             RunnerGroundViewport = camera.WorldToViewportPoint(stage.transform.TransformPoint(runner.Position));
             // Use the course clock so the flames freeze and resume with the run.
             if (fire != null) fire.SetFloat(FireTravelProperty, distance);
@@ -275,7 +277,7 @@ namespace GreedLast
         {
             float distance = moduleIndex * ModuleLength;
             int hallSection = (moduleIndex % 12 + 12) % 12;
-            int bay = hallSection < 2 || hallSection > 5 ? 0 : Mathf.Min(3, hallSection - 1);
+            int bay = hallSection >= 2 && hallSection <= 5 ? hallSection - 1 : 0;
             Mesh moduleMesh = moduleMeshes[bay];
             Transform module = modules[index];
             RunRoute.Pose origin = route.Sample(distance);
@@ -566,30 +568,38 @@ namespace GreedLast
         {
             bool gallery = bay > 0;
             var mesh = new StoneGeometry();
-            var random = new System.Random(731);
-            var stone = new Color32(143, 128, 111, 255);
-            var sandstone = new Color32(177, 154, 126, 255);
-            var bronze = new Color32(156, 114, 65, 255);
-            var glazedStone = new Color32(41, 69, 76, 255);
+            var random = new System.Random(731 + bay * 19);
+            var stone = new Color32(162, 126, 100, 255);
+            var sandstone = new Color32(188, 151, 120, 255);
+            var bronze = new Color32(162, 113, 62, 255);
+            var glazedStone = new Color32(39, 72, 76, 255);
             float ceiling = gallery ? 6.44f : 5.22f;
             for (int row = 0; row < 8; row++)
             {
                 mesh.Box(new Vector3(0f, -0.17f, row + 0.5f), new Vector3(7.8f, 0.28f, 1f), Shade(sandstone, 0.62f));
                 if (gallery) mesh.VaultRoof(row, ceiling, sandstone);
                 else mesh.Box(new Vector3(0f, ceiling, row + 0.5f), new Vector3(8f, 0.34f, 1f), Shade(stone, 0.68f));
-                float rowOffset = (float)random.NextDouble() * 0.83f;
-                for (int tile = -1; tile < 6; tile++)
+            }
+
+            float rowStart = 0f;
+            while (rowStart < ModuleLength - 0.02f)
+            {
+                float rowEnd = Mathf.Min(ModuleLength, rowStart + 0.77f + (float)random.NextDouble() * 0.79f);
+                if (ModuleLength - rowEnd < 0.48f) rowEnd = ModuleLength;
+                float left = -3.77f;
+                while (left < 3.75f)
                 {
-                    float left = Mathf.Max(-3.75f, -3.75f + tile * 1.25f + rowOffset);
-                    float right = Mathf.Min(3.75f, -2.5f + tile * 1.25f + rowOffset);
-                    if (right <= left) continue;
+                    float right = Mathf.Min(3.77f, left + 0.85f + (float)random.NextDouble() * 0.98f);
+                    if (3.77f - right < 0.26f) right = 3.77f;
                     float x = (left + right) * 0.5f;
                     Color32 color = Mathf.Abs(x) > 2.65f ? stone : sandstone;
-                    float width = right - left - 0.009f;
-                    if (width <= 0.02f) continue;
-                    mesh.PavingStone(new Vector3(x, 0f, row + 0.5f), width, 0.991f,
-                        Shade(color, 0.90f + (float)random.NextDouble() * 0.16f));
+                    float gap = 0.006f + (float)random.NextDouble() * 0.006f;
+                    float wear = 0.012f + (float)random.NextDouble() * 0.024f;
+                    mesh.PavingStone(new Vector3(x, 0f, (rowStart + rowEnd) * 0.5f), right - left - gap, rowEnd - rowStart - gap,
+                        Shade(color, 0.89f + (float)random.NextDouble() * 0.19f), wear);
+                    left = right;
                 }
+                rowStart = rowEnd;
             }
 
             for (int side = -1; side <= 1; side += 2)
@@ -632,7 +642,11 @@ namespace GreedLast
                         if (hasFire) mesh.Torch(new Vector3(side * 3.04f, 2.97f, z - 0.08f));
                     }
                 }
-                if (gallery) BuildWallRelief(mesh, side, side < 0 ? 3.23f : 6.63f, sandstone, glazedStone, bronze);
+                if (gallery)
+                {
+                    BuildWallRelief(mesh, side, side < 0 ? 3.23f : 6.63f, sandstone, glazedStone, bronze);
+                    BuildPillarInlay(mesh, side, 1f, glazedStone, bronze);
+                }
             }
             if (!gallery)
             {
@@ -644,12 +658,58 @@ namespace GreedLast
                 }
             }
             if (bay == 1) mesh.VaultEnd(0f, ceiling, stone);
-            else if (bay == 3)
+            if (bay == 2) BuildSeatedGuardian(mesh, 1, 6.36f, sandstone, bronze);
+            if (bay == 3) BuildSeatedGuardian(mesh, -1, 4.42f, sandstone, bronze);
+            if (bay == 4)
             {
                 BuildSanctuaryDoorway(mesh, sandstone, glazedStone, bronze);
                 mesh.VaultEnd(ModuleLength, ceiling, stone);
             }
             return mesh.Finish();
+        }
+
+        private static void BuildPillarInlay(StoneGeometry mesh, int side, float z, Color32 glaze, Color32 bronze)
+        {
+            float x = side * 3.18f;
+            mesh.Box(new Vector3(x, 1.03f, z), new Vector3(0.09f, 0.43f, 0.96f), glaze);
+            for (int edge = -1; edge <= 1; edge += 2)
+                mesh.Box(new Vector3(side * 3.127f, 1.03f + edge * 0.205f, z),
+                    new Vector3(0.022f, 0.034f, 0.96f), bronze, metal: true);
+            for (int marker = -2; marker <= 2; marker++)
+            {
+                float markZ = z + marker * 0.18f;
+                var bottom = new Vector3(side * 3.122f, 0.91f, markZ);
+                var top = new Vector3(side * 3.122f, 1.15f, markZ);
+                mesh.LinkStrand(bottom - Vector3.forward * 0.07f, top, bronze, 0.010f);
+                mesh.LinkStrand(bottom + Vector3.forward * 0.07f, top, bronze, 0.010f);
+            }
+        }
+
+        private static void BuildSeatedGuardian(StoneGeometry mesh, int side, float depth, Color32 stone, Color32 bronze)
+        {
+            var dark = new Color32(58, 52, 48, 255);
+            var trim = Shade(bronze, 0.84f);
+            float x = side * 3.10f;
+            Vector3 footing = new Vector3(x, 0f, depth);
+            mesh.Box(footing + Vector3.up * 0.21f, new Vector3(1.12f, 0.42f, 1.44f), stone);
+            mesh.Box(footing + Vector3.up * 0.44f, new Vector3(1.00f, 0.11f, 1.31f), Shade(stone, 1.04f));
+            mesh.Box(footing + Vector3.up * 0.35f, new Vector3(1.13f, 0.074f, 1.44f), new Color32(33, 58, 60, 255));
+            // The plinth and limbs stay beside the run lane. The muzzle faces the entrance.
+            mesh.Box(footing + new Vector3(0f, 0.72f, 0.15f), new Vector3(0.73f, 0.50f, 0.73f), Shade(dark, 0.90f));
+            mesh.SculptedOval(footing + new Vector3(0f, 1.17f, 0.10f), new Vector3(0.30f, 0.44f, 0.23f), dark);
+            mesh.SculptedOval(footing + new Vector3(0f, 1.52f, 0.093f), new Vector3(0.16f, 0.25f, 0.15f), dark);
+            mesh.SculptedOval(footing + new Vector3(0f, 1.68f, 0.08f), new Vector3(0.24f, 0.087f, 0.17f), trim, metal: true);
+            mesh.SculptedOval(footing + new Vector3(0f, 1.81f, 0.065f), new Vector3(0.18f, 0.18f, 0.18f), dark);
+            mesh.SculptedOval(footing + new Vector3(-side * 0.035f, 1.75f, -0.12f), new Vector3(0.125f, 0.080f, 0.215f), dark);
+            mesh.SculptedOval(footing + new Vector3(-side * 0.046f, 1.77f, -0.31f), new Vector3(0.073f, 0.054f, 0.045f), Shade(dark, 0.72f));
+            for (int edge = -1; edge <= 1; edge += 2)
+            {
+                mesh.SculptedOval(footing + new Vector3(edge * 0.177f, 0.82f, -0.17f), new Vector3(0.138f, 0.155f, 0.39f), dark);
+                mesh.SculptedOval(footing + new Vector3(edge * 0.191f, 0.66f, -0.50f), new Vector3(0.122f, 0.11f, 0.16f), dark);
+                mesh.SculptedOval(footing + new Vector3(edge * 0.26f, 1.14f, -0.018f), new Vector3(0.075f, 0.28f, 0.083f), Shade(dark, 1.08f));
+                mesh.SculptedOval(footing + new Vector3(edge * 0.101f, 2.00f, 0.074f), new Vector3(0.051f, 0.236f, 0.050f), dark, pointed: true);
+                mesh.Box(footing + new Vector3(edge * 0.119f, 1.85f, -0.068f), new Vector3(0.032f, 0.025f, 0.047f), trim, metal: true);
+            }
         }
 
         private static void BuildSanctuaryDoorway(StoneGeometry mesh, Color32 sandstone, Color32 glaze, Color32 bronze)
@@ -1126,6 +1186,33 @@ namespace GreedLast
                 Quad(b, c, g, f, Shade(tint, 0.84f));
             }
 
+            internal void SculptedOval(Vector3 center, Vector3 radii, Color32 tint, bool metal = false, bool pointed = false)
+            {
+                const int rings = 12;
+                const int sides = 20;
+                int first = vertices.Count;
+                tint.a = metal ? (byte)128 : (byte)0;
+                for (int ring = 0; ring <= rings; ring++)
+                {
+                    float t = (ring + 0.001f) / (rings + 0.002f);
+                    float profile = Mathf.Sin(Mathf.PI * t) * (pointed ? Mathf.Lerp(1.2f, 0.24f, t) : 1f);
+                    float y = -Mathf.Cos(Mathf.PI * t) * radii.y;
+                    for (int side = 0; side < sides; side++)
+                    {
+                        float angle = side * (2f * Mathf.PI / sides);
+                        Vector3 point = center + new Vector3(Mathf.Sin(angle) * profile * radii.x, y, Mathf.Cos(angle) * profile * radii.z);
+                        vertices.Add(point);
+                        textureCoordinates.Add(new Vector2(point.x, point.z));
+                        colors.Add(tint);
+                        if (ring == rings) continue;
+                        int a = first + ring * sides + side;
+                        int b = first + ring * sides + (side + 1) % sides;
+                        triangles.Add(a); triangles.Add(b); triangles.Add(a + sides);
+                        triangles.Add(b); triangles.Add(b + sides); triangles.Add(a + sides);
+                    }
+                }
+            }
+
             internal void ReliefPanel(int side, Vector3 center, float size, Color32 tint)
             {
                 float r = size * 0.5f;
@@ -1138,13 +1225,14 @@ namespace GreedLast
             internal void VaultRoof(int row, float wallTop, Color32 tint)
             {
                 float ridge = wallTop + 1.46f;
+                const float slit = 0.48f;
                 Quad(new Vector3(-3.98f, wallTop, row), new Vector3(-3.98f, wallTop, row + 1f),
-                    new Vector3(-0.28f, ridge, row + 1f), new Vector3(-0.28f, ridge, row), tint, reverse: true);
-                Quad(new Vector3(0.28f, ridge, row), new Vector3(0.28f, ridge, row + 1f),
+                    new Vector3(-slit, ridge, row + 1f), new Vector3(-slit, ridge, row), tint, reverse: true);
+                Quad(new Vector3(slit, ridge, row), new Vector3(slit, ridge, row + 1f),
                     new Vector3(3.98f, wallTop, row + 1f), new Vector3(3.98f, wallTop, row), tint, reverse: true);
-                var sky = new Color32(139, 179, 206, 255);
-                Vector3 a = new Vector3(-0.28f, ridge, row), b = new Vector3(0.28f, ridge, row);
-                Vector3 c = new Vector3(0.28f, ridge, row + 1f), d = new Vector3(-0.28f, ridge, row + 1f);
+                var sky = new Color32(164, 196, 217, 255);
+                Vector3 a = new Vector3(-slit, ridge, row), b = new Vector3(slit, ridge, row);
+                Vector3 c = new Vector3(slit, ridge, row + 1f), d = new Vector3(-slit, ridge, row + 1f);
                 Triangle(a, b, c, sky, emissive: true);
                 Triangle(a, c, d, sky, emissive: true);
             }
@@ -1159,10 +1247,10 @@ namespace GreedLast
                 Triangle(left, right, ridge, tint);
             }
 
-            internal void PavingStone(Vector3 center, float width, float depth, Color32 tint)
+            internal void PavingStone(Vector3 center, float width, float depth, Color32 tint, float wear = 0.015f)
             {
                 float x = width * 0.5f, z = depth * 0.5f;
-                float bevel = Mathf.Min(0.015f, x * 0.33f);
+                float bevel = Mathf.Min(wear, x * 0.33f);
                 Vector3 a = center + new Vector3(-x + bevel, 0f, -z + bevel);
                 Vector3 b = center + new Vector3(x - bevel, 0f, -z + bevel);
                 Vector3 c = center + new Vector3(x - bevel, 0f, z - bevel);

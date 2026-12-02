@@ -55,18 +55,22 @@ Shader "Greed Last/Runner Surface"
                 float textile = smoothstep(0.80, 0.95, material);
                 float bronze = smoothstep(0.49, 0.59, material) * (1.0 - smoothstep(0.67, 0.75, material));
                 float hair = smoothstep(0.26, 0.33, material) * (1.0 - smoothstep(0.40, 0.46, material));
+                float skin = 1.0 - smoothstep(0.02, 0.08, material);
                 float2 thread = surface.weaveUv * float2(360.0, 460.0);
                 thread += sin(thread.yx * 0.13) * 0.4;
                 float footprint = max(fwidth(thread.x), fwidth(thread.y));
                 float grain = (cos(thread.x) * 0.55 + cos(thread.y) * 0.45)
                     * (1.0 - smoothstep(0.7, 2.4, footprint));
 
-                float3 color = surface.tint.rgb * (1.0 + 0.038 * grain * textile);
-                float3 light = GreedCorridorLight(surface.course, normal) + key * float3(0.32, 0.27, 0.22);
+                float fabricVariation = sin(surface.weaveUv.x * 32.0 + sin(surface.weaveUv.y * 38.0) * 1.7)
+                    * sin(surface.weaveUv.y * 28.0 - surface.weaveUv.x * 12.0);
+                float3 color = surface.tint.rgb * (1.0 + (0.046 * grain + 0.059 * fabricVariation) * textile);
+                float3 light = GreedCorridorLight(surface.course, normal) + key * float3(0.27, 0.24, 0.22);
                 float3 sheen = rim * lerp(float3(0.044, 0.049, 0.055), float3(0.065, 0.059, 0.049), textile);
                 float highlight = saturate(dot(normal, normalize(view + keyDirection)));
                 sheen += bronze * (pow(highlight, 22.0) + rim * 0.24) * float3(0.34, 0.19, 0.072);
                 sheen += hair * pow(highlight, 18.0) * float3(0.090, 0.060, 0.042);
+                sheen += skin * (pow(highlight, 13.0) * 0.13 + rim * 0.06) * float3(0.62, 0.35, 0.23);
                 return fixed4(color * light + sheen, 1.0);
             }
             ENDCG

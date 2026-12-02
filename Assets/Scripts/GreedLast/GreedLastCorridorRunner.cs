@@ -16,13 +16,18 @@ namespace GreedLast
         private readonly Transform shadow;
         private readonly Mesh shadowMesh;
         private readonly Material shadowMaterial;
+        private readonly Material castShadow;
         private static readonly int RunnerCourse = Shader.PropertyToID("_RunnerCourse");
         private static readonly int ShadowTint = Shader.PropertyToID("_Color");
+        private static readonly int ShadowGroundY = Shader.PropertyToID("_GroundY");
+        private static readonly int ShadowSlope = Shader.PropertyToID("_LightSlope");
+        private static readonly int ShadowOpacity = Shader.PropertyToID("_Opacity");
         private readonly Transform hips, spine, head;
         private readonly Vector3 restHips;
         private readonly Leg leftLeg, rightLeg;
         private readonly Arm leftArm, rightArm;
         private readonly Transform braidTop, braidMiddle, braidEnd;
+        private readonly Transform sashTop, sashEnd;
 
         internal bool HasGroundShadow => shadow != null;
 
@@ -94,6 +99,24 @@ namespace GreedLast
             skin.quality = SkinQuality.Bone4;
             skin.shadowCastingMode = ShadowCastingMode.Off;
 
+            Shader caster = Resources.Load<Shader>("GreedLast/RunnerCastShadow");
+            if (caster != null && caster.isSupported)
+            {
+                castShadow = new Material(caster) { hideFlags = HideFlags.HideAndDontSave };
+                castShadow.SetFloat(ShadowGroundY, stage.position.y);
+                var projection = new GameObject("Greed runner projected shadow") { hideFlags = HideFlags.HideAndDontSave, layer = avatar.layer };
+                projection.transform.SetParent(root, false);
+                var projectedSkin = projection.AddComponent<SkinnedMeshRenderer>();
+                projectedSkin.sharedMesh = mesh;
+                projectedSkin.sharedMaterial = castShadow;
+                projectedSkin.bones = joints;
+                projectedSkin.rootBone = root;
+                projectedSkin.localBounds = new Bounds(Vector3.up, new Vector3(5f, 4f, 5f));
+                projectedSkin.quality = SkinQuality.Bone4;
+                projectedSkin.shadowCastingMode = ShadowCastingMode.Off;
+                projectedSkin.receiveShadows = false;
+            }
+
             hips = jointByName["root"];
             spine = jointByName["spine04"];
             head = jointByName["head"];
@@ -105,6 +128,8 @@ namespace GreedLast
             jointByName.TryGetValue("greed_braid_top", out braidTop);
             jointByName.TryGetValue("greed_braid_middle", out braidMiddle);
             jointByName.TryGetValue("greed_braid_end", out braidEnd);
+            jointByName.TryGetValue("greed_sash_top", out sashTop);
+            jointByName.TryGetValue("greed_sash_end", out sashEnd);
 
             Shader shadowShader = Resources.Load<Shader>("GreedLast/RunnerGroundShadow");
             if (shadowShader != null && shadowShader.isSupported)
@@ -152,9 +177,9 @@ namespace GreedLast
                 -strideDip - slide * 0.47f - stumble * 0.11f - Mathf.Abs(twist) * 0.10f - landing * 0.5f,
                 0.025f * stride - slide * 0.18f);
             hips.localRotation = Quaternion.Euler(slide * -12f, swing * 8f + twist * 15f, -swing * 4f - twist * 8f);
-            spine.localRotation = Quaternion.Euler(12f + slide * 55f + stumble * 25f - jump * 13f,
+            spine.localRotation = Quaternion.Euler(15f + slide * 51f + stumble * 25f - jump * 16f,
                 -swing * 14f + twist * 35f, twist * -15f);
-            head.localRotation = Quaternion.Euler(-9f - slide * 26f, -twist * 31f, twist * 13f);
+            head.localRotation = Quaternion.Euler(-12f - slide * 25f, -twist * 31f, twist * 13f);
             bool rightLeads = responseDirection > 0.01f;
             leftArm.Pose(-swing, stride, jump, slide, twist, stumble, leads: !rightLeads);
             rightArm.Pose(swing, stride, jump, slide, twist, stumble, leads: rightLeads);
@@ -167,12 +192,28 @@ namespace GreedLast
                     stride * Mathf.Sin(phase * 2f * Mathf.PI - 0.5f) * 8f - twist * 8f);
                 braidEnd.localRotation = Quaternion.Euler(jump * 7f, 0f, stride * Mathf.Sin(phase * 2f * Mathf.PI - 0.87f) * 9f);
             }
+            if (sashTop != null && sashEnd != null)
+            {
+                // The loose fabric trails the hips and reaches its widest bend after the step.
+                float follow = Mathf.Sin(phase * 2f * Mathf.PI - 0.8f) * stride;
+                sashTop.localRotation = Quaternion.Euler(12f * stride + follow * 10f + jump * 13f + slide * 18f,
+                    twist * 15f + follow * 5f, -follow * 9f - twist * 9f);
+                sashEnd.localRotation = Quaternion.Euler(9f * stride + jump * 14f - follow * 11f,
+                    -twist * 12f - follow * 7f, follow * 12f);
+            }
+            if (castShadow != null)
+            {
+                Vector3 lightSlope = heading * new Vector3(-0.40f, 0f, -0.49f);
+                castShadow.SetVector(ShadowSlope, lightSlope);
+                castShadow.SetFloat(ShadowOpacity, 0.33f - height * 0.13f);
+            }
 
             if (shadow != null)
             {
                 shadow.SetLocalPositionAndRotation(ground + heading * new Vector3(0.03f, 0.012f, -0.05f + slide * 0.13f), heading);
                 shadow.localScale = new Vector3(0.79f + height * 0.54f, 1f, 1.22f + height * 0.59f + slide * 0.34f);
-                shadowMaterial.SetColor(ShadowTint, new Color(0.066f, 0.048f, 0.038f, 0.58f - height * 0.42f));
+                float contact = castShadow == null ? 0.58f : 0.38f;
+                shadowMaterial.SetColor(ShadowTint, new Color(0.066f, 0.048f, 0.038f, Mathf.Max(0f, contact - height * 0.42f)));
             }
         }
 
@@ -180,6 +221,7 @@ namespace GreedLast
         {
             UnityEngine.Object.Destroy(mesh);
             UnityEngine.Object.Destroy(material);
+            if (castShadow != null) UnityEngine.Object.Destroy(castShadow);
             if (shadow != null)
             {
                 UnityEngine.Object.Destroy(shadowMesh);
@@ -223,10 +265,10 @@ namespace GreedLast
             internal void Pose(float swing, float stride, float jump, float slide, float twist, float stumble, bool leads)
             {
                 var upperDirection = new Vector3(side * (0.16f + 0.23f * Mathf.Abs(twist) + 0.40f * stumble),
-                    -0.89f + 0.37f * jump + 0.32f * slide, swing * 0.70f + jump * (leads ? 0.84f : -0.34f) - slide * 0.39f);
-                var forearmDirection = new Vector3(side * (0.21f + 0.16f * Mathf.Abs(twist)), -0.70f + 0.92f * stride
+                    -0.89f + 0.37f * jump + 0.32f * slide, swing * 0.83f + jump * (leads ? 0.84f : -0.34f) - slide * 0.39f);
+                var forearmDirection = new Vector3(side * (0.18f + 0.16f * Mathf.Abs(twist)), -0.70f + 0.81f * stride
                     + 0.76f * jump + 0.25f * slide + 0.39f * stumble + swing * 0.21f,
-                    0.39f + stride * 0.53f + 0.39f * slide + 0.15f * jump);
+                    0.39f + stride * 0.53f + 0.39f * slide + 0.15f * jump + swing * 0.21f);
                 Quaternion shoulderFrame = upper.parent.rotation;
                 upper.rotation = shoulderFrame * Quaternion.FromToRotation(restUpper, upperDirection);
                 elbow.rotation = shoulderFrame * Quaternion.FromToRotation(restForearm, forearmDirection);
