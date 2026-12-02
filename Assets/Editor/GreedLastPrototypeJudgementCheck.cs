@@ -376,7 +376,7 @@ namespace GreedLast.Editor
             ref GreedLastRunSnapshot run, ref float clock)
         {
             core.Enter();
-            for (int step = 0; step < 32; step++)
+            for (int step = 0; step < 200; step++)
             {
                 if (run.ChoiceActive) core.HandleInput(GreedLastRunChannel.Left, clock);
                 else if (run.CountdownActive) core.Tick(clock += 2f);
@@ -416,7 +416,7 @@ namespace GreedLast.Editor
             ref GreedLastRunSnapshot run, ref float clock)
         {
             core.Enter();
-            for (int step = 0; step < 256 && !run.Stopped; step++)
+            for (int step = 0; step < 600 && !run.Stopped; step++)
             {
                 if (run.ChoiceActive) core.HandleInput(GreedLastRunChannel.Left, clock);
                 else if (run.CountdownActive) core.Tick(clock += 2f);

@@ -94,7 +94,7 @@ namespace GreedLast.Editor
                 }
                 core.ToggleDevInvincible();
                 float clock = Time.realtimeSinceStartup;
-                int judged = 0, target = normal ? 15 : 18;
+                int judged = 0, target = normal ? GreedLastRunCore.NormalCoursePatternCount : 18;
                 while (judged < target)
                 {
                     if (run.ChoiceActive)

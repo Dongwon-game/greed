@@ -8198,9 +8198,8 @@ namespace GreedLast.Editor
                 "An active Offbeat trap must preview its center chain payoff.");
             string offbeatObjective = InvokeRuntimeUiLabel("BuildRunObjectiveLine", snapshot);
             Require(
-                offbeatObjective.Contains("엇박 정박 연쇄 +" + GreedLastRunCore.OffbeatFlowComboBonus, StringComparison.Ordinal)
-                    && offbeatObjective.Contains("다음 통과로 선택지", StringComparison.Ordinal),
-                "The final chapter trap must combine its Offbeat payoff with the upcoming transition.");
+                offbeatObjective.Contains("엇박 정박 연쇄 +" + GreedLastRunCore.OffbeatFlowComboBonus, StringComparison.Ordinal),
+                "The first Offbeat encounter must show its exact-input payoff.");
             Require(
                 InvokeRuntimeUiLabel("BuildActiveActionCueText", snapshot)
                     .Contains("연쇄+" + GreedLastRunCore.OffbeatFlowComboBonus, StringComparison.Ordinal),
@@ -8221,10 +8220,10 @@ namespace GreedLast.Editor
                 snapshot.Combo >= comboBeforeOffbeat + 1 + GreedLastRunCore.OffbeatFlowComboBonus,
                 "A center Offbeat input must include its extra chain step.");
             Require(snapshot.JudgementText.Contains("엇박 정박 - 연쇄 가속", StringComparison.Ordinal), "The core result must name the Offbeat flow payoff.");
-            Require(snapshot.ChoiceActive, "The final Offbeat lesson must continue into its chapter choice after settling feedback.");
+            Require(!snapshot.ChoiceActive, "The first Offbeat trap must leave the extended chapter playable.");
             Require(
                 InvokeRuntimeUiLabel("BuildJudgementFeedbackText", snapshot)
-                    .Contains("엇박 정박 - 연쇄 가속", StringComparison.Ordinal),
+                    .Contains("엇박 연쇄 +" + GreedLastRunCore.OffbeatFlowComboBonus, StringComparison.Ordinal),
                 "A successful Offbeat flow input must have distinct central feedback.");
             Require(
                 InvokeRuntimeUiLabel("BuildPracticeSuccessPayoffLine", snapshot).Contains("정확→연쇄", StringComparison.Ordinal)
@@ -8239,6 +8238,26 @@ namespace GreedLast.Editor
                     snapshot.MissCount,
                     snapshot.TimingProfile).Contains("엇박 연쇄 1", StringComparison.Ordinal),
                 "Result flow summaries must preserve the Offbeat flow count.");
+            float clock = offbeatStart + snapshot.Pattern.CoreSeconds - core.InputTimingOffsetSeconds;
+            int finalStep = snapshot.ChapterTarget - 1;
+            while (snapshot.ChapterProgress < finalStep)
+            {
+                core.RequestNextPattern(clock += 2f);
+                Require(snapshot.ActivePattern, "The extended chapter must advance to its last Offbeat trap.");
+                clock += snapshot.Pattern.CoreSeconds - core.InputTimingOffsetSeconds;
+                core.HandleInput(snapshot.Pattern.ResponseChannel, clock);
+                Require(snapshot.LastResult == GreedLastJudgementResult.Success, "The rest of the chapter must accept exact inputs.");
+            }
+            core.RequestNextPattern(clock += 2f);
+            string finalObjective = InvokeRuntimeUiLabel("BuildRunObjectiveLine", snapshot);
+            Require(snapshot.ActivePattern && snapshot.Pattern.TimingType == GreedLastTimingType.Offbeat
+                && finalObjective.Contains("엇박 정박 연쇄 +", StringComparison.Ordinal)
+                && finalObjective.Contains("다음 통과로 선택지", StringComparison.Ordinal),
+                "The last Offbeat trap must preview its payoff and chapter transition.");
+            core.HandleInput(snapshot.Pattern.ResponseChannel, clock + snapshot.Pattern.CoreSeconds - core.InputTimingOffsetSeconds);
+            Require(snapshot.ChoiceActive
+                && InvokeRuntimeUiLabel("BuildJudgementFeedbackText", snapshot).Contains("엇박 정박 - 연쇄 가속", StringComparison.Ordinal),
+                "The last Offbeat trap must open the chapter choice and preserve its distinct payoff.");
         }
 
         private static void VerifyLobbyResultActionLabels()
@@ -12505,12 +12524,15 @@ namespace GreedLast.Editor
                 achievedPrecisionColor.g > achievedPrecisionColor.r && achievedPrecisionColor.g > achievedPrecisionColor.b,
                 "The exact judgement that reaches a precision target must use the achievement color.");
 
+            // The first three exact hits reached the goal. A peripheral success advances
+            // the longer chapter without raising the center streak captured by this case.
             while (!scopedPrecisionSnapshot.ChoiceActive)
             {
                 Require(scopedPrecisionSnapshot.ChapterProgress < scopedPrecisionSnapshot.ChapterTarget,
                     "The precision target chapter must reach its node choice at the configured boundary.");
                 scopedPrecisionCore.RequestNextPattern(scopedPrecisionClock += 2f);
-                scopedPrecisionClock += scopedPrecisionSnapshot.Pattern.CoreSeconds - scopedPrecisionCore.InputTimingOffsetSeconds;
+                scopedPrecisionClock += scopedPrecisionSnapshot.Pattern.CoreSeconds - scopedPrecisionCore.InputTimingOffsetSeconds
+                    + scopedPrecisionSnapshot.Pattern.SuccessWindowSeconds * 0.75f;
                 scopedPrecisionCore.HandleInput(scopedPrecisionSnapshot.Pattern.ResponseChannel, scopedPrecisionClock);
                 Require(scopedPrecisionSnapshot.LastResult == GreedLastJudgementResult.Success,
                     "The rest of the precision goal chapter must accept exact inputs.");
@@ -13373,19 +13395,22 @@ namespace GreedLast.Editor
                 InvokeRuntimeUiLabel("BuildRouteCadencePipState", snapshot, 0) == "active"
                     && InvokeRuntimeUiLabel("BuildRouteCadencePipState", snapshot, 1) == "pending",
                 expectedRoute + " cadence rail must begin with one active and two pending steps.");
-            for (int i = 0; i < expectedTimings.Length; i += 1)
+            int target = snapshot.ChapterTarget;
+            for (int i = 0; i < target; i += 1)
             {
+                int cadenceStep = i % expectedTimings.Length;
+                int nextStep = (i + 1) % expectedTimings.Length;
                 if (i > 0)
                 {
                     core.RequestNextPattern(clock += 2f);
                 }
 
-                Require(snapshot.ActivePattern, expectedRoute + " bundle must expose all three route traps.");
+                Require(snapshot.ActivePattern, expectedRoute + " bundle must expose every route trap.");
                 Require(
-                    snapshot.Pattern.TimingType == expectedTimings[i],
+                    snapshot.Pattern.TimingType == expectedTimings[cadenceStep],
                     expectedRoute + " bundle timing step " + (i + 1) + " must match its authored cadence.");
                 Require(
-                    snapshot.Pattern.AvoidanceType == expectedAvoidances[i],
+                    snapshot.Pattern.AvoidanceType == expectedAvoidances[cadenceStep],
                     expectedRoute + " bundle avoidance step " + (i + 1) + " must match its authored action flow.");
                 string cadenceCue = InvokeRuntimeUiLabel("BuildRouteCadenceCue", snapshot);
                 Require(
@@ -13393,12 +13418,12 @@ namespace GreedLast.Editor
                         .Contains(BuildExpectedRouteCadence(expectedRoute), StringComparison.Ordinal),
                     expectedRoute + " live detail must expose its full three-beat cadence.");
                 Require(
-                    cadenceCue.Contains("[" + BuildCadenceToken(expectedTimings[i]) + "]", StringComparison.Ordinal),
+                    cadenceCue.Contains("[" + BuildCadenceToken(expectedTimings[cadenceStep]) + "]", StringComparison.Ordinal),
                     expectedRoute + " live detail must highlight the currently active cadence step.");
                 Require(
-                    cadenceCue.Contains("[" + BuildAvoidanceToken(expectedAvoidances[i]) + "]", StringComparison.Ordinal),
+                    cadenceCue.Contains("[" + BuildAvoidanceToken(expectedAvoidances[cadenceStep]) + "]", StringComparison.Ordinal),
                     expectedRoute + " live detail must highlight the current authored avoidance step.");
-                if (i == 2)
+                if (i == target - 1)
                 {
                     string objective = InvokeRuntimeUiLabel("BuildRunObjectiveLine", snapshot);
                     Require(
@@ -13411,29 +13436,27 @@ namespace GreedLast.Editor
                 core.HandleInput(snapshot.Pattern.ResponseChannel, exactAt);
                 clock = exactAt;
                 Require(snapshot.LastResult == GreedLastJudgementResult.Success, expectedRoute + " bundle inputs must stay exact.");
-                if (i < 2)
+                if (i < target - 1)
                 {
                     Require(
-                        InvokeRuntimeUiLabel("BuildRouteCadencePipState", snapshot, i) == "done"
-                            && InvokeRuntimeUiLabel("BuildRouteCadencePipState", snapshot, i + 1) == "active",
+                        InvokeRuntimeUiLabel("BuildRouteCadencePipState", snapshot, nextStep) == "active"
+                            && (nextStep == 0 || InvokeRuntimeUiLabel("BuildRouteCadencePipState", snapshot, cadenceStep) == "done"),
                         expectedRoute + " cadence rail must advance its completed and active pips after exact input.");
                     Require(
                         InvokeRuntimeUiLabel("BuildRunGuideLine", snapshot)
-                            .Contains(BuildExpectedRouteBundleProgress(expectedRoute) + " " + (i + 1) + "/3", StringComparison.Ordinal),
+                            .Contains(BuildExpectedRouteBundleProgress(expectedRoute) + " " + (i + 1) + "/" + target, StringComparison.Ordinal),
                         expectedRoute + " live status must expose its clean bundle progress.");
                     string stepFeedback = InvokeRuntimeUiLabel("BuildJudgementFeedbackText", snapshot);
                     Require(
-                        stepFeedback.Contains("경로 " + expectedRoute.Replace(" 루트", string.Empty) + " " + (i + 1) + "/3", StringComparison.Ordinal),
+                        stepFeedback.Contains("경로 " + expectedRoute.Replace(" 루트", string.Empty) + " " + (i + 1) + "/" + target, StringComparison.Ordinal),
                         expectedRoute + " judgement feedback must preserve its clean route step.");
                     Require(
                         stepFeedback.Contains(
-                            i == 0
-                                ? "다음 " + BuildCadenceToken(expectedTimings[1])
-                                : "마지막 " + BuildCadenceToken(expectedTimings[2]),
+                            (i == target - 2 ? "마지막 " : "다음 ") + BuildCadenceToken(expectedTimings[nextStep]),
                             StringComparison.Ordinal),
                         expectedRoute + " judgement feedback must preview the next authored timing.");
                     Require(
-                        stepFeedback.Contains(BuildAvoidanceActionLabel(expectedAvoidances[i + 1]), StringComparison.Ordinal),
+                        stepFeedback.Contains(BuildAvoidanceActionLabel(expectedAvoidances[nextStep]), StringComparison.Ordinal),
                         expectedRoute + " judgement feedback must preview the next authored avoidance action.");
                     RequireTextLayoutBudget(
                         stepFeedback,
@@ -13442,10 +13465,10 @@ namespace GreedLast.Editor
                         expectedRoute + " route-step judgement feedback");
                     string stepCoach = GreedLastRuntimeUi.BuildLiveRunCoachLine(snapshot);
                     Require(
-                        stepCoach.Contains("다음 " + BuildCadenceToken(expectedTimings[i + 1]), StringComparison.Ordinal),
+                        stepCoach.Contains("다음 " + BuildCadenceToken(expectedTimings[nextStep]), StringComparison.Ordinal),
                         expectedRoute + " live coach must bridge the player into the next cadence step.");
                     RequireTextLayoutBudget(stepCoach, 1, 70, expectedRoute + " route-step live coach");
-                    if (i == 1)
+                    if (i == target - 2)
                     {
                         Require(
                             stepFeedback.Contains(BuildExpectedRouteBundleRewardPreview(expectedRoute), StringComparison.Ordinal),
@@ -13704,7 +13727,8 @@ namespace GreedLast.Editor
                 stableSnapshot.JudgementText.Contains("안정 완주 중단", StringComparison.Ordinal),
                 "The first stable bundle break must explain that its clean finisher was lost.");
             Require(
-                InvokeRuntimeUiLabel("BuildRunGuideLine", stableSnapshot).Contains("안정 완주 중단 1/3", StringComparison.Ordinal),
+                InvokeRuntimeUiLabel("BuildRunGuideLine", stableSnapshot)
+                    .Contains("안정 완주 중단 1/" + stableSnapshot.ChapterTarget, StringComparison.Ordinal),
                 "The live HUD must retain the broken stable bundle state.");
             Require(
                 InvokeRuntimeUiLabel("BuildRunGuideLine", stableSnapshot).Contains("동작 완주 중단", StringComparison.Ordinal),
@@ -13729,7 +13753,7 @@ namespace GreedLast.Editor
                 InvokeRuntimeUiLabel("BuildRouteCadencePipState", stableSnapshot, 0) == "broken"
                     && InvokeRuntimeUiLabel("BuildRouteCadencePipState", stableSnapshot, 1) == "active",
                 "A broken cadence rail must mark the resolved step red while keeping the next step active.");
-            for (int i = 1; i < 3; i += 1)
+            for (int i = 1; i < stableSnapshot.ChapterTarget; i += 1)
             {
                 stableCore.RequestNextPattern(stableClock += 2f);
                 float exactAt = stableClock + stableSnapshot.Pattern.CoreSeconds - stableCore.InputTimingOffsetSeconds;

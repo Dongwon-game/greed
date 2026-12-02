@@ -241,7 +241,7 @@ namespace GreedLast.Editor
                 for (int start = 0; start < 3; start++)
                     for (int relic = 1; relic <= 2; relic++) Check(growth, start, 0, 1, relic);
             Check(0, 2, 0, 1, 2, true);
-            Debug.Log($"Greed choice focus audit: {runs} complete normal runs/{runs * 15} actual judgements, {choices} focus choices,"
+            Debug.Log($"Greed choice focus audit: {runs} complete normal runs/{runs * GreedLastRunCore.NormalCoursePatternCount} actual judgements, {choices} focus choices,"
                 + $" charges={charges}, activations={activations}, extensions={extensions}, capped={capped},"
                 + $" maximum before={maxBeforeSeconds:0.000}s, sources={string.Join(",", sources)}, mismatches={mismatches}, previewMismatches={previewMismatches}."
                 + " Public choice/input/timing only, neutral fixture calibration, no private gameplay state, shortcuts, persistence or physical/device claim.");
@@ -279,8 +279,9 @@ namespace GreedLast.Editor
                                         && after.FocusStateRemainingSeconds <= 7f
                                         && Mathf.Abs(after.FocusStateRemainingSeconds - expectedRemaining) < 0.0001f,
                                         "Every active-state choice must apply exactly one 0.35-second extension capped at seven seconds.");
+                                    if (after.FocusStateRemainingSeconds >= 6.999f) capped++;
                                     if (gain > 0.001f) { extensions++; expected = "집중 상태 연장"; }
-                                    else { capped++; expected = "집중 상태 상한 유지"; }
+                                    else expected = "집중 상태 상한 유지";
                                 }
                                 else if (after.FocusStateActive)
                                 {
@@ -502,23 +503,23 @@ namespace GreedLast.Editor
         {
             var samples = new Dictionary<string, GreedLastRunSnapshot>();
             CreateBundleSamples(0, 1, 1, 0, observeChoice: Collect);
-            for (int start = 0; start < 3 && !samples.ContainsKey("focus-cap"); start++)
+            for (int start = 0; start < 3 && !samples.ContainsKey("focus-active"); start++)
                 CreateBundleSamples(0, start, 0, 1, observeChoice: Collect, relic: 1);
-            // Choose a real capped relic screen from the same bounded public-play matrix as reward checks.
+            // Choose a real active-focus relic screen from the same public-play matrix as reward checks.
             foreach (int growth in new[] { 0, 3 })
-                for (int start = 0; start < 3 && !samples.ContainsKey("focus-cap"); start++)
-                    for (int gift = 0; gift < 3 && !samples.ContainsKey("focus-cap"); gift++)
-                        for (int route = 0; route < 3 && !samples.ContainsKey("focus-cap"); route++)
+                for (int start = 0; start < 3 && !samples.ContainsKey("focus-active"); start++)
+                    for (int gift = 0; gift < 3 && !samples.ContainsKey("focus-active"); gift++)
+                        for (int route = 0; route < 3 && !samples.ContainsKey("focus-active"); route++)
                         {
                             CreateBundleSamples(growth, start, gift, route, observeChoice: Collect);
-                            if (samples.ContainsKey("focus-cap"))
-                                Debug.Log($"Greed capped relic capture source: growth={growth}, start={start}, gift={gift}, route={route}."
+                            if (samples.ContainsKey("focus-active"))
+                                Debug.Log($"Greed active-focus relic capture source: growth={growth}, start={start}, gift={gift}, route={route}."
                                     + " Actual public-play snapshot; no seeded focus or personal calibration change.");
                         }
             CreateBundleSamples(0, 2, 0, 1, observeChoice: Collect, relic: 2, allGood: true);
-            Require(samples.Count == 5, "Choice captures require actual start, health-cap, route-cap, focus-cap and activation screens. Found: "
+            Require(samples.Count == 5, "Choice captures require actual start, health-cap, route-cap, active focus and activation screens. Found: "
                 + string.Join(", ", samples.Keys));
-            Debug.Log("Greed choice capture samples passed: actual start, health-cap, route-cap, focus-cap and activation screens.");
+            Debug.Log("Greed choice capture samples passed: actual start, health-cap, route-cap, active focus and activation screens.");
             return samples;
 
             void Collect(GreedLastChoiceKind kind, string selected, Sample sample)
@@ -527,7 +528,8 @@ namespace GreedLast.Editor
                 if (kind == GreedLastChoiceKind.StartGift) samples.TryAdd("start", before);
                 if (kind == GreedLastChoiceKind.Node && before.ChoiceHealthGainPreview == 0) samples.TryAdd("route-cap", before);
                 if (kind == GreedLastChoiceKind.Gift && before.ChoiceHealthGainPreview == 0) samples.TryAdd("health-cap", before);
-                if (kind == GreedLastChoiceKind.Relic && before.FocusStateRemainingSeconds >= 6.999f) samples.TryAdd("focus-cap", before);
+                if (kind == GreedLastChoiceKind.Relic && before.FocusStateActive)
+                    samples.TryAdd("focus-active", before);
                 if (kind == GreedLastChoiceKind.Gift && !before.FocusStateActive && sample.After.FocusStateActive)
                     samples.TryAdd("activation", before);
             }

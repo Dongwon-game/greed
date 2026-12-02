@@ -46862,7 +46862,9 @@ namespace GreedLast
             if (snapshot.LastCenterHit)
             {
                 AppendCompactStatus(ref effect, snapshot.PrecisionStreak >= 2 ? "정박 " + snapshot.PrecisionStreak : "정박");
-                AppendCompactStatus(ref effect, BuildPrecisionRewardStatus(snapshot));
+                // The active-focus extension below already reports this reward.
+                if (!snapshot.LastJudgementStartedInFocusState)
+                    AppendCompactStatus(ref effect, BuildPrecisionRewardStatus(snapshot));
             }
 
             if (snapshot.Combo >= 3)

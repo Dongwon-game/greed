@@ -1724,7 +1724,7 @@ namespace GreedLast.Editor
         private static void AddChoiceRewardPreviewFrames()
         {
             var samples = GreedLastPrototypeRecoveryCheck.CreateChoicePreviewSamples();
-            foreach (string name in new[] { "start", "health-cap", "route-cap", "focus-cap", "activation" })
+            foreach (string name in new[] { "start", "health-cap", "route-cap", "focus-active", "activation" })
             {
                 var snapshot = samples[name];
                 foreach (bool detailed in new[] { false, true })
@@ -1738,8 +1738,14 @@ namespace GreedLast.Editor
                         Text[] labels = Read<Text[]>("laneLabelTexts");
                         if (name == "health-cap") Require(labels[1].text.Contains("체력 상한 유지", StringComparison.Ordinal), "Gift choices must show actual capped healing.");
                         if (name == "route-cap") Require(labels[0].text.Contains("체력 상한 유지", StringComparison.Ordinal), "Stable choices must show immediate capped healing separately from their ongoing rule.");
-                        if (name == "focus-cap") Require(labels[1].text.Contains("집중 상태 상한 유지", StringComparison.Ordinal)
-                            && labels[2].text.Contains("집중 상태 상한 유지", StringComparison.Ordinal), "Both capped relics must stop promising new focus.");
+                        if (name == "focus-active")
+                        {
+                            string expected = snapshot.FocusStateRemainingSeconds >= 6.999f
+                                ? "집중 상태 상한 유지" : "집중 상태 연장";
+                            Require(labels[1].text.Contains(expected, StringComparison.Ordinal)
+                                && labels[2].text.Contains(expected, StringComparison.Ordinal),
+                                "Both focus relics must describe the available active-state extension.");
+                        }
                         if (name == "activation") Require(labels[0].text.Contains("집중 상태 발동", StringComparison.Ordinal), "Focus choices must preview the real activation.");
                     }
                     string prefix = "100-choice-reward-" + name + (detailed ? "-detail" : "-basic");
