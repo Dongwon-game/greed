@@ -8,7 +8,7 @@
 
 기존 진행도를 건드리지 않고 처음부터 직접 볼 때는 [새 시작용 체험 실행본](Docs/GreedLast_Prototype_Demo.md)을 연다. 게임 코드는 기존 검증본과 같고 저장 공간만 분리한 로컬 Windows 제품이다.
 
-[움직임 미리보기](Docs/GreedLast_Prototype_MotionPreview.md)에서 **11월 30일 일반 런 한 판 39.26초**와 앞선 출발 중 정지·재개, 일곱 동작의 자료를 확인한다. 실제 Windows 시험 제품에서 자동으로 입력해 내부 카메라가 렌더한 무음 주행이다.
+[12월 2일 확인 기록](Docs/GreedLast_Prototype_CheckHistory.md#2026-12-02-반실사-회랑과-1분2분-주행)에 최신 반실사 Windows 후보의 **일반 런 61.41초와 무한 런 120.02초**를 정리했다. [움직임 미리보기](Docs/GreedLast_Prototype_MotionPreview.md)에는 앞선 출발·정지·재개 자료와 11월 30일 코스를 보존한다.
 
 Windows 주행 화면의 **이집트풍 3D 인간 주자**는 피라미드 통로 안에서 함정과 함께 렌더링된다. 달리기 중 발을 딛는 위치와 점프·숙이기·비틀기는 달리는 거리와 기존 판정에 맞춰 움직인다. [3D 주자와 자산 출처](Docs/ArtDrafts/PyramidRunner-3D.md)
 
