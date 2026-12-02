@@ -52,6 +52,11 @@ const influences = [];
 const strengths = [];
 const bodyIndices = new Map();
 const clothIndices = new Map();
+const skin = 0;
+const leather = 40;
+const hair = 88;
+const bronze = 156;
+const cloth = 255;
 
 function writeVertex(sourceIndex, clothing) {
     const ids = clothing ? clothIndices : bodyIndices;
@@ -60,25 +65,21 @@ function writeVertex(sourceIndex, clothing) {
     const index = positions.length / 3;
     ids.set(sourceIndex, index);
     const around = Math.atan2(x, z - 0.035);
+    let material = skin;
     if (clothing) {
-        const belt = y > 0.91 && y < 1.01;
-        const shoulder = y > 1.30 && Math.abs(x + 0.27 * (y - 1.30)) < 0.18;
-        const panel = y < 0.93;
-        const looseness = panel ? 0.015 * Math.sin(Math.PI * Math.min(1, (0.93 - y) / 0.28)) : 0;
-        positions.push(rounded(x + Math.sin(around) * looseness), y, rounded(z + Math.cos(around) * looseness));
-        const color = belt ? [35, 86, 93] : shoulder ? [186, 161, 126]
-            : panel ? [185, 153, 116] : [219, 194, 151];
-        const pleat = 0.93 + 0.07 * Math.cos(around * 13 + y * 7);
-        colors.push(...color.map(value => Math.round(value * pleat)));
+        positions.push(x, y, z);
+        const color = y < 0.95 ? [147, 120, 92] : [197, 169, 138];
+        colors.push(...shade(color, 0.95 + 0.05 * Math.cos(around * 7 + y * 6)));
+        material = cloth;
     } else {
         positions.push(x, y, z);
-        const hair = y > 1.49 && z < 0.16 && (y > 1.56 || z < 0.015);
-        const sandals = y < 0.027 || (y < 0.095 && z > 0.074 && z < 0.110)
-            || (y < 0.174 && y > 0.108 && Math.abs(Math.sin((y + z * 0.30) * 76)) > 0.76);
-        const cuff = Math.abs(x) > 0.37 && y > 1.045 && y < 1.084;
-        colors.push(...(hair ? [42, 29, 24] : sandals ? [93, 59, 37] : cuff ? [187, 129, 60] : [173, 115, 81]));
+        const scalp = y > 1.51 && (y > 1.60 || z < 0.01);
+        const sandals = y < 0.018 || (y < 0.085 && z > 0.074 && z < 0.110);
+        const tone = [159, 106, 73];
+        colors.push(...(scalp ? [31, 24, 21] : sandals ? [62, 40, 27] : tone));
+        material = scalp ? hair : sandals ? leather : skin;
     }
-    textiles.push(clothing ? 255 : 0);
+    textiles.push(material);
 
     const best = weightsByVertex[sourceIndex].sort((a, b) => b[1] - a[1]).slice(0, 4);
     if (best.length === 0) throw new Error(`Missing skin weights at source vertex ${sourceIndex}.`);
@@ -106,107 +107,196 @@ for (const face of fittedClothing) {
     if (face.some(index => isUnderTunica(vertices[index]))) triangulate(face, true);
 }
 
-// Two separate layers on the rear hip leave the runner's knees free during the slide.
-function addDrape({ side, front, length, width, tone, trim, swing }) {
-    const rootJoint = jointsByName.get('root');
-    const thighJoint = jointsByName.get(side > 0 ? 'upperleg01.L' : 'upperleg01.R');
-    const rows = 12;
-    const columns = 6;
-    const base = positions.length / 3;
+function shade(color, amount) {
+    return color.map(channel => Math.max(0, Math.min(255, Math.round(channel * amount))));
+}
+
+function vertex(point, color, material, weights) {
+    positions.push(...point.map(rounded));
+    colors.push(...color);
+    textiles.push(material);
+    weights.sort((a, b) => b[1] - a[1]);
+    for (let i = 0; i < 4; i++) {
+        influences.push(weights[i]?.[0] ?? 0);
+        strengths.push(rounded(weights[i]?.[1] ?? 0));
+    }
+}
+
+function addSheet(rows, columns, sample, { closed = false, reverse = false } = {}) {
+    const first = positions.length / 3;
+    const stride = closed ? columns : columns + 1;
     for (let row = 0; row <= rows; row++) {
-        const t = row / rows;
-        const thighWeight = 0.08 + t * 0.54;
-        for (let column = 0; column <= columns; column++) {
-            const u = column / columns;
-            const flare = Math.sin(t * Math.PI * 0.82);
-            const fold = Math.cos(u * Math.PI * 3 + t * 2);
-            const x = side * (0.092 + swing * t * t) + (u - 0.5) * width * (0.74 + 0.26 * flare);
-            const y = 1.002 - length * t + 0.072 * (u - 0.5) * t;
-            const z = (front ? 0.123 : -0.136) + (front ? 1 : -1) * (0.052 * flare + fold * 0.013);
-            positions.push(rounded(x), rounded(y), rounded(z));
-            const color = trim && (column === 0 || column === columns) ? trim : tone;
-            colors.push(...color.map(value => Math.round(value * (0.93 + 0.07 * fold))));
-            textiles.push(255);
-            influences.push(rootJoint, thighJoint, 0, 0);
-            strengths.push(rounded(1 - thighWeight), rounded(thighWeight), 0, 0);
+        for (let column = 0; column < stride; column++) {
+            vertex(...sample(row / rows, column / columns));
             if (row === rows || column === columns) continue;
-            const a = base + row * (columns + 1) + column;
-            const b = a + 1;
-            const c = a + columns + 1;
-            if (front) triangles.push(a, c, b, b, c, c + 1);
-            else triangles.push(a, b, c, b, c + 1, c);
+            const a = first + row * stride + column;
+            const b = first + row * stride + (column + 1) % stride;
+            const c = a + stride, d = b + stride;
+            if (reverse) triangles.push(a, b, c, b, d, c);
+            else triangles.push(a, c, b, b, c, d);
         }
     }
 }
-addDrape({ side: -1, front: false, length: 0.34, width: 0.32, tone: [226, 201, 167], swing: 0.053 });
-addDrape({ side: 1, front: true, length: 0.26, width: 0.29, tone: [216, 191, 154], swing: 0.035 });
-addDrape({ side: 1, front: false, length: 0.41, width: 0.16, tone: [39, 112, 118], trim: [163, 124, 72], swing: 0.151 });
 
-// Lay a folded shoulder cloth over the fitted linen at the back.
-const collarStart = positions.length / 3;
-const collarRows = 12;
-const collarColumns = 16;
-const upperSpine = jointsByName.get('spine01');
-for (let row = 0; row <= collarRows; row++) {
-    const t = row / collarRows;
-    for (let column = 0; column <= collarColumns; column++) {
-        const u = column / collarColumns;
-        const arc = Math.sin(u * Math.PI);
-        const fold = Math.cos(t * 28 - arc * 2.8);
-        const x = (u - 0.5) * (0.297 - t * 0.085) - 0.023 * t;
-        const y = 1.384 - arc * 0.062 - t * (0.068 + arc * 0.069) - u * 0.025;
-        const z = -0.060 - arc * (0.034 + Math.sin(t * Math.PI) * 0.012) - fold * 0.004;
-        positions.push(rounded(x), rounded(y), rounded(z));
-        const color = row === collarRows ? [171, 144, 109] : [224, 200, 165];
-        colors.push(...color.map(value => Math.round(value * (0.92 + fold * 0.08))));
-        textiles.push(255);
-        influences.push(upperSpine, 0, 0, 0);
-        strengths.push(1, 0, 0, 0);
-        if (row === collarRows || column === collarColumns) continue;
-        const a = collarStart + row * (collarColumns + 1) + column;
-        const b = a + collarColumns + 1;
-        triangles.push(a, a + 1, b, a + 1, b + 1, b);
-    }
+const pelvis = jointsByName.get('root');
+const leftThigh = jointsByName.get('upperleg01.L');
+const rightThigh = jointsByName.get('upperleg01.R');
+const torso = jointsByName.get('spine01');
+const head = jointsByName.get('head');
+const tau = Math.PI * 2;
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// The outer linen wraps open above the knee. The side folds follow their own thigh,
+// while the overlap over the center stays with the pelvis.
+function addWrap({ upper, length, start, sweep, layer, linen }) {
+    addSheet(21, 66, (t, u) => {
+        const angle = start + u * sweep;
+        const side = Math.sin(angle), forward = Math.cos(angle);
+        const fold = Math.cos(angle * 12 + t * 3.9);
+        const ripple = Math.cos(angle * 21 - t * 4.3) * 0.006 * t;
+        const drape = Math.sin(t * Math.PI * 0.84);
+        const drop = length * (0.92 - forward * 0.15 + side * (layer > 0 ? 0.12 : 0.055));
+        const edge = Math.pow(Math.sin(u * Math.PI), 0.45);
+        const volume = (0.007 + 0.012 * drape) * fold + ripple;
+        const x = side * (0.204 + 0.084 * t + volume + layer);
+        const y = upper - t * drop + t * t * (0.014 * fold + 0.037 * (1 - edge));
+        const z = 0.019 + forward * (0.152 + 0.081 * t + volume + layer);
+        const swing = t * (0.39 + 0.42 * Math.abs(side));
+        const left = swing * (side * 0.5 + 0.5);
+        const right = swing - left;
+        const hem = t > 0.94 ? 0.84 + (1 - t) * 2.2 : 1;
+        return [[x, y, z], shade(linen, hem * (0.91 + fold * 0.09)), cloth,
+            [[pelvis, 1 - swing], [leftThigh, left], [rightThigh, right]]];
+    });
 }
 
-// Blend consecutive braid joints so the tail can move independently of the head.
-const braidJointNames = ['greed_braid_top', 'greed_braid_middle', 'greed_braid_end'];
-const braidCenter = t => [0.035 + 0.067 * t * t, 1.587 - 0.291 * t, -0.086 - 0.101 * t];
+addWrap({ upper: 0.992, length: 0.441, start: -1.10, sweep: 6.12, layer: 0,
+    linen: [193, 167, 137] });
+addWrap({ upper: 0.986, length: 0.309, start: 1.06, sweep: 4.83, layer: 0.017,
+    linen: [224, 200, 163] });
+
+// Wrapped waist band with two narrow woven edges.
+addSheet(9, 48, (t, u) => {
+    const angle = u * tau;
+    const fold = Math.cos(t * 16 + angle * 3);
+    const radius = 0.006 * fold;
+    const color = t < 0.10 || t > 0.90 ? [118, 86, 53] : [30, 79, 79];
+    return [[Math.sin(angle) * (0.225 + radius), 1.014 - 0.081 * t, 0.020 + Math.cos(angle) * (0.164 + radius)],
+        shade(color, 0.92 + fold * 0.08), cloth, [[pelvis, 1]]];
+}, { closed: true });
+
+// Long teal corner hangs off the side and opens as the trailing leg moves.
+addSheet(24, 25, (t, u) => {
+    const fold = Math.sin(u * 17 - t * 3.0);
+    const sweep = Math.sin(t * 2.28);
+    const x = 0.153 + 0.148 * sweep + (u - 0.5) * (0.128 + 0.071 * t);
+    const y = 0.987 - 0.423 * t + (u - 0.5) * (0.025 + 0.074 * t * t);
+    const z = -0.133 - t * 0.151 - sweep * 0.035 + fold * 0.016;
+    const border = u < 0.10 || u > 0.90 || t > 0.95;
+    const weave = Math.sin((u + t) * 83) * Math.cos((u - t) * 83);
+    const color = border ? shade([151, 111, 63], 0.86 + 0.14 * weave) : [26, 83, 81];
+    return [[x, y, z], shade(color, 0.92 + fold * 0.08), cloth,
+        [[pelvis, 1 - t * 0.68], [leftThigh, t * 0.68]]];
+}, { reverse: true });
+
+// A broad folded shoulder wrap hangs in front of the braid at the base of the neck.
+addSheet(21, 32, (t, u) => {
+    const arc = Math.sin(u * Math.PI);
+    const fold = Math.cos(t * 23 - arc * 3.5 + u * 2.2) + 0.24 * Math.sin(t * 48 + u * 6);
+    const x = (u - 0.5) * (0.403 - t * 0.172) - 0.046 * t;
+    const y = 1.402 - 0.052 * arc - 0.027 * u - t * (0.100 + arc * 0.074);
+    const z = -0.042 - arc * (0.032 + Math.sin(t * Math.PI) * 0.025) - 0.034 * t - fold * 0.010;
+    const seam = t > 0.92 || u < 0.046 || u > 0.96;
+    return [[x, y, z], shade(seam ? [187, 157, 121] : [226, 203, 172], 0.91 + 0.073 * fold), cloth, [[torso, 1]]];
+}, { reverse: true });
+
+// Scalp strands sweep to the nape. The front stops above the face and ears.
+addSheet(19, 48, (t, u) => {
+    const angle = u * tau;
+    const facing = Math.cos(angle);
+    const latitude = lerp(0.006, 1.53 - 0.70 * facing, t);
+    const along = angle + 0.15 * Math.sin(latitude);
+    const grooves = Math.cos(along * 22 + Math.sin(latitude * 2.2) * 2.3);
+    const radius = Math.sin(latitude) * (1.0 + (0.019 * grooves + 0.009 * Math.sin(along * 9)) * t);
+    return [[Math.sin(angle) * 0.101 * radius, 1.556 + Math.cos(latitude) * 0.123,
+        0.065 + Math.cos(angle) * 0.128 * radius],
+        shade([26, 23, 21], 1.0 + 0.21 * grooves), hair, [[head, 1]]];
+}, { closed: true });
+
+const braidCenter = t => [0.006 + 0.039 * t * t, 1.511 - 0.327 * t, -0.056 - 0.142 * t + 0.030 * t * t];
 const braidJoints = [];
-let parent = jointsByName.get('head');
-for (const [index, name] of braidJointNames.entries()) {
-    const [x, y, z] = braidCenter(index / braidJointNames.length).map(rounded);
-    const joint = joints.length;
+let parent = head;
+for (const [index, name] of ['greed_braid_top', 'greed_braid_middle', 'greed_braid_end'].entries()) {
+    const [x, y, z] = braidCenter(index / 3).map(rounded);
+    braidJoints.push(joints.length);
     joints.push({ name, parent, x, y, z });
-    braidJoints.push(joint);
-    parent = joint;
+    parent = braidJoints[index];
 }
-const braidStart = positions.length / 3;
-const braidSegments = 24;
-const braidSides = 10;
-for (let ring = 0; ring <= braidSegments; ring++) {
-    const t = ring / braidSegments;
-    const band = ring === 2 || ring === 19;
-    const [x, y, z] = braidCenter(t);
-    const blend = t * braidJoints.length;
-    const upper = Math.min(Math.floor(blend), braidJoints.length - 1);
+
+function braidWeights(t) {
+    const step = t * braidJoints.length;
+    const upper = Math.min(Math.floor(step), braidJoints.length - 1);
     const lower = Math.min(upper + 1, braidJoints.length - 1);
-    const lowerWeight = lower === upper ? 0 : blend - upper;
-    for (let side = 0; side < braidSides; side++) {
-        const angle = side / braidSides * 2 * Math.PI;
-        const strand = Math.cos(angle * 3 + t * 53);
-        const radius = (0.032 - 0.021 * t) * (1 + 0.22 * strand + (band ? 0.09 : 0));
-        positions.push(rounded(x + radius * Math.cos(angle)), rounded(y), rounded(z + radius * Math.sin(angle)));
-        const glint = Math.max(0, strand) * 12;
-        colors.push(...(band ? [172, 122, 63]
-            : [Math.round(32 + glint), Math.round(23 + glint * 0.68), Math.round(19 + glint * 0.45)]));
-        textiles.push(0);
-        influences.push(braidJoints[upper], braidJoints[lower], 0, 0);
-        strengths.push(rounded(1 - lowerWeight), rounded(lowerWeight), 0, 0);
-        if (ring === braidSegments) continue;
-        const a = braidStart + ring * braidSides + side;
-        const b = braidStart + ring * braidSides + (side + 1) % braidSides;
-        triangles.push(a, b, b + braidSides, a, b + braidSides, a + braidSides);
+    const blend = lower === upper ? 0 : step - upper;
+    return [[braidJoints[upper], 1 - blend], [braidJoints[lower], blend]];
+}
+
+// Large interlaced locks form three rounded strands rather than a single shaded cylinder.
+for (let lock = 0; lock < 3; lock++) {
+    addSheet(56, 12, (t, u) => {
+        const [x, y, z] = braidCenter(t);
+        const strand = t * tau * 2.42 + lock * tau / 3;
+        const angle = u * tau;
+        const outer = lerp(0.016, 0.008, t);
+        const closing = 1 - 0.66 * Math.pow(t, 10);
+        const radius = lerp(0.019, 0.013, t) * closing;
+        const gloss = 0.85 + 0.18 * Math.cos(angle - strand) + 0.10 * Math.cos(u * tau * 4);
+        return [[x + Math.sin(strand) * outer * closing + Math.sin(angle) * radius,
+            y, z + Math.cos(strand) * outer * closing + Math.cos(angle) * radius],
+            shade([31, 26, 23], gloss), hair, braidWeights(t)];
+    }, { closed: true });
+}
+
+for (const knot of [0.055, 0.91]) {
+    addSheet(4, 24, (t, u) => {
+        const at = knot + (t - 0.5) * 0.047;
+        const [x, y, z] = braidCenter(at);
+        const angle = u * tau;
+        const radius = lerp(0.038, 0.020, at) + Math.sin(t * Math.PI) * 0.002;
+        return [[x + Math.sin(angle) * radius, y, z + Math.cos(angle) * radius],
+            shade([164, 116, 67], 0.78 + 0.22 * Math.sin(t * Math.PI)), bronze, braidWeights(at)];
+    }, { closed: true });
+}
+
+for (const suffix of ['.L', '.R']) {
+    const forearm = jointsByName.get('lowerarm01' + suffix);
+    const wrist = joints[jointsByName.get('wrist' + suffix)];
+    const elbow = joints[forearm];
+    const dx = wrist.x - elbow.x, dz = wrist.z - elbow.z;
+    const horizontal = Math.hypot(dx, dz);
+    addSheet(12, 24, (t, u) => {
+        const along = lerp(0.48, 0.94, t);
+        const angle = u * tau;
+        const bevel = 0.004 * Math.sin(t * Math.PI);
+        const radius = lerp(0.053, 0.037, t) + bevel;
+        const inner = (t > 0.14 && t < 0.25) || (t > 0.75 && t < 0.86);
+        const material = inner ? leather : bronze;
+        return [[lerp(elbow.x, wrist.x, along) + Math.cos(angle) * dz / horizontal * radius,
+            lerp(elbow.y, wrist.y, along) + Math.sin(angle) * radius,
+            lerp(elbow.z, wrist.z, along) - Math.cos(angle) * dx / horizontal * radius],
+            shade(inner ? [67, 42, 29] : [142, 99, 55], 0.85 + 0.15 * Math.sin(t * Math.PI)),
+            material, [[forearm, 1]]];
+    }, { closed: true, reverse: true });
+
+    const foot = jointsByName.get('foot' + suffix);
+    const x = joints[foot].x;
+    for (const slope of [-1, 1]) {
+        addSheet(4, 28, (t, u) => {
+            const angle = u * tau;
+            const front = Math.cos(angle);
+            return [[x + Math.sin(angle) * 0.046, 0.104 + slope * front * 0.017 - t * 0.015, 0.003 + front * 0.052],
+                shade([78, 50, 31], 0.79 + 0.21 * Math.sin(t * Math.PI)), leather, [[foot, 1]]];
+        }, { closed: true });
     }
 }
 writeFileSync(destination, JSON.stringify({ joints, positions, colors, textiles, triangles, influences, strengths }));
