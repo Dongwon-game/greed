@@ -140,7 +140,8 @@ namespace GreedLast.Editor
                 Require(!runs[0].CountdownActive && !runs[1].CountdownActive
                     && !runs[0].ActivePattern && !runs[1].ActivePattern,
                     "Paired focus fixtures must share a published countdown finish before timed comparisons.");
-                for (int step = 0; step < 24 && !runs[0].Stopped; step++)
+                int trapLimit = mode == 1 ? GreedLastRunCore.NormalCoursePatternCount : 24;
+                for (int step = 0; step < trapLimit && !runs[0].Stopped; step++)
                 {
                     for (int wait = 0; !runs[0].ActivePattern && wait < 1000; wait++)
                     {
