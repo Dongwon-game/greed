@@ -8,8 +8,8 @@ namespace GreedLast
     internal sealed class GreedLastRunCorridor : IDisposable
     {
         private const float ModuleLength = 8f;
-        private const float CameraHeight = 2.24f;
-        private const float CameraFollowDistance = 4.25f;
+        private const float CameraHeight = 1.90f;
+        private const float CameraFollowDistance = 3.55f;
         private const float GroundTrapRetreatDistance = 7.2f;
         private const int BayKinds = 4;
         private const int CorridorLayer = 31;
@@ -75,7 +75,7 @@ namespace GreedLast
             camera = cameraObject.AddComponent<Camera>();
             camera.hideFlags = HideFlags.HideAndDontSave;
             camera.enabled = false;
-            camera.fieldOfView = 52f;
+            camera.fieldOfView = 50f;
             camera.nearClipPlane = 0.22f;
             camera.farClipPlane = 62f;
             camera.cullingMask = 1 << CorridorLayer;
@@ -225,7 +225,7 @@ namespace GreedLast
             RunnerHeading = Mathf.DeltaAngle(0f, runner.Rotation.eulerAngles.y);
             Vector3 ahead = route.Sample(distance + 1.6f).Position;
             camera.transform.localPosition = eye + Vector3.up * CameraHeight;
-            camera.transform.localRotation = Quaternion.LookRotation(ahead - eye) * Quaternion.Euler(8.5f, 0f, -roll);
+            camera.transform.localRotation = Quaternion.LookRotation(ahead - eye) * Quaternion.Euler(8.9f, 0f, -roll);
             RunnerGroundViewport = camera.WorldToViewportPoint(stage.transform.TransformPoint(runner.Position));
             // Use the course clock so the flames freeze and resume with the run.
             if (fire != null) fire.SetFloat(FireTravelProperty, distance);
@@ -626,8 +626,11 @@ namespace GreedLast
                     mesh.Box(new Vector3(x, capital, z), new Vector3(0.84f, 0.40f, pillarWidth + 0.20f), sandstone);
                     mesh.Box(new Vector3(x, capital - 0.22f, z), new Vector3(0.70f, 0.14f, pillarWidth + 0.13f), glazedStone);
                     mesh.Box(new Vector3(x, capital - 0.31f, z), new Vector3(0.63f, 0.05f, pillarWidth + 0.07f), bronze);
-                    BuildWallBrazier(mesh, side, z, bronze, gallery);
-                    if (hasFire) mesh.Torch(new Vector3(side * 3.04f, 2.97f, z - 0.08f));
+                    if (!gallery || z == (side < 0 ? 1f : 5f))
+                    {
+                        BuildWallBrazier(mesh, side, z, bronze, gallery);
+                        if (hasFire) mesh.Torch(new Vector3(side * 3.04f, 2.97f, z - 0.08f));
+                    }
                 }
                 if (gallery) BuildWallRelief(mesh, side, side < 0 ? 3.23f : 6.63f, sandstone, glazedStone, bronze);
             }
@@ -938,8 +941,9 @@ namespace GreedLast
         {
             var mesh = new StoneGeometry();
             var bronze = new Color32(147, 99, 55, 255);
-            var blade = new Color32(159, 108, 63, 255);
-            var edge = new Color32(231, 192, 135, 255);
+            var blade = new Color32(112, 78, 57, 255);
+            var edge = new Color32(229, 198, 152, 255);
+            var engraved = new Color32(144, 113, 76, 255);
             mesh.Box(new Vector3(side * 3.47f, 1.29f, 0f), new Vector3(0.70f, 0.42f, 0.64f), Shade(bronze, 0.60f), metal: true);
             mesh.Box(new Vector3(side * 3.18f, 1.29f, 0f), new Vector3(0.32f, 0.52f, 0.70f), bronze, metal: true);
             for (int rail = -1; rail <= 1; rail += 2)
@@ -969,6 +973,15 @@ namespace GreedLast
                         new Vector3(x1, spine[i], face * t1), shoulder1, blade, reverse);
                     mesh.BladeFace(new Vector3(x0, cuttingEdge[previous], 0f), shoulder0,
                         shoulder1, new Vector3(x1, cuttingEdge[i], 0f), edge, reverse);
+                    if (i >= 3)
+                    {
+                        float a = Mathf.Lerp(bevel0, spine[previous], 0.70f);
+                        float b = Mathf.Lerp(bevel1, spine[i], 0.70f);
+                        float reliefOffset = face * 0.004f;
+                        mesh.BladeFace(new Vector3(x0, a - 0.018f, shoulder0.z + reliefOffset),
+                            new Vector3(x0, a, shoulder0.z + reliefOffset), new Vector3(x1, b, shoulder1.z + reliefOffset),
+                            new Vector3(x1, b - 0.018f, shoulder1.z + reliefOffset), engraved, reverse);
+                    }
                 }
             }
             return mesh.Finish();
@@ -1077,10 +1090,10 @@ namespace GreedLast
                 Vector3 axis = (end - start).normalized;
                 Vector3 right = Vector3.Cross(axis, Vector3.forward).normalized * radius;
                 Vector3 back = Vector3.Cross(axis, right);
-                Quad(start + right, end + right, end + back, start + back, tint, metal: true);
-                Quad(start + back, end + back, end - right, start - right, Shade(tint, 0.89f), metal: true);
-                Quad(start - right, end - right, end - back, start - back, tint, metal: true);
-                Quad(start - back, end - back, end + right, start + right, Shade(tint, 0.89f), metal: true);
+                Quad(start + right, start + back, end + back, end + right, tint, metal: true);
+                Quad(start + back, start - right, end - right, end + back, Shade(tint, 0.89f), metal: true);
+                Quad(start - right, start - back, end - back, end - right, tint, metal: true);
+                Quad(start - back, start + right, end + right, end - back, Shade(tint, 0.89f), metal: true);
             }
 
             internal void Spike(Vector3 center, float width, float height, Color32 tint)

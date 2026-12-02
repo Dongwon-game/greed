@@ -118,7 +118,7 @@ Shader "Greed Last/Run Corridor Stone"
                 height += (surfaceGrain - 0.5) * 0.024 * fineDetail;
                 height *= lerp(1.0, 0.13, metal);
                 float3 reliefNormal = StoneSurfaceNormal(position, normal, height);
-                float grainContrast = 0.79 + surfaceGrain * 0.59;
+                float grainContrast = 0.68 + surfaceGrain * 0.78;
                 float3 albedo = surface.color.rgb * lerp(grainContrast, 1.03, metal);
                 if (surface.relief.z > 0.5)
                 {
@@ -130,12 +130,14 @@ Shader "Greed Last/Run Corridor Stone"
                 if (metal > 0.5)
                 {
                     float3 view = normalize(surface.view);
+                    float side = position.x < 0.0 ? -1.0 : 1.0;
                     float lampZ = round((position.z - 1.0) * 0.25) * 4.0 + 1.0;
-                    float3 lamp = float3(position.x < 0.0 ? -3.0 : 3.0, 2.96, lampZ) - position;
+                    float3 lamp = float3(side * 3.0, 2.96, lampZ) - position;
                     float3 halfLamp = normalize(normalize(lamp) + view);
                     float gloss = pow(saturate(dot(reliefNormal, halfLamp)), 24.0) / (1.0 + dot(lamp, lamp) * 0.12);
                     float rim = pow(1.0 - saturate(dot(reliefNormal, view)), 3.0);
-                    color += float3(0.63, 0.32, 0.09) * gloss + float3(0.19, 0.16, 0.12) * rim;
+                    color += float3(0.63, 0.32, 0.09) * gloss * GreedGalleryTorch(lampZ, side)
+                        + float3(0.17, 0.15, 0.14) * rim;
                 }
                 color += float3(0.048, 0.037, 0.023) * settledDust * (1.0 - metal);
                 color += float3(0.34, 0.099, 0.031) * _TrapWarning;

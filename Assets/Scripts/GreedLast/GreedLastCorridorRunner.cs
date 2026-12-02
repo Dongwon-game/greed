@@ -100,8 +100,8 @@ namespace GreedLast
             restHips = hips.localPosition;
             leftLeg = new Leg(root, jointByName["upperleg01.L"], jointByName["lowerleg01.L"], jointByName["foot.L"]);
             rightLeg = new Leg(root, jointByName["upperleg01.R"], jointByName["lowerleg01.R"], jointByName["foot.R"]);
-            leftArm = new Arm(root, jointByName["upperarm01.L"], jointByName["lowerarm01.L"], jointByName["wrist.L"], 1f);
-            rightArm = new Arm(root, jointByName["upperarm01.R"], jointByName["lowerarm01.R"], jointByName["wrist.R"], -1f);
+            leftArm = new Arm(root, jointByName, ".L", 1f);
+            rightArm = new Arm(root, jointByName, ".R", -1f);
             jointByName.TryGetValue("greed_braid_top", out braidTop);
             jointByName.TryGetValue("greed_braid_middle", out braidMiddle);
             jointByName.TryGetValue("greed_braid_end", out braidEnd);
@@ -195,14 +195,29 @@ namespace GreedLast
             private readonly Vector3 restUpper, restForearm;
             private readonly float side;
 
-            internal Arm(Transform root, Transform upper, Transform elbow, Transform wrist, float side)
+            internal Arm(Transform root, Dictionary<string, Transform> joints, string suffix, float side)
             {
-                this.upper = upper;
-                this.elbow = elbow;
-                this.wrist = wrist;
+                upper = joints["upperarm01" + suffix];
+                elbow = joints["lowerarm01" + suffix];
+                wrist = joints["wrist" + suffix];
                 this.side = side;
                 restUpper = root.InverseTransformDirection(elbow.position - upper.position);
                 restForearm = root.InverseTransformDirection(wrist.position - elbow.position);
+
+                Vector3 index = joints["finger2-1" + suffix].position;
+                Vector3 pinky = joints["finger5-1" + suffix].position;
+                Vector3 palm = root.InverseTransformDirection(
+                    Vector3.Cross((index + pinky) * 0.5f - wrist.position, index - pinky) * side).normalized;
+                for (int finger = 2; finger <= 5; finger++)
+                {
+                    Transform baseJoint = joints[$"finger{finger}-1{suffix}"];
+                    Transform middleJoint = joints[$"finger{finger}-2{suffix}"];
+                    Transform tipJoint = joints[$"finger{finger}-3{suffix}"];
+                    Vector3 baseAxis = Vector3.Cross(root.InverseTransformDirection(middleJoint.position - baseJoint.position), palm);
+                    Vector3 middleAxis = Vector3.Cross(root.InverseTransformDirection(tipJoint.position - middleJoint.position), palm);
+                    baseJoint.localRotation = Quaternion.AngleAxis(26f, baseAxis.normalized);
+                    middleJoint.localRotation = Quaternion.AngleAxis(34f, middleAxis.normalized);
+                }
             }
 
             internal void Pose(float swing, float stride, float jump, float slide, float twist, float stumble, bool leads)
