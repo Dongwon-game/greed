@@ -367,7 +367,8 @@ namespace GreedLast.Editor
                                     "An active variation cue must not promise an ignored extra focus charge.");
                             }
                         });
-            Require(inputs == 180 && active > 0 && inactive > 0 && activations > 0 && perfect > 0 && variation > 0,
+            Require(inputs == 12 * GreedLastRunCore.NormalCoursePatternCount
+                && active > 0 && inactive > 0 && activations > 0 && perfect > 0 && variation > 0,
                 "Focus feedback controls need twelve complete runs, center/outer Success, activation and active Perfect/variation rewards.");
             Debug.Log($"Greed compact focus audit: {compactCases} real center Perfect results, mismatches={compactMismatches}.");
             Require(compactCases > 0 && compactMismatches == 0,
@@ -419,7 +420,9 @@ namespace GreedLast.Editor
             Debug.Log($"Greed Good focus audit: three complete transient normal runs/{samples.Count} actual judgements, Good={good},"
                 + $" active={active}, active Sand={sand}, activations={activations}, retained chains={retained}, mismatches={mismatches}."
                 + " Public monotonic timing/input only, neutral fixture calibration, no private gameplay state, invincibility, shortcuts or personal data; not physical/device testing.");
-            Require(samples.Count == 45 && good == 34 && active > 0 && sand > 0 && activations > 0 && retained > 0,
+            Require(samples.Count == 3 * GreedLastRunCore.NormalCoursePatternCount
+                && good == 2 * GreedLastRunCore.NormalCoursePatternCount + 4
+                && active > 0 && sand > 0 && activations > 0 && retained > 0,
                 "Good controls must naturally cover new activation, active empty chains and actual retained combos.");
             Require(mismatches == 0, $"Good focus feedback must describe the actual activation/retained combo. Mismatches={mismatches}.");
         }

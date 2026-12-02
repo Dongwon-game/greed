@@ -350,6 +350,7 @@ namespace GreedLast.Editor
                 publications++;
             };
             float clock = Time.realtimeSinceStartup;
+            double preciseClock = clock;
             if (mode == 0) core.RestartPractice(clock);
             else if (mode == 1) core.Enter();
             else core.EnterInfiniteRun(loadout);
@@ -367,7 +368,9 @@ namespace GreedLast.Editor
             {
                 GreedLastRunSnapshot before = run;
                 int beforePublications = publications;
-                clock += seconds;
+                // Retain the fractional frame remainder even after synthetic multi-hour pauses.
+                preciseClock += seconds;
+                clock = (float)preciseClock;
                 core.Tick(clock);
                 frames++;
                 Require(frames < 100000, "A timeline must make bounded progress.");
@@ -422,7 +425,9 @@ namespace GreedLast.Editor
                 // Only the final overrun after resuming is allowed to move; no wait time is charged.
                 Require(run.Distance >= distance && run.Distance - distance < 0.6f
                     && run.Health == health && run.Score == score && Judgements() == count,
-                    "Repeated interruptions must not move a long distance, judge or damage the player.");
+                    $"Repeated interruptions must not move a long distance, judge or damage the player."
+                    + $" mode={mode}, frame={schedule[0]:F4}, clock={clock:F3}, distance={distance:F3}/{run.Distance:F3},"
+                    + $" health={health}/{run.Health}, score={score}/{run.Score}, count={count}/{Judgements()}.");
                 Require(run.FocusStateRemainingSeconds <= focusRemaining + 0.002f
                     && focusRemaining - run.FocusStateRemainingSeconds < 0.2f,
                     "Focus duration must not expire during paused/countdown time.");
