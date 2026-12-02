@@ -21,7 +21,8 @@ namespace GreedLast
         private readonly Transform hips, spine, head;
         private readonly Vector3 restHips;
         private readonly Leg leftLeg, rightLeg;
-        private readonly Transform leftArm, rightArm, leftElbow, rightElbow;
+        private readonly Arm leftArm, rightArm;
+        private readonly Transform braidTop, braidMiddle, braidEnd;
 
         internal bool HasGroundShadow => shadow != null;
 
@@ -99,10 +100,11 @@ namespace GreedLast
             restHips = hips.localPosition;
             leftLeg = new Leg(root, jointByName["upperleg01.L"], jointByName["lowerleg01.L"], jointByName["foot.L"]);
             rightLeg = new Leg(root, jointByName["upperleg01.R"], jointByName["lowerleg01.R"], jointByName["foot.R"]);
-            leftArm = jointByName["upperarm01.L"];
-            rightArm = jointByName["upperarm01.R"];
-            leftElbow = jointByName["lowerarm01.L"];
-            rightElbow = jointByName["lowerarm01.R"];
+            leftArm = new Arm(root, jointByName["upperarm01.L"], jointByName["lowerarm01.L"], jointByName["wrist.L"], 1f);
+            rightArm = new Arm(root, jointByName["upperarm01.R"], jointByName["lowerarm01.R"], jointByName["wrist.R"], -1f);
+            jointByName.TryGetValue("greed_braid_top", out braidTop);
+            jointByName.TryGetValue("greed_braid_middle", out braidMiddle);
+            jointByName.TryGetValue("greed_braid_end", out braidEnd);
 
             Shader shadowShader = Resources.Load<Shader>("GreedLast/RunnerGroundShadow");
             if (shadowShader != null && shadowShader.isSupported)
@@ -154,14 +156,17 @@ namespace GreedLast
                 -swing * 14f + twist * 35f, twist * -15f);
             head.localRotation = Quaternion.Euler(-9f - slide * 26f, -twist * 31f, twist * 13f);
             bool rightLeads = responseDirection > 0.01f;
-            leftArm.localRotation = Quaternion.Euler(swing * 35f - jump * (rightLeads ? 55f : 29f)
-                + slide * 17f - stumble * 14f, -twist * 12f, -26f - Mathf.Abs(twist) * 13f);
-            rightArm.localRotation = Quaternion.Euler(-swing * 35f - jump * (rightLeads ? 29f : 55f)
-                + slide * 28f - stumble * 14f, -twist * 12f, 26f + Mathf.Abs(twist) * 13f);
-            leftElbow.localRotation = Quaternion.Euler(-72f + swing * 15f + slide * 30f, -8f, 0f);
-            rightElbow.localRotation = Quaternion.Euler(-72f - swing * 15f + slide * 37f, 8f, 0f);
+            leftArm.Pose(-swing, stride, jump, slide, twist, stumble, leads: !rightLeads);
+            rightArm.Pose(swing, stride, jump, slide, twist, stumble, leads: rightLeads);
             leftLeg.Pose(phase, running, jump, slide, twist, rear: rightLeads);
             rightLeg.Pose(Mathf.Repeat(phase + 0.5f, 1f), running, jump, slide, twist, rear: !rightLeads);
+            if (braidTop != null && braidMiddle != null && braidEnd != null)
+            {
+                braidTop.localRotation = Quaternion.Euler(stride * 7f + jump * 11f - slide * 23f, 0f, -twist * 11f + swing * 5f);
+                braidMiddle.localRotation = Quaternion.Euler(stride * 4f - slide * 11f, 0f,
+                    stride * Mathf.Sin(phase * 2f * Mathf.PI - 0.5f) * 8f - twist * 8f);
+                braidEnd.localRotation = Quaternion.Euler(jump * 7f, 0f, stride * Mathf.Sin(phase * 2f * Mathf.PI - 0.87f) * 9f);
+            }
 
             if (shadow != null)
             {
@@ -182,6 +187,36 @@ namespace GreedLast
                 UnityEngine.Object.Destroy(shadow.gameObject);
             }
             UnityEngine.Object.Destroy(root.gameObject);
+        }
+
+        private sealed class Arm
+        {
+            private readonly Transform upper, elbow, wrist;
+            private readonly Vector3 restUpper, restForearm;
+            private readonly float side;
+
+            internal Arm(Transform root, Transform upper, Transform elbow, Transform wrist, float side)
+            {
+                this.upper = upper;
+                this.elbow = elbow;
+                this.wrist = wrist;
+                this.side = side;
+                restUpper = root.InverseTransformDirection(elbow.position - upper.position);
+                restForearm = root.InverseTransformDirection(wrist.position - elbow.position);
+            }
+
+            internal void Pose(float swing, float stride, float jump, float slide, float twist, float stumble, bool leads)
+            {
+                var upperDirection = new Vector3(side * (0.16f + 0.23f * Mathf.Abs(twist) + 0.40f * stumble),
+                    -0.89f + 0.37f * jump + 0.32f * slide, swing * 0.70f + jump * (leads ? 0.84f : -0.34f) - slide * 0.39f);
+                var forearmDirection = new Vector3(side * (0.21f + 0.16f * Mathf.Abs(twist)), -0.70f + 0.92f * stride
+                    + 0.76f * jump + 0.25f * slide + 0.39f * stumble + swing * 0.21f,
+                    0.39f + stride * 0.53f + 0.39f * slide + 0.15f * jump);
+                Quaternion shoulderFrame = upper.parent.rotation;
+                upper.rotation = shoulderFrame * Quaternion.FromToRotation(restUpper, upperDirection);
+                elbow.rotation = shoulderFrame * Quaternion.FromToRotation(restForearm, forearmDirection);
+                wrist.localRotation = Quaternion.Euler(-9f * stride, 0f, side * (14f * stride + 9f * jump));
+            }
         }
 
         private sealed class Leg

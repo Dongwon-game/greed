@@ -16,6 +16,10 @@
 
 시안의 인물 크기와 공간감을 맞추기 위해 추적 카메라를 낮추고 주자에 가까이 배치했다. 천장이 높아지는 연속 회랑에는 경사진 천장과 길게 들어오는 찬빛을 넣었다. 내장 이미지 생성 도구로 정면의 사암 표면, 얕게 조각된 매 머리 수호자와 연꽃 봉헌 인물, 균일한 조명의 게임용 텍스처를 제작했다. Unity에서 벽 부조 메시의 별도 UV에 적용한 자산은 [TempleSandstoneRelief.png](../../Assets/Resources/GreedLast/TempleSandstoneRelief.png)다.
 
+첫 왼쪽 칼날 너머로 열린 신전 관문이 보이도록 16–48m 회랑을 구성했다. 지붕 틈의 찬빛, 걸이식 청동 화로, 청록과 청동으로 장식한 관문을 3D 메시와 조명에 적용했다. 칼날의 양쪽 모서리와 레일은 돌과 다른 반사광을 받는다. 주자의 팔은 달리기와 회피 유형에 맞춰 앞뒤로 움직이고, 땋은 머리는 세 관절을 따라 흔들린다. 접힌 어깨 리넨, 겹친 허리 천과 가죽 샌들 띠가 뒤따르는 시점에서 보인다.
+
+[TempleSandstoneSurface.png](../../Assets/Resources/GreedLast/TempleSandstoneSurface.png)는 내장 이미지 생성 도구로 만든 사암 표면이다. 균일한 조명에서 정면을 찍은 매트한 모래색 사암과 잔잔한 광물 결을 요청했다. 돌 조각, 줄눈, 큰 얼룩과 그림자를 제외한 면 텍스처를 반복용으로 적용하고 기존 부조는 별도 UV에 유지했다.
+
 기초 연습과 Windows 일반 런의 주행 시점에 자연스러운 비율의 인간 주자를 배치한다. 전용 통로 카메라가 주자와 함정을 함께 렌더링한다. 리넨 의복, 청록 허리띠, 구리색 장식과 땋은 머리로 기존 이집트풍 인간 주자의 디자인을 이어간다.
 
 인체 바탕, 관절 기준점과 기본 가중치는 MakeHuman의 CC0 자료 세 파일에서 가져왔다. 출처 커밋은 `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`다. 자산 생성 도구는 인체를 미터 단위로 바꾸고 의복·땋은 머리와 색을 입힌다. 게임에 들어가는 데이터는 이 결과의 정점·삼각형·바인드 자세·최대 네 관절 가중치다. [원본 커밋](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data) · [MakeHuman 자산 라이선스](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md#c-the-license-for-the-bundled-assets)

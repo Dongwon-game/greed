@@ -73,7 +73,8 @@ function writeVertex(sourceIndex, clothing) {
     } else {
         positions.push(x, y, z);
         const hair = y > 1.49 && z < 0.16 && (y > 1.56 || z < 0.015);
-        const sandals = y < 0.049;
+        const sandals = y < 0.027 || (y < 0.095 && z > 0.074 && z < 0.110)
+            || (y < 0.174 && y > 0.108 && Math.abs(Math.sin((y + z * 0.30) * 76)) > 0.76);
         const cuff = Math.abs(x) > 0.37 && y > 1.045 && y < 1.084;
         colors.push(...(hair ? [42, 29, 24] : sandals ? [93, 59, 37] : cuff ? [187, 129, 60] : [173, 115, 81]));
     }
@@ -137,30 +138,71 @@ function addDrape({ side, front, length, width, tone, trim, swing }) {
         }
     }
 }
-addDrape({ side: -1, front: false, length: 0.30, width: 0.27, tone: [220, 194, 157], swing: 0.045 });
+addDrape({ side: -1, front: false, length: 0.34, width: 0.32, tone: [226, 201, 167], swing: 0.053 });
 addDrape({ side: 1, front: true, length: 0.26, width: 0.29, tone: [216, 191, 154], swing: 0.035 });
-addDrape({ side: 1, front: false, length: 0.38, width: 0.13, tone: [44, 99, 106], trim: [147, 114, 66], swing: 0.155 });
+addDrape({ side: 1, front: false, length: 0.41, width: 0.16, tone: [39, 112, 118], trim: [163, 124, 72], swing: 0.151 });
 
-// The braided tail sits off the back of the head and follows the authored head joint.
-const headJoint = jointsByName.get('head');
+// Lay a folded shoulder cloth over the fitted linen at the back.
+const collarStart = positions.length / 3;
+const collarRows = 12;
+const collarColumns = 16;
+const upperSpine = jointsByName.get('spine01');
+for (let row = 0; row <= collarRows; row++) {
+    const t = row / collarRows;
+    for (let column = 0; column <= collarColumns; column++) {
+        const u = column / collarColumns;
+        const arc = Math.sin(u * Math.PI);
+        const fold = Math.cos(t * 28 - arc * 2.8);
+        const x = (u - 0.5) * (0.297 - t * 0.085) - 0.023 * t;
+        const y = 1.384 - arc * 0.062 - t * (0.068 + arc * 0.069) - u * 0.025;
+        const z = -0.060 - arc * (0.034 + Math.sin(t * Math.PI) * 0.012) - fold * 0.004;
+        positions.push(rounded(x), rounded(y), rounded(z));
+        const color = row === collarRows ? [171, 144, 109] : [224, 200, 165];
+        colors.push(...color.map(value => Math.round(value * (0.92 + fold * 0.08))));
+        textiles.push(255);
+        influences.push(upperSpine, 0, 0, 0);
+        strengths.push(1, 0, 0, 0);
+        if (row === collarRows || column === collarColumns) continue;
+        const a = collarStart + row * (collarColumns + 1) + column;
+        const b = a + collarColumns + 1;
+        triangles.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+}
+
+// Blend consecutive braid joints so the tail can move independently of the head.
+const braidJointNames = ['greed_braid_top', 'greed_braid_middle', 'greed_braid_end'];
+const braidCenter = t => [0.035 + 0.067 * t * t, 1.587 - 0.291 * t, -0.086 - 0.101 * t];
+const braidJoints = [];
+let parent = jointsByName.get('head');
+for (const [index, name] of braidJointNames.entries()) {
+    const [x, y, z] = braidCenter(index / braidJointNames.length).map(rounded);
+    const joint = joints.length;
+    joints.push({ name, parent, x, y, z });
+    braidJoints.push(joint);
+    parent = joint;
+}
 const braidStart = positions.length / 3;
-const braidSegments = 20;
-const braidSides = 8;
+const braidSegments = 24;
+const braidSides = 10;
 for (let ring = 0; ring <= braidSegments; ring++) {
     const t = ring / braidSegments;
-    const band = ring === 2 || ring === 14;
+    const band = ring === 2 || ring === 19;
+    const [x, y, z] = braidCenter(t);
+    const blend = t * braidJoints.length;
+    const upper = Math.min(Math.floor(blend), braidJoints.length - 1);
+    const lower = Math.min(upper + 1, braidJoints.length - 1);
+    const lowerWeight = lower === upper ? 0 : blend - upper;
     for (let side = 0; side < braidSides; side++) {
         const angle = side / braidSides * 2 * Math.PI;
-        const strand = Math.cos(angle * 3 + t * 47);
-        const radius = (0.030 - 0.017 * t) * (1 + 0.19 * strand + (band ? 0.09 : 0));
-        positions.push(rounded(0.035 + 0.082 * t * t + radius * Math.cos(angle)),
-            rounded(1.59 - 0.287 * t), rounded(-0.071 - 0.121 * t + radius * Math.sin(angle)));
+        const strand = Math.cos(angle * 3 + t * 53);
+        const radius = (0.032 - 0.021 * t) * (1 + 0.22 * strand + (band ? 0.09 : 0));
+        positions.push(rounded(x + radius * Math.cos(angle)), rounded(y), rounded(z + radius * Math.sin(angle)));
         const glint = Math.max(0, strand) * 12;
         colors.push(...(band ? [172, 122, 63]
             : [Math.round(32 + glint), Math.round(23 + glint * 0.68), Math.round(19 + glint * 0.45)]));
         textiles.push(0);
-        influences.push(headJoint, 0, 0, 0);
-        strengths.push(1, 0, 0, 0);
+        influences.push(braidJoints[upper], braidJoints[lower], 0, 0);
+        strengths.push(rounded(1 - lowerWeight), rounded(lowerWeight), 0, 0);
         if (ring === braidSegments) continue;
         const a = braidStart + ring * braidSides + side;
         const b = braidStart + ring * braidSides + (side + 1) % braidSides;

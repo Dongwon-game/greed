@@ -3,6 +3,7 @@ Shader "Greed Last/Run Corridor Stone"
     Properties
     {
         [NoScaleOffset] _Relief ("Carved sandstone", 2D) = "white" {}
+        [NoScaleOffset] _StoneSurface ("Sandstone surface", 2D) = "gray" {}
         [PerRendererData] _CorridorStart ("Corridor start distance", Float) = 0
         [PerRendererData] _TrapWarning ("Trap timing", Range(0, 1)) = 0
         [PerRendererData] _TrapTelegraph ("Trap telegraph", Range(0, 1)) = 0
@@ -23,6 +24,7 @@ Shader "Greed Last/Run Corridor Stone"
             float _TrapWarning;
             float _TrapTelegraph;
             sampler2D _Relief;
+            sampler2D _StoneSurface;
             struct Vertex
             {
                 float4 position : POSITION;
@@ -38,6 +40,7 @@ Shader "Greed Last/Run Corridor Stone"
                 float distance : TEXCOORD1;
                 half3 normal : TEXCOORD2;
                 float3 relief : TEXCOORD3;
+                float3 view : TEXCOORD4;
                 fixed4 color : COLOR;
             };
 
@@ -50,6 +53,7 @@ Shader "Greed Last/Run Corridor Stone"
                 result.distance = -UnityObjectToViewPos(input.position).z;
                 result.normal = input.normal;
                 result.relief = input.relief;
+                result.view = ObjSpaceViewDir(input.position);
                 result.color = input.color;
                 return result;
             }
@@ -88,6 +92,8 @@ Shader "Greed Last/Run Corridor Stone"
             {
                 float3 position = surface.course;
                 float3 normal = normalize(surface.normal);
+                float emissive = step(0.75, surface.color.a);
+                float metal = step(0.25, surface.color.a) * (1.0 - emissive);
                 float3 footprint = fwidth(position);
                 float pixelWidth = max(footprint.x, max(footprint.y, footprint.z));
                 float mineral = stoneNoise(position * float3(0.82, 1.74, 0.72));
@@ -100,20 +106,42 @@ Shader "Greed Last/Run Corridor Stone"
                 float wallContact = horizontal * smoothstep(2.85, 3.77, abs(position.x));
                 float lowerWall = (1.0 - smoothstep(0.02, 0.74, position.y)) * (1.0 - horizontal);
                 float contact = 1.0 - max(wallContact * 0.32, lowerWall * 0.20);
+                float3 projection = abs(normal);
+                projection *= projection;
+                projection *= projection;
+                projection /= max(0.001, dot(projection, float3(1.0, 1.0, 1.0)));
+                float3 tex = position * 0.55;
+                float surfaceGrain = tex2D(_StoneSurface, tex.yz).g * projection.x
+                    + tex2D(_StoneSurface, tex.xz).g * projection.y
+                    + tex2D(_StoneSurface, tex.xy).g * projection.z;
                 float height = (mineral * 0.014 + strata * 0.007 + pores * 0.003) * fineDetail;
+                height += (surfaceGrain - 0.5) * 0.024 * fineDetail;
+                height *= lerp(1.0, 0.13, metal);
                 float3 reliefNormal = StoneSurfaceNormal(position, normal, height);
-                float3 albedo = surface.color.rgb;
+                float grainContrast = 0.79 + surfaceGrain * 0.59;
+                float3 albedo = surface.color.rgb * lerp(grainContrast, 1.03, metal);
                 if (surface.relief.z > 0.5)
                 {
                     float3 relief = tex2D(_Relief, surface.relief.xy).rgb;
                     albedo = lerp(albedo * 0.91, relief * float3(0.96, 1.02, 1.13), 0.86);
                 }
-                float3 color = albedo * GreedCorridorLight(position, reliefNormal) * (weathering * contact);
-                color += float3(0.048, 0.037, 0.023) * settledDust;
+                float3 color = albedo * GreedCorridorLight(position, reliefNormal)
+                    * lerp(weathering * contact, 0.93 + pores * 0.13, metal);
+                if (metal > 0.5)
+                {
+                    float3 view = normalize(surface.view);
+                    float lampZ = round((position.z - 1.0) * 0.25) * 4.0 + 1.0;
+                    float3 lamp = float3(position.x < 0.0 ? -3.0 : 3.0, 2.96, lampZ) - position;
+                    float3 halfLamp = normalize(normalize(lamp) + view);
+                    float gloss = pow(saturate(dot(reliefNormal, halfLamp)), 24.0) / (1.0 + dot(lamp, lamp) * 0.12);
+                    float rim = pow(1.0 - saturate(dot(reliefNormal, view)), 3.0);
+                    color += float3(0.63, 0.32, 0.09) * gloss + float3(0.19, 0.16, 0.12) * rim;
+                }
+                color += float3(0.048, 0.037, 0.023) * settledDust * (1.0 - metal);
                 color += float3(0.34, 0.099, 0.031) * _TrapWarning;
                 color += float3(0.036, 0.32, 0.29) * _TrapTelegraph;
-                color = lerp(color, surface.color.rgb * 1.16, surface.color.a);
-                return fixed4(GreedCorridorAir(color, surface.distance), 1.0);
+                color = GreedCorridorAir(color, surface.distance);
+                return fixed4(lerp(color, surface.color.rgb * 1.19, emissive), 1.0);
             }
             ENDCG
         }
