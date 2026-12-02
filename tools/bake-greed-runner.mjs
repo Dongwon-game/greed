@@ -152,8 +152,8 @@ function addWrap({ upper, length, start, sweep, layer, linen }) {
     addSheet(21, 66, (t, u) => {
         const angle = start + u * sweep;
         const side = Math.sin(angle), forward = Math.cos(angle);
-        const fold = Math.cos(angle * 12 + t * 3.9);
-        const ripple = Math.cos(angle * 21 - t * 4.3) * 0.006 * t;
+        const fold = Math.cos(angle * 9 + t * 3.9 + Math.sin(angle * 4));
+        const ripple = Math.cos(angle * 19 - t * 4.3) * 0.003 * t;
         const drape = Math.sin(t * Math.PI * 0.84);
         const drop = length * (0.92 - forward * 0.15 + side * (layer > 0 ? 0.12 : 0.055));
         const edge = Math.pow(Math.sin(u * Math.PI), 0.45);
@@ -170,18 +170,19 @@ function addWrap({ upper, length, start, sweep, layer, linen }) {
     });
 }
 
-addWrap({ upper: 0.992, length: 0.441, start: -1.10, sweep: 6.12, layer: 0,
+addWrap({ upper: 0.951, length: 0.401, start: -1.10, sweep: 6.12, layer: 0,
     linen: [193, 167, 137] });
-addWrap({ upper: 0.986, length: 0.309, start: 1.06, sweep: 4.83, layer: 0.017,
+addWrap({ upper: 0.948, length: 0.276, start: 1.06, sweep: 4.83, layer: 0.017,
     linen: [224, 200, 163] });
 
 // Wrapped waist band with two narrow woven edges.
 addSheet(9, 48, (t, u) => {
     const angle = u * tau;
     const fold = Math.cos(t * 16 + angle * 3);
-    const radius = 0.006 * fold;
+    const radius = 0.003 * fold;
     const color = t < 0.10 || t > 0.90 ? [118, 86, 53] : [30, 79, 79];
-    return [[Math.sin(angle) * (0.225 + radius), 1.014 - 0.081 * t, 0.020 + Math.cos(angle) * (0.164 + radius)],
+    return [[Math.sin(angle) * (0.219 + 0.022 * t + radius),
+        1.014 - 0.081 * t, 0.020 + Math.cos(angle) * (0.171 + 0.022 * t + radius)],
         shade(color, 0.92 + fold * 0.08), cloth, [[pelvis, 1]]];
 }, { closed: true });
 
@@ -218,7 +219,7 @@ addSheet(19, 48, (t, u) => {
     const along = angle + 0.15 * Math.sin(latitude);
     const grooves = Math.cos(along * 22 + Math.sin(latitude * 2.2) * 2.3);
     const radius = Math.sin(latitude) * (1.0 + (0.019 * grooves + 0.009 * Math.sin(along * 9)) * t);
-    return [[Math.sin(angle) * 0.101 * radius, 1.556 + Math.cos(latitude) * 0.123,
+    return [[Math.sin(angle) * 0.094 * radius, 1.556 + Math.cos(latitude) * 0.121,
         0.065 + Math.cos(angle) * 0.128 * radius],
         shade([26, 23, 21], 1.0 + 0.21 * grooves), hair, [[head, 1]]];
 }, { closed: true });
