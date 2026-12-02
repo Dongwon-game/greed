@@ -57,12 +57,16 @@ namespace GreedLast
             int count = data.positions.Length / 3;
             var vertices = new Vector3[count];
             var colors = new Color32[count];
+            var weaveUv = new Vector2[count];
             var weights = new BoneWeight[count];
+            bool hasTextiles = data.textiles != null && data.textiles.Length == count;
             for (int i = 0; i < count; i++)
             {
                 int xyz = i * 3, jointsAt = i * 4;
                 vertices[i] = new Vector3(data.positions[xyz], data.positions[xyz + 1], data.positions[xyz + 2]);
-                colors[i] = new Color32(data.colors[xyz], data.colors[xyz + 1], data.colors[xyz + 2], 255);
+                colors[i] = new Color32(data.colors[xyz], data.colors[xyz + 1], data.colors[xyz + 2],
+                    hasTextiles ? data.textiles[i] : (byte)0);
+                weaveUv[i] = new Vector2(vertices[i].x + vertices[i].z * 0.43f, vertices[i].y);
                 weights[i] = new BoneWeight
                 {
                     boneIndex0 = data.influences[jointsAt], weight0 = data.strengths[jointsAt],
@@ -74,6 +78,7 @@ namespace GreedLast
             mesh = new Mesh { name = "Greed linen-clad runner", hideFlags = HideFlags.HideAndDontSave };
             mesh.SetVertices(vertices);
             mesh.SetColors(colors);
+            mesh.uv = weaveUv;
             mesh.SetTriangles(data.triangles, 0);
             mesh.bindposes = binds;
             mesh.boneWeights = weights;
@@ -236,7 +241,7 @@ namespace GreedLast
             public BindJoint[] joints;
             public float[] positions, strengths;
             public int[] influences, triangles;
-            public byte[] colors;
+            public byte[] colors, textiles;
         }
 
         [Serializable]

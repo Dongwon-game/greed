@@ -46,6 +46,7 @@ for (const [joint, entries] of Object.entries(weights)) {
 }
 const positions = [];
 const colors = [];
+const textiles = [];
 const triangles = [];
 const influences = [];
 const strengths = [];
@@ -58,22 +59,25 @@ function writeVertex(sourceIndex, clothing) {
     const [x, y, z] = meter(vertices[sourceIndex]);
     const index = positions.length / 3;
     ids.set(sourceIndex, index);
-    positions.push(x, y, z);
+    const around = Math.atan2(x, z - 0.035);
     if (clothing) {
-        const stripe = Math.abs(x) < 0.033 && z < 0.05;
         const belt = y > 0.91 && y < 1.01;
-        const collar = y > 1.355 && Math.abs(x) < 0.18;
-        const dark = y < 0.93;
-        const color = collar ? [187, 129, 60]
-            : stripe || belt || dark ? [36, 104, 101] : [202, 182, 144];
-        const pleat = 0.94 + 0.06 * Math.cos(Math.atan2(x, z - 0.035) * 14);
+        const shoulder = y > 1.30 && Math.abs(x + 0.27 * (y - 1.30)) < 0.18;
+        const panel = y < 0.93;
+        const looseness = panel ? 0.015 * Math.sin(Math.PI * Math.min(1, (0.93 - y) / 0.28)) : 0;
+        positions.push(rounded(x + Math.sin(around) * looseness), y, rounded(z + Math.cos(around) * looseness));
+        const color = belt ? [35, 86, 93] : shoulder ? [186, 161, 126]
+            : panel ? [185, 153, 116] : [219, 194, 151];
+        const pleat = 0.93 + 0.07 * Math.cos(around * 13 + y * 7);
         colors.push(...color.map(value => Math.round(value * pleat)));
     } else {
+        positions.push(x, y, z);
         const hair = y > 1.49 && z < 0.16 && (y > 1.56 || z < 0.015);
         const sandals = y < 0.049;
         const cuff = Math.abs(x) > 0.37 && y > 1.045 && y < 1.084;
         colors.push(...(hair ? [42, 29, 24] : sandals ? [93, 59, 37] : cuff ? [187, 129, 60] : [173, 115, 81]));
     }
+    textiles.push(clothing ? 255 : 0);
 
     const best = weightsByVertex[sourceIndex].sort((a, b) => b[1] - a[1]).slice(0, 4);
     if (best.length === 0) throw new Error(`Missing skin weights at source vertex ${sourceIndex}.`);
@@ -101,6 +105,42 @@ for (const face of fittedClothing) {
     if (face.some(index => isUnderTunica(vertices[index]))) triangulate(face, true);
 }
 
+// Two separate layers on the rear hip leave the runner's knees free during the slide.
+function addDrape({ side, front, length, width, tone, trim, swing }) {
+    const rootJoint = jointsByName.get('root');
+    const thighJoint = jointsByName.get(side > 0 ? 'upperleg01.L' : 'upperleg01.R');
+    const rows = 12;
+    const columns = 6;
+    const base = positions.length / 3;
+    for (let row = 0; row <= rows; row++) {
+        const t = row / rows;
+        const thighWeight = 0.08 + t * 0.54;
+        for (let column = 0; column <= columns; column++) {
+            const u = column / columns;
+            const flare = Math.sin(t * Math.PI * 0.82);
+            const fold = Math.cos(u * Math.PI * 3 + t * 2);
+            const x = side * (0.092 + swing * t * t) + (u - 0.5) * width * (0.74 + 0.26 * flare);
+            const y = 1.002 - length * t + 0.072 * (u - 0.5) * t;
+            const z = (front ? 0.123 : -0.136) + (front ? 1 : -1) * (0.052 * flare + fold * 0.013);
+            positions.push(rounded(x), rounded(y), rounded(z));
+            const color = trim && (column === 0 || column === columns) ? trim : tone;
+            colors.push(...color.map(value => Math.round(value * (0.93 + 0.07 * fold))));
+            textiles.push(255);
+            influences.push(rootJoint, thighJoint, 0, 0);
+            strengths.push(rounded(1 - thighWeight), rounded(thighWeight), 0, 0);
+            if (row === rows || column === columns) continue;
+            const a = base + row * (columns + 1) + column;
+            const b = a + 1;
+            const c = a + columns + 1;
+            if (front) triangles.push(a, c, b, b, c, c + 1);
+            else triangles.push(a, b, c, b, c + 1, c);
+        }
+    }
+}
+addDrape({ side: -1, front: false, length: 0.30, width: 0.27, tone: [220, 194, 157], swing: 0.045 });
+addDrape({ side: 1, front: true, length: 0.26, width: 0.29, tone: [216, 191, 154], swing: 0.035 });
+addDrape({ side: 1, front: false, length: 0.38, width: 0.13, tone: [44, 99, 106], trim: [147, 114, 66], swing: 0.155 });
+
 // The braided tail sits off the back of the head and follows the authored head joint.
 const headJoint = jointsByName.get('head');
 const braidStart = positions.length / 3;
@@ -108,13 +148,17 @@ const braidSegments = 20;
 const braidSides = 8;
 for (let ring = 0; ring <= braidSegments; ring++) {
     const t = ring / braidSegments;
-    const radius = (0.025 - 0.012 * t) * (1 + 0.11 * Math.cos(t * 19 * Math.PI));
+    const band = ring === 2 || ring === 14;
     for (let side = 0; side < braidSides; side++) {
         const angle = side / braidSides * 2 * Math.PI;
-        positions.push(rounded(0.035 + 0.105 * t * t + radius * Math.cos(angle)),
-            rounded(1.59 - 0.245 * t), rounded(-0.071 - 0.11 * t + radius * Math.sin(angle)));
-        const glint = Math.max(0, Math.sin(angle + t * 42)) * 14;
-        colors.push(Math.round(34 + glint), Math.round(24 + glint * 0.68), Math.round(19 + glint * 0.45));
+        const strand = Math.cos(angle * 3 + t * 47);
+        const radius = (0.030 - 0.017 * t) * (1 + 0.19 * strand + (band ? 0.09 : 0));
+        positions.push(rounded(0.035 + 0.082 * t * t + radius * Math.cos(angle)),
+            rounded(1.59 - 0.287 * t), rounded(-0.071 - 0.121 * t + radius * Math.sin(angle)));
+        const glint = Math.max(0, strand) * 12;
+        colors.push(...(band ? [172, 122, 63]
+            : [Math.round(32 + glint), Math.round(23 + glint * 0.68), Math.round(19 + glint * 0.45)]));
+        textiles.push(0);
         influences.push(headJoint, 0, 0, 0);
         strengths.push(1, 0, 0, 0);
         if (ring === braidSegments) continue;
@@ -123,5 +167,5 @@ for (let ring = 0; ring <= braidSegments; ring++) {
         triangles.push(a, b, b + braidSides, a, b + braidSides, a + braidSides);
     }
 }
-writeFileSync(destination, JSON.stringify({ joints, positions, colors, triangles, influences, strengths }));
+writeFileSync(destination, JSON.stringify({ joints, positions, colors, textiles, triangles, influences, strengths }));
 console.log(`${positions.length / 3} vertices, ${triangles.length / 3} triangles, ${joints.length} joints`);

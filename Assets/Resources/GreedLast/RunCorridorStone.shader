@@ -68,6 +68,17 @@ Shader "Greed Last/Run Corridor Stone"
                 return lerp(lerp(nearA, nearB, blend.y), lerp(farA, farB, blend.y), blend.z);
             }
 
+            float3 StoneSurfaceNormal(float3 position, float3 normal, float height)
+            {
+                float3 alongX = ddx(position);
+                float3 alongY = ddy(position);
+                float3 tangentX = cross(alongY, normal);
+                float3 tangentY = cross(normal, alongX);
+                float det = dot(alongX, tangentX);
+                float3 gradient = ddx(height) * tangentX + ddy(height) * tangentY;
+                return normalize((abs(det) + 0.0000001) * normal - sign(det) * gradient);
+            }
+
             fixed4 frag(Surface surface) : SV_Target
             {
                 float3 position = surface.course;
@@ -84,7 +95,9 @@ Shader "Greed Last/Run Corridor Stone"
                 float wallContact = horizontal * smoothstep(2.85, 3.77, abs(position.x));
                 float lowerWall = (1.0 - smoothstep(0.02, 0.74, position.y)) * (1.0 - horizontal);
                 float contact = 1.0 - max(wallContact * 0.32, lowerWall * 0.20);
-                float3 color = surface.color.rgb * GreedCorridorLight(position, normal) * (weathering * contact);
+                float height = (mineral * 0.014 + strata * 0.007 + pores * 0.003) * fineDetail;
+                float3 reliefNormal = StoneSurfaceNormal(position, normal, height);
+                float3 color = surface.color.rgb * GreedCorridorLight(position, reliefNormal) * (weathering * contact);
                 color += float3(0.048, 0.037, 0.023) * settledDust;
                 color += float3(0.34, 0.099, 0.031) * _TrapWarning;
                 color += float3(0.036, 0.32, 0.29) * _TrapTelegraph;
