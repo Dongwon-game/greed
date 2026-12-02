@@ -21,7 +21,7 @@ namespace GreedLast
         private readonly GreedLastCorridorRunner runnerModel;
         private readonly Material stone;
         private readonly Material fire;
-        private readonly Mesh moduleMesh;
+        private readonly Mesh[] moduleMeshes;
         private readonly Mesh resonanceMesh;
         private readonly Mesh warningMarkMesh;
         private readonly Transform resonanceCore;
@@ -29,12 +29,12 @@ namespace GreedLast
         private readonly WorldTrap[] courseTraps;
         private readonly Texture2D contactShadowTexture;
         private readonly Transform[] modules = new Transform[9];
-        private readonly Mesh[] curvedMeshes = new Mesh[9];
+        private readonly Mesh[,] curvedMeshes = new Mesh[9, 2];
         private readonly RunRoute route = new RunRoute();
         private readonly Dictionary<float, RunRoute.Pose> routeSections = new Dictionary<float, RunRoute.Pose>();
         private readonly MaterialPropertyBlock stonePosition = new MaterialPropertyBlock();
-        private readonly Vector3[] moduleVertices;
-        private readonly Vector3[] curvedVertices;
+        private readonly Vector3[][] moduleVertices;
+        private readonly Vector3[][] curvedVertices;
         private RenderTexture target;
         private int firstModule = int.MinValue;
         private float renderedDistance = -1f;
@@ -92,13 +92,13 @@ namespace GreedLast
             resonanceCore = CreateStoneMesh("Resonance core pickup", resonanceMesh);
             resonanceCore.gameObject.SetActive(false);
             warningMarkMesh = BuildWarningInlay();
-            moduleMesh = BuildModule(fire != null);
-            moduleVertices = moduleMesh.vertices;
-            curvedVertices = new Vector3[moduleVertices.Length];
+            moduleMeshes = new[] { BuildModule(fire != null, gallery: false), BuildModule(fire != null, gallery: true) };
+            moduleVertices = new[] { moduleMeshes[0].vertices, moduleMeshes[1].vertices };
+            curvedVertices = new[] { new Vector3[moduleVertices[0].Length], new Vector3[moduleVertices[1].Length] };
             Material[] corridorMaterials = fire != null ? new[] { stone, fire } : new[] { stone };
             for (int i = 0; i < modules.Length; i++)
             {
-                modules[i] = CreateStoneMesh("Stone corridor module", moduleMesh);
+                modules[i] = CreateStoneMesh("Stone corridor module", moduleMeshes[0]);
                 modules[i].GetComponent<MeshRenderer>().sharedMaterials = corridorMaterials;
             }
             traps = new[]
@@ -189,7 +189,7 @@ namespace GreedLast
             if (newFirst != firstModule || routeChanged)
             {
                 route.ForgetBefore(newFirst * ModuleLength);
-                for (int i = 0; i < modules.Length; i++) PlaceModule(i, (newFirst + i) * ModuleLength);
+                for (int i = 0; i < modules.Length; i++) PlaceModule(i, newFirst + i);
                 firstModule = newFirst;
             }
 
@@ -261,8 +261,11 @@ namespace GreedLast
             return reset || routeChanged;
         }
 
-        private void PlaceModule(int index, float distance)
+        private void PlaceModule(int index, int moduleIndex)
         {
+            float distance = moduleIndex * ModuleLength;
+            int bay = (moduleIndex & 3) == 2 ? 1 : 0;
+            Mesh moduleMesh = moduleMeshes[bay];
             Transform module = modules[index];
             RunRoute.Pose origin = route.Sample(distance);
             module.SetLocalPositionAndRotation(origin.Position, origin.Rotation);
@@ -274,28 +277,30 @@ namespace GreedLast
                 return;
             }
 
-            Mesh curved = curvedMeshes[index];
+            Mesh curved = curvedMeshes[index, bay];
             if (curved == null)
             {
                 curved = UnityEngine.Object.Instantiate(moduleMesh);
                 curved.name = "Greed curved corridor";
                 curved.MarkDynamic();
-                curvedMeshes[index] = curved;
+                curvedMeshes[index, bay] = curved;
             }
             routeSections.Clear();
             Quaternion toLocal = Quaternion.Inverse(origin.Rotation);
-            for (int i = 0; i < moduleVertices.Length; i++)
+            Vector3[] sourceVertices = moduleVertices[bay];
+            Vector3[] bentVertices = curvedVertices[bay];
+            for (int i = 0; i < sourceVertices.Length; i++)
             {
-                Vector3 vertex = moduleVertices[i];
+                Vector3 vertex = sourceVertices[i];
                 if (!routeSections.TryGetValue(vertex.z, out RunRoute.Pose section))
                 {
                     section = route.Sample(distance + vertex.z);
                     routeSections.Add(vertex.z, section);
                 }
                 Vector3 edge = section.Position + section.Rotation * new Vector3(vertex.x, vertex.y, 0f);
-                curvedVertices[i] = toLocal * (edge - origin.Position);
+                bentVertices[i] = toLocal * (edge - origin.Position);
             }
-            curved.vertices = curvedVertices;
+            curved.vertices = bentVertices;
             curved.RecalculateBounds();
             filter.sharedMesh = curved;
         }
@@ -516,7 +521,7 @@ namespace GreedLast
             runnerModel?.Dispose();
             UnityEngine.Object.Destroy(stone);
             if (fire != null) UnityEngine.Object.Destroy(fire);
-            UnityEngine.Object.Destroy(moduleMesh);
+            foreach (Mesh mesh in moduleMeshes) UnityEngine.Object.Destroy(mesh);
             UnityEngine.Object.Destroy(resonanceMesh);
             UnityEngine.Object.Destroy(warningMarkMesh);
             foreach (Mesh mesh in curvedMeshes)
@@ -546,18 +551,19 @@ namespace GreedLast
             target = null;
         }
 
-        private static Mesh BuildModule(bool hasFire)
+        private static Mesh BuildModule(bool hasFire, bool gallery)
         {
             var mesh = new StoneGeometry();
             var random = new System.Random(731);
-            var stone = new Color32(119, 122, 113, 255);
-            var sandstone = new Color32(151, 137, 115, 255);
-            var bronze = new Color32(150, 112, 64, 255);
-            var glazedStone = new Color32(61, 108, 103, 255);
+            var stone = new Color32(143, 128, 111, 255);
+            var sandstone = new Color32(174, 151, 121, 255);
+            var bronze = new Color32(156, 114, 65, 255);
+            var glazedStone = new Color32(53, 85, 94, 255);
+            float ceiling = gallery ? 6.71f : 5.22f;
             for (int row = 0; row < 8; row++)
             {
                 mesh.Box(new Vector3(0f, -0.17f, row + 0.5f), new Vector3(7.8f, 0.28f, 1f), Shade(sandstone, 0.62f));
-                mesh.Box(new Vector3(0f, 5.25f, row + 0.5f), new Vector3(8f, 0.34f, 1f), Shade(stone, 0.69f));
+                mesh.Box(new Vector3(0f, ceiling, row + 0.5f), new Vector3(8f, 0.34f, 1f), Shade(stone, 0.68f));
                 float rowOffset = (float)random.NextDouble() * 0.83f;
                 for (int tile = -1; tile < 6; tile++)
                 {
@@ -577,11 +583,12 @@ namespace GreedLast
             {
                 for (int row = 0; row < 8; row++)
                 {
-                    mesh.Box(new Vector3(side * 3.94f, 2.52f, row + 0.5f), new Vector3(0.24f, 5.16f, 1f), Shade(stone, 0.55f));
+                    mesh.Box(new Vector3(side * 3.94f, ceiling * 0.5f, row + 0.5f),
+                        new Vector3(0.24f, ceiling + 0.12f, 1f), Shade(stone, 0.55f));
                     mesh.Box(new Vector3(side * 3.70f, 0.92f, row + 0.5f), new Vector3(0.19f, 0.22f, 1f), glazedStone);
                     mesh.Box(new Vector3(side * 3.68f, 1.06f, row + 0.5f), new Vector3(0.19f, 0.06f, 1f), Shade(bronze, 0.78f));
                 }
-                for (int height = 0; height < 6; height++)
+                for (int height = 0; height < (gallery ? 8 : 6); height++)
                 for (int block = -1; block < 4; block++)
                 {
                     float offset = height % 2 == 0 ? 0f : 0.93f;
@@ -597,26 +604,53 @@ namespace GreedLast
                 foreach (float z in new[] { 1f, 5f })
                 {
                     float x = side * 3.56f;
-                    float pillarWidth = z == 1f ? 1.05f : 0.59f;
-                    mesh.Box(new Vector3(x, 2.7f, z), new Vector3(0.63f, 4.96f, pillarWidth), stone);
-                    mesh.Box(new Vector3(x, 0.20f, z), new Vector3(0.83f, 0.40f, pillarWidth + 0.18f), Mix(stone, sandstone, 0.45f));
-                    mesh.Box(new Vector3(x, 0.47f, z), new Vector3(0.71f, 0.13f, pillarWidth + 0.11f), glazedStone);
-                    mesh.Box(new Vector3(x, 4.76f, z), new Vector3(0.83f, 0.46f, pillarWidth + 0.22f), Mix(stone, sandstone, 0.55f));
-                    mesh.Box(new Vector3(x, 4.54f, z), new Vector3(0.75f, 0.15f, pillarWidth + 0.13f), glazedStone);
-                    mesh.Box(new Vector3(x, 4.43f, z), new Vector3(0.70f, 0.07f, pillarWidth + 0.07f), bronze);
+                    float pillarWidth = z == 1f ? 1.12f : 0.60f;
+                    float capital = ceiling - 0.45f;
+                    mesh.Pylon(new Vector3(x, 0.28f, z), capital - 0.24f,
+                        new Vector2(0.78f, pillarWidth + 0.14f), new Vector2(0.49f, pillarWidth - 0.07f), stone);
+                    mesh.Box(new Vector3(x, 0.18f, z), new Vector3(0.92f, 0.36f, pillarWidth + 0.25f), sandstone);
+                    mesh.Box(new Vector3(x, 0.47f, z), new Vector3(0.82f, 0.14f, pillarWidth + 0.14f), glazedStone);
+                    mesh.Box(new Vector3(x, capital, z), new Vector3(0.84f, 0.40f, pillarWidth + 0.20f), sandstone);
+                    mesh.Box(new Vector3(x, capital - 0.22f, z), new Vector3(0.70f, 0.14f, pillarWidth + 0.13f), glazedStone);
+                    mesh.Box(new Vector3(x, capital - 0.31f, z), new Vector3(0.63f, 0.05f, pillarWidth + 0.07f), bronze);
                     mesh.Box(new Vector3(side * 3.19f, 2.54f, z), new Vector3(0.17f, 0.51f, 0.23f), Shade(bronze, 0.57f));
                     mesh.Box(new Vector3(side * 3.04f, 2.57f, z), new Vector3(0.38f, 0.17f, 0.43f), Shade(bronze, 0.72f));
                     mesh.Box(new Vector3(side * 3.04f, 2.67f, z), new Vector3(0.43f, 0.09f, 0.48f), bronze);
                     if (hasFire) mesh.Torch(new Vector3(side * 3.04f, 2.97f, z - 0.08f));
                 }
+                BuildWallRelief(mesh, side, 3.05f, gallery, sandstone, glazedStone, bronze);
+                if (gallery) BuildWallRelief(mesh, side, 6.66f, gallery, sandstone, glazedStone, bronze);
             }
-            mesh.Box(new Vector3(0f, 4.91f, 1f), new Vector3(7.8f, 0.52f, 1.14f), Shade(stone, 0.83f));
+            mesh.Box(new Vector3(0f, ceiling - 0.28f, 1f), new Vector3(7.8f, 0.50f, 1.14f), Shade(stone, 0.83f));
             for (int side = -1; side <= 1; side += 2)
             {
-                mesh.Box(new Vector3(side * 2.90f, 4.67f, 1f), new Vector3(1.28f, 0.21f, 1.04f), sandstone);
-                mesh.Box(new Vector3(side * 3.20f, 4.52f, 1f), new Vector3(0.74f, 0.14f, 1.01f), Shade(sandstone, 0.83f));
+                mesh.Box(new Vector3(side * 2.90f, ceiling - 0.52f, 1f), new Vector3(1.28f, 0.21f, 1.04f), sandstone);
+                mesh.Box(new Vector3(side * 3.20f, ceiling - 0.67f, 1f), new Vector3(0.74f, 0.14f, 1.01f), Shade(sandstone, 0.83f));
+            }
+            if (gallery)
+            {
+                mesh.Box(new Vector3(0f, 5.93f, 0.12f), new Vector3(7.8f, 1.55f, 0.24f), stone);
+                mesh.Box(new Vector3(0f, 5.93f, 7.88f), new Vector3(7.8f, 1.55f, 0.24f), stone);
             }
             return mesh.Finish();
+        }
+
+        private static void BuildWallRelief(StoneGeometry mesh, int side, float z, bool gallery,
+            Color32 sandstone, Color32 glaze, Color32 bronze)
+        {
+            float y = gallery ? 3.26f : 2.98f;
+            mesh.Box(new Vector3(side * 3.71f, y, z), new Vector3(0.14f, 2.20f, 2.12f), Shade(sandstone, 0.70f));
+            mesh.Box(new Vector3(side * 3.624f, y, z), new Vector3(0.06f, 1.95f, 1.86f), sandstone);
+            for (int edge = -1; edge <= 1; edge += 2)
+            {
+                mesh.Box(new Vector3(side * 3.58f, y + edge * 0.82f, z), new Vector3(0.04f, 0.09f, 1.71f), glaze);
+                mesh.Box(new Vector3(side * 3.58f, y, z + edge * 0.83f), new Vector3(0.04f, 1.58f, 0.06f), Shade(bronze, 0.89f));
+            }
+            mesh.WallDisc(side, new Vector3(side * 3.568f, y + 0.19f, z), 0.33f, Shade(sandstone, 0.64f));
+            mesh.WallDisc(side, new Vector3(side * 3.55f, y + 0.19f, z), 0.25f, Mix(sandstone, bronze, 0.33f));
+            for (int band = 0; band < 3; band++)
+                mesh.Box(new Vector3(side * 3.564f, y - 0.27f - band * 0.12f, z),
+                    new Vector3(0.035f, 0.026f, 0.78f - band * 0.13f), Shade(sandstone, 0.68f));
         }
 
         private static Mesh BuildResonanceCore()
@@ -948,6 +982,35 @@ namespace GreedLast
                 Triangle(b, tip, c, Shade(tint, 0.74f));
                 Triangle(c, tip, d, Shade(tint, 0.81f));
                 Triangle(d, tip, a, Shade(tint, 0.90f));
+            }
+
+            internal void Pylon(Vector3 foot, float height, Vector2 lower, Vector2 upper, Color32 tint)
+            {
+                Vector3 a = foot + new Vector3(-lower.x * 0.5f, 0f, -lower.y * 0.5f);
+                Vector3 b = foot + new Vector3(lower.x * 0.5f, 0f, -lower.y * 0.5f);
+                Vector3 e = foot + new Vector3(-lower.x * 0.5f, 0f, lower.y * 0.5f);
+                Vector3 f = foot + new Vector3(lower.x * 0.5f, 0f, lower.y * 0.5f);
+                Vector3 d = foot + new Vector3(-upper.x * 0.5f, height, -upper.y * 0.5f);
+                Vector3 c = foot + new Vector3(upper.x * 0.5f, height, -upper.y * 0.5f);
+                Vector3 h = foot + new Vector3(-upper.x * 0.5f, height, upper.y * 0.5f);
+                Vector3 g = foot + new Vector3(upper.x * 0.5f, height, upper.y * 0.5f);
+                Quad(a, d, c, b, tint);
+                Quad(e, f, g, h, Shade(tint, 0.85f));
+                Quad(a, e, h, d, Shade(tint, 0.96f));
+                Quad(b, c, g, f, Shade(tint, 0.84f));
+            }
+
+            internal void WallDisc(int side, Vector3 center, float radius, Color32 tint)
+            {
+                const int segments = 24;
+                Vector3 Point(int i)
+                {
+                    float angle = i * Mathf.PI * 2f / segments;
+                    return center + new Vector3(0f, Mathf.Cos(angle) * radius, -side * Mathf.Sin(angle) * radius);
+                }
+
+                for (int i = 0; i < segments; i++)
+                    Triangle(center, Point(i), Point(i + 1), tint);
             }
 
             internal void PavingStone(Vector3 center, float width, float depth, Color32 tint)
