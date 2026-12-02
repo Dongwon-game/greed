@@ -46,7 +46,7 @@ float3 GreedCorridorLight(float3 course, float3 normal)
     float skylight = gallery * (0.36 + 0.64 * upperFill) / (1.0 + course.x * course.x * 0.54);
     float beam = GreedVaultLight(course) * saturate(normal.y * 0.65 + 0.35);
     float sanctuary = smoothstep(38.0, 44.2, vaultDepth) * (1.0 - smoothstep(48.7, 55.0, vaultDepth));
-    return float3(0.37, 0.32, 0.31) + upperFill * float3(0.22, 0.20, 0.20) + torches
+    return float3(0.37, 0.35, 0.34) + upperFill * float3(0.22, 0.22, 0.22) + torches
         + skylight * float3(0.12, 0.16, 0.24) + beam * float3(0.21, 0.28, 0.40)
         + sanctuary * float3(0.32, 0.23, 0.14);
 }
@@ -67,7 +67,7 @@ float GreedShaftFog(float3 position, float3 towardEye)
         float3 samplePoint = position + towardEye * ((i + 0.5) / 8.0);
         volume += GreedVaultLight(samplePoint) * smoothstep(0.13, 1.0, samplePoint.y);
     }
-    return 1.0 - exp(-volume * min(distance, 37.0) * 0.007);
+    return 1.0 - exp(-volume * min(distance, 37.0) * 0.010);
 }
 
 #endif

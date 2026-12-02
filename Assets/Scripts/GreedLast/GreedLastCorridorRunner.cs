@@ -21,6 +21,7 @@ namespace GreedLast
         private static readonly int ShadowTint = Shader.PropertyToID("_Color");
         private static readonly int ShadowGroundY = Shader.PropertyToID("_GroundY");
         private static readonly int ShadowSlope = Shader.PropertyToID("_LightSlope");
+        private static readonly int ShadowCenter = Shader.PropertyToID("_ShadowCenter");
         private static readonly int ShadowOpacity = Shader.PropertyToID("_Opacity");
         private readonly Transform hips, spine, head;
         private readonly Vector3 restHips;
@@ -205,6 +206,7 @@ namespace GreedLast
             {
                 Vector3 lightSlope = heading * new Vector3(-0.40f, 0f, -0.49f);
                 castShadow.SetVector(ShadowSlope, lightSlope);
+                castShadow.SetVector(ShadowCenter, root.position + lightSlope * 0.75f);
                 castShadow.SetFloat(ShadowOpacity, 0.33f - height * 0.13f);
             }
 

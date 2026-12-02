@@ -671,6 +671,17 @@ namespace GreedLast
         private static void BuildPillarInlay(StoneGeometry mesh, int side, float z, Color32 glaze, Color32 bronze)
         {
             float x = side * 3.18f;
+            mesh.Box(new Vector3(side * 3.214f, 3.44f, z), new Vector3(0.045f, 1.94f, 0.52f), Shade(glaze, 0.85f));
+            for (int edge = -1; edge <= 1; edge += 2)
+                mesh.Box(new Vector3(side * 3.185f, 3.44f, z + edge * 0.252f),
+                    new Vector3(0.021f, 1.94f, 0.027f), Shade(bronze, 0.93f), metal: true);
+            for (int row = 0; row < 3; row++)
+            {
+                Vector3 bottom = new Vector3(side * 3.169f, 2.71f + row * 0.46f, z);
+                Vector3 tip = bottom + Vector3.up * 0.31f;
+                mesh.LinkStrand(bottom - Vector3.forward * 0.16f, tip, Shade(bronze, 1.04f), 0.011f);
+                mesh.LinkStrand(bottom + Vector3.forward * 0.16f, tip, Shade(bronze, 1.04f), 0.011f);
+            }
             mesh.Box(new Vector3(x, 1.03f, z), new Vector3(0.09f, 0.43f, 0.96f), glaze);
             for (int edge = -1; edge <= 1; edge += 2)
                 mesh.Box(new Vector3(side * 3.127f, 1.03f + edge * 0.205f, z),
@@ -687,7 +698,7 @@ namespace GreedLast
 
         private static void BuildSeatedGuardian(StoneGeometry mesh, int side, float depth, Color32 stone, Color32 bronze)
         {
-            var dark = new Color32(58, 52, 48, 255);
+            var dark = new Color32(48, 47, 45, 255);
             var trim = Shade(bronze, 0.84f);
             float x = side * 3.10f;
             Vector3 footing = new Vector3(x, 0f, depth);
@@ -704,8 +715,9 @@ namespace GreedLast
             mesh.SculptedOval(footing + new Vector3(-side * 0.046f, 1.77f, -0.31f), new Vector3(0.073f, 0.054f, 0.045f), Shade(dark, 0.72f));
             for (int edge = -1; edge <= 1; edge += 2)
             {
-                mesh.SculptedOval(footing + new Vector3(edge * 0.177f, 0.82f, -0.17f), new Vector3(0.138f, 0.155f, 0.39f), dark);
-                mesh.SculptedOval(footing + new Vector3(edge * 0.191f, 0.66f, -0.50f), new Vector3(0.122f, 0.11f, 0.16f), dark);
+                mesh.SculptedOval(footing + new Vector3(edge * 0.165f, 0.84f, -0.17f), new Vector3(0.151f, 0.16f, 0.36f), dark);
+                mesh.SculptedOval(footing + new Vector3(edge * 0.185f, 0.72f, -0.40f), new Vector3(0.102f, 0.20f, 0.092f), dark);
+                mesh.SculptedOval(footing + new Vector3(edge * 0.190f, 0.562f, -0.48f), new Vector3(0.117f, 0.061f, 0.16f), dark);
                 mesh.SculptedOval(footing + new Vector3(edge * 0.26f, 1.14f, -0.018f), new Vector3(0.075f, 0.28f, 0.083f), Shade(dark, 1.08f));
                 mesh.SculptedOval(footing + new Vector3(edge * 0.101f, 2.00f, 0.074f), new Vector3(0.051f, 0.236f, 0.050f), dark, pointed: true);
                 mesh.Box(footing + new Vector3(edge * 0.119f, 1.85f, -0.068f), new Vector3(0.032f, 0.025f, 0.047f), trim, metal: true);
@@ -1001,7 +1013,7 @@ namespace GreedLast
         {
             var mesh = new StoneGeometry();
             var bronze = new Color32(147, 99, 55, 255);
-            var blade = new Color32(112, 78, 57, 255);
+            var blade = new Color32(127, 93, 70, 255);
             var edge = new Color32(229, 198, 152, 255);
             var engraved = new Color32(144, 113, 76, 255);
             mesh.Box(new Vector3(side * 3.47f, 1.29f, 0f), new Vector3(0.70f, 0.42f, 0.64f), Shade(bronze, 0.60f), metal: true);
@@ -1032,7 +1044,7 @@ namespace GreedLast
                     mesh.BladeFace(shoulder0, new Vector3(x0, spine[previous], face * t0),
                         new Vector3(x1, spine[i], face * t1), shoulder1, blade, reverse);
                     mesh.BladeFace(new Vector3(x0, cuttingEdge[previous], 0f), shoulder0,
-                        shoulder1, new Vector3(x1, cuttingEdge[i], 0f), edge, reverse);
+                        shoulder1, new Vector3(x1, cuttingEdge[i], 0f), edge, reverse, honed: true);
                     if (i >= 3)
                     {
                         float a = Mathf.Lerp(bevel0, spine[previous], 0.70f);
@@ -1041,6 +1053,21 @@ namespace GreedLast
                         mesh.BladeFace(new Vector3(x0, a - 0.018f, shoulder0.z + reliefOffset),
                             new Vector3(x0, a, shoulder0.z + reliefOffset), new Vector3(x1, b, shoulder1.z + reliefOffset),
                             new Vector3(x1, b - 0.018f, shoulder1.z + reliefOffset), engraved, reverse);
+                    }
+                    if (i == 5)
+                    {
+                        Vector3 upper0 = new Vector3(x0, bevel0 + (spine[previous] - bevel0) * 0.62f, face * (t0 + 0.005f));
+                        Vector3 upper1 = new Vector3(x1, bevel1 + (spine[i] - bevel1) * 0.62f, face * (t1 + 0.005f));
+                        Vector3 lower0 = new Vector3(x0, bevel0 + 0.012f, face * (t0 + 0.005f));
+                        Vector3 lower1 = new Vector3(x1, bevel1 + 0.012f, face * (t1 + 0.005f));
+                        for (int stroke = 0; stroke < 6; stroke++)
+                        {
+                            float from = 0.15f + stroke * 0.113f;
+                            float to = 0.42f + (stroke - 2.5f) * 0.052f;
+                            mesh.BladeFace(Vector3.Lerp(lower0, lower1, from), Vector3.Lerp(upper0, upper1, to),
+                                Vector3.Lerp(upper0, upper1, to + 0.016f), Vector3.Lerp(lower0, lower1, from + 0.016f),
+                                Shade(engraved, 1.18f), reverse);
+                        }
                     }
                 }
             }
@@ -1295,17 +1322,17 @@ namespace GreedLast
                 }
             }
 
-            internal void BladeFace(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color32 tint, bool reverse)
+            internal void BladeFace(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color32 tint, bool reverse, bool honed = false)
             {
-                Quad(a, b, c, d, tint, reverse: reverse, metal: true);
+                Quad(a, b, c, d, tint, reverse: reverse, metal: true, honed: honed);
             }
 
             private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color32 tint,
-                bool reverse = false, bool metal = false)
+                bool reverse = false, bool metal = false, bool honed = false)
             {
                 int start = vertices.Count;
                 vertices.Add(a); vertices.Add(b); vertices.Add(c); vertices.Add(d);
-                tint.a = metal ? (byte)128 : (byte)0;
+                tint.a = honed ? (byte)175 : metal ? (byte)128 : (byte)0;
                 for (int i = 0; i < 4; i++)
                 {
                     Vector3 point = vertices[start + i];

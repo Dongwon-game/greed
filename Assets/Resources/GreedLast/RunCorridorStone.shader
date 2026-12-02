@@ -98,6 +98,7 @@ Shader "Greed Last/Run Corridor Stone"
                 float3 normal = normalize(surface.normal);
                 float emissive = step(0.75, surface.color.a);
                 float metal = step(0.25, surface.color.a) * (1.0 - emissive);
+                float honed = step(0.64, surface.color.a) * (1.0 - emissive);
                 float3 footprint = fwidth(position);
                 float pixelWidth = max(footprint.x, max(footprint.y, footprint.z));
                 float mineral = stoneNoise(position * float3(0.82, 1.74, 0.72));
@@ -128,7 +129,8 @@ Shader "Greed Last/Run Corridor Stone"
                 height *= lerp(1.0, 0.17, metal);
                 float3 reliefNormal = StoneSurfaceNormal(position, normal, height);
                 float3 albedo = surface.color.rgb * lerp(0.65 + surfaceGrain * 0.81, 0.72 + bronze * 0.58, metal);
-                albedo = lerp(albedo, albedo * lerp(float3(0.99, 0.79, 0.69), paving * 1.54, 0.34), floorSurface * 0.76);
+                albedo = lerp(albedo, albedo * lerp(float3(0.97, 0.90, 0.84), paving * 1.50, 0.23), floorSurface * 0.65);
+                albedo = lerp(albedo, surface.color.rgb * 0.97, honed);
                 if (surface.relief.z > 0.5)
                 {
                     float3 relief = tex2D(_Relief, surface.relief.xy).rgb;
@@ -146,10 +148,12 @@ Shader "Greed Last/Run Corridor Stone"
                     float3 halfLamp = normalize(normalize(lamp) + view);
                     float polish = saturate(bronze.r * 1.85 + strata * 0.14);
                     float gloss = pow(saturate(dot(reliefNormal, halfLamp)), lerp(13.0, 52.0, polish)) / (1.0 + dot(lamp, lamp) * 0.10);
-                    float staticBounce = pow(saturate(dot(reliefNormal, normalize(view + float3(0.36, 0.70, -0.56)))), 20.0);
+                    float staticBounce = pow(saturate(dot(reliefNormal, normalize(view + float3(0.36, 0.70, -0.56)))),
+                        lerp(15.0, 30.0, honed));
                     float rim = pow(1.0 - saturate(dot(reliefNormal, view)), 4.0);
                     color += float3(0.86, 0.56, 0.28) * gloss * GreedGalleryTorch(lampZ, side)
                         + float3(0.20, 0.17, 0.13) * (rim + staticBounce * (0.40 + polish * 0.55));
+                    color += honed * float3(0.52, 0.40, 0.26) * (0.22 + 0.56 * rim + 0.55 * gloss);
                 }
                 color += float3(0.048, 0.037, 0.023) * settledDust * (1.0 - metal);
                 color += float3(0.34, 0.099, 0.031) * _TrapWarning;
