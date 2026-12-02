@@ -686,7 +686,7 @@ namespace GreedLast.Editor
                 for (int choice = 0; run.ChoiceActive && choice < 3; choice++)
                     core.HandleInput(GreedLastRunChannel.Center, clock += 0.3f);
                 BeginLive();
-                Draw("1장 · 0/3");
+                Draw("1장 · 0/6");
                 core.JumpToDevShortcut(GreedLastDevShortcut.AfterCore, clock += 1f);
                 BeginLive();
                 Draw("탈출 · 0/3");
