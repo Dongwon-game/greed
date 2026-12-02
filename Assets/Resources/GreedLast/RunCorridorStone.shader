@@ -2,6 +2,7 @@ Shader "Greed Last/Run Corridor Stone"
 {
     Properties
     {
+        [NoScaleOffset] _Relief ("Carved sandstone", 2D) = "white" {}
         [PerRendererData] _CorridorStart ("Corridor start distance", Float) = 0
         [PerRendererData] _TrapWarning ("Trap timing", Range(0, 1)) = 0
         [PerRendererData] _TrapTelegraph ("Trap telegraph", Range(0, 1)) = 0
@@ -21,12 +22,14 @@ Shader "Greed Last/Run Corridor Stone"
             float _CorridorStart;
             float _TrapWarning;
             float _TrapTelegraph;
+            sampler2D _Relief;
             struct Vertex
             {
                 float4 position : POSITION;
                 float3 normal : NORMAL;
                 fixed4 color : COLOR;
                 float2 course : TEXCOORD0;
+                float3 relief : TEXCOORD1;
             };
             struct Surface
             {
@@ -34,6 +37,7 @@ Shader "Greed Last/Run Corridor Stone"
                 float3 course : TEXCOORD0;
                 float distance : TEXCOORD1;
                 half3 normal : TEXCOORD2;
+                float3 relief : TEXCOORD3;
                 fixed4 color : COLOR;
             };
 
@@ -45,6 +49,7 @@ Shader "Greed Last/Run Corridor Stone"
                 result.course = float3(input.course.x, input.position.y, input.course.y + _CorridorStart);
                 result.distance = -UnityObjectToViewPos(input.position).z;
                 result.normal = input.normal;
+                result.relief = input.relief;
                 result.color = input.color;
                 return result;
             }
@@ -97,7 +102,13 @@ Shader "Greed Last/Run Corridor Stone"
                 float contact = 1.0 - max(wallContact * 0.32, lowerWall * 0.20);
                 float height = (mineral * 0.014 + strata * 0.007 + pores * 0.003) * fineDetail;
                 float3 reliefNormal = StoneSurfaceNormal(position, normal, height);
-                float3 color = surface.color.rgb * GreedCorridorLight(position, reliefNormal) * (weathering * contact);
+                float3 albedo = surface.color.rgb;
+                if (surface.relief.z > 0.5)
+                {
+                    float3 relief = tex2D(_Relief, surface.relief.xy).rgb;
+                    albedo = lerp(albedo * 0.91, relief * float3(0.96, 1.02, 1.13), 0.86);
+                }
+                float3 color = albedo * GreedCorridorLight(position, reliefNormal) * (weathering * contact);
                 color += float3(0.048, 0.037, 0.023) * settledDust;
                 color += float3(0.34, 0.099, 0.031) * _TrapWarning;
                 color += float3(0.036, 0.32, 0.29) * _TrapTelegraph;
