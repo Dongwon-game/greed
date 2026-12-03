@@ -10,13 +10,19 @@ PC 입구는 최근 주행 회랑과 같은 Unity 장면을 배경으로 사용�
 
 `2218373`의 Unity 전체 스모크와 Windows 후보 빌드가 통과했다. 격리 엔진 보고서는 `Logs/EngineLoopChecks/dfd86482a62e4e3983356a5aef41bee1/report.json`이다. 이 단계에서는 개인 환경설정과 프로젝트 설정이 일치했고, 새 입구 렌더와 실제 Windows 저장·재실행 검증을 이어서 실행했다.
 
+`a752ac2e22724b0b9006eca4369c78ca`의 렌더는 처음 Enter와 연습 중단 뒤 일반 버튼이 각각 실제 시작 기프트를 열고, 무한·저장 조합은 첫 진행 전에 잠금 상태로 보이는 것을 확인했다. Windows 완주는 61.38초에 정확 27회·실수 0회였고, 저장한 조합의 첫 무한 진입에서 120.02초를 생존했다. 새 프로세스 재실행, 두 번째 시작의 슬롯 비우기까지 10단계와 보호 대조 4개를 통과했다. 3.33초의 무음 주행은 같은 결과 폴더의 `Greed-PC-Stride-20261203.webp`에 있다. 실제 렌더에서 버튼과 안내 글자가 작았으므로 후속 `2d1d4fe`에서 행과 글씨를 정리했다.
+
+최종 `2d1d4fe`의 Unity 스모크와 Windows 후보 `bbc5cc06df4c415cb70da4f88f370558`가 통과했다. 격리 Windows 플레이어 `3ea0cae4cbe042e6a3457ac0d1aee457`에서 새 입구와 연습 중단 뒤 입구를 포함한 28장을 렌더했다. 일반 런 정확 27회·실수 0회, 무한 120.03초 생존, 저장·재실행 10단계와 보호 대조 4개를 다시 통과했다. 개인 환경설정과 프로젝트 설정은 일치했고 시험 프로세스는 종료됐다. 실제 키보드 플레이의 움직임 체감은 사용자 확인 항목이다.
+
+Unity Hub의 **Greed - PC 플레이** 즐겨찾기는 OneDrive의 플레이 폴더다. 닫힌 편집기와 추적 변경 0건을 확인한 뒤 `de94aff`에서 `2d1d4fe`로 fast-forward했다. Unity `6000.4.3f1` 숨김 임포트가 종료 코드 0을 반환했고 15:55 KST의 컴파일 파일에서 새 입구 렌더와 버튼 코드를 확인했다. 복구 파일 10개의 해시는 일치했다. 임포트 로그는 `Logs/HubProjectRefresh/4a23fcd81a604a9a820ed1ce7c7c573b/import.log`에 있다.
+
 ## 2026-12-03 Unity Hub 목록과 실제 에디터 버전
 
 Hub 4.0.2의 현재 프로젝트 목록에는 같은 이름 `greed`가 두 개 있었다. 별표가 붙은 OneDrive 플레이 사본은 `de94aff`이고, 이전 복구 사본 `Documents/Codex/2026-11-04/so-x20/outputs/greed`는 `21b4722`였다. 당시 `projects-v1.json`은 이전 이름으로 OneDrive 항목만 담고 있었고, 현재 Hub의 `hub.db` 프로젝트 목록을 읽었을 때 스크린샷과 같은 두 항목을 확인했다.
 
 최근 사용자 에디터 로그는 12월 2일에 OneDrive 경로를 열어 임시 백업 씬을 로드한 기록이다. OneDrive 소스와 사암·청동 자산은 최종 버전과 일치했고, 임포트 전 DLL은 12월 1일에 빌드됐으며 최신 수호상과 그림자 코드를 포함하지 않았다. 닫힌 OneDrive 폴더를 Unity `6000.4.3f1`의 숨김 배치로 다시 임포트해 종료 코드 0과 새 DLL 안의 `BuildSeatedGuardian`·`ShadowCenter`를 확인했다. 로그는 `Logs/HubProjectRefresh/1d6178b8d8ad4c73bab3231c420514b2/import.log`다. 추적 파일과 복구 파일 10개 해시는 일치했고 시험 에디터는 종료했다. 시작 씬은 `Assets/Scenes/GreedLast_Boot.unity`다. 12월 3일에는 에디터의 사용자 저장으로 실제 Play를 실행하지 않았다.
 
-사용자 승인 범위인 Hub 목록에서만 OneDrive 항목을 **Greed - PC 플레이**로 표시하고, 이전 복구 항목을 목록에서 제거했다. 현재 Hub에 Greed 한 항목과 OneDrive 경로가 표시되는지, 두 디스크 사본의 Git HEAD가 유지되는지 확인했다. OneDrive의 별도 `Builds/PCReview-current.json`은 11월 4일 체험 실행본 `53c3c31`을 가리킨다. 현재 Hub 플레이 소스는 `de94aff`다.
+사용자 승인 범위인 Hub 목록에서만 OneDrive 항목을 **Greed - PC 플레이**로 표시하고, 이전 복구 항목을 목록에서 제거했다. Hub에 Greed 한 항목과 OneDrive 경로가 표시되는지, 두 디스크 사본의 Git HEAD가 유지되는지 확인했다. OneDrive의 별도 `Builds/PCReview-current.json`은 11월 4일 체험 실행본 `53c3c31`을 가리킨다. 당시 Hub 플레이 소스는 `de94aff`였다.
 
 ## 2026-12-02 반실사 회랑의 사암·청동·그림자
 
