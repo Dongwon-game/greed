@@ -11528,9 +11528,14 @@ namespace GreedLast
             string detail = stateMachine.CurrentDetail ?? string.Empty;
             if (PlayerPrefs.GetInt(PracticeCompletedPrefsKey, 0) != 1
                 && !snapshot.FirstSaveCompleted
-                && !snapshot.SaveLoadoutUnlocked)
+                && !snapshot.SaveLoadoutUnlocked
+                && !snapshot.SaveLoadoutCandidateAvailable)
             {
-                RequestPracticeRun();
+                if (Application.platform == RuntimePlatform.WindowsPlayer
+                    || Application.platform == RuntimePlatform.WindowsEditor)
+                    RequestNormalRun();
+                else
+                    RequestPracticeRun();
                 return;
             }
 
@@ -16020,6 +16025,9 @@ namespace GreedLast
         private CanvasGroup prototypeRunCorridorBackdropCanvasGroup;
         private RawImage runCorridorImage;
         private GreedLastRunCorridor runCorridor;
+        private RawImage pcLobbyBackdrop;
+        private GameObject pcLobbyPanel;
+        private Text pcLobbyUnlockHint;
         private bool runCorridorCreationAttempted;
         private RectTransform runnerPresentationRoot;
         private CanvasGroup runDepthDecoration;
@@ -17099,6 +17107,8 @@ namespace GreedLast
             SetRunMenuButtonLayout(false);
             ResetSaveSlotUtilityButtonLayout();
 
+            titleText.enabled = true;
+            subtitleText.enabled = true;
             titleText.text = snapshot.Headline;
             subtitleText.text = string.Empty;
             string detail = BuildDetail(snapshot);
@@ -17107,6 +17117,8 @@ namespace GreedLast
 
             bool lobbyLike = snapshot.State == GreedLastScreenState.LobbyReady
                 || snapshot.State == GreedLastScreenState.ReSyncPending;
+            bool pcLobby = lobbyLike && pcLobbyPanel != null;
+            if (pcLobbyPanel != null) pcLobbyPanel.SetActive(pcLobby);
             bool runLike = snapshot.State == GreedLastScreenState.RunCoreTest
                 || snapshot.State == GreedLastScreenState.InfiniteRun;
             bool infiniteRunLike = snapshot.State == GreedLastScreenState.InfiniteRun;
@@ -17127,7 +17139,7 @@ namespace GreedLast
             bool lobbyDevLike = showDevTools && snapshot.State == GreedLastScreenState.LobbyReady;
             bool onboardingComplete = IsCoreOnboardingComplete(snapshot);
             if (snapshot.State == GreedLastScreenState.LobbyReady
-                && snapshot.CoreActionsEnabled && !onboardingComplete)
+                && snapshot.CoreActionsEnabled && !onboardingComplete && !pcLobby)
             {
                 string guide = BuildFirstPracticeInputGuide(Application.isMobilePlatform);
                 detail = string.IsNullOrEmpty(detail) ? guide : detail + "\n\n" + guide;
@@ -17204,7 +17216,7 @@ namespace GreedLast
 
             if (lanePreviewRoot != null)
             {
-                lanePreviewRoot.SetActive(ShouldShowLanePreviewForScreen(snapshot.State));
+                lanePreviewRoot.SetActive(!pcLobby && ShouldShowLanePreviewForScreen(snapshot.State));
             }
 
             bool entranceLike = ShouldShowPrototypeEntranceBackdrop(snapshot.State);
@@ -17249,11 +17261,11 @@ namespace GreedLast
             }
 
             practiceRunButton.gameObject.SetActive(lobbyLike);
-            normalRunButton.gameObject.SetActive(lobbyLike && onboardingComplete);
+            normalRunButton.gameObject.SetActive(lobbyLike && (pcLobby || onboardingComplete));
             saveLoadoutButton.gameObject.SetActive(
                 infinitePrepLike
-                || (lobbyLike && (snapshot.SaveLoadoutUnlocked || snapshot.FirstSaveCompleted || snapshot.SaveLoadoutCandidateAvailable)));
-            infiniteButton.gameObject.SetActive(lobbyLike && (onboardingComplete || snapshot.FirstSaveCompleted));
+                || (lobbyLike && (pcLobby || snapshot.SaveLoadoutUnlocked || snapshot.FirstSaveCompleted || snapshot.SaveLoadoutCandidateAvailable)));
+            infiniteButton.gameObject.SetActive(lobbyLike && (pcLobby || onboardingComplete || snapshot.FirstSaveCompleted));
             infiniteRecordButton.gameObject.SetActive(lobbyLike && (snapshot.FirstSaveCompleted || snapshot.InfiniteUnlocked));
             growthButton.gameObject.SetActive(lobbyLike && onboardingComplete);
             profileButton.gameObject.SetActive(lobbyLike && onboardingComplete);
@@ -17467,6 +17479,89 @@ namespace GreedLast
             ApplyButtonTones(snapshot, saveDraftLike);
             ApplyMenuDetailLayout(snapshot);
             ApplyDevCleanView();
+            if (pcLobby) ApplyPcLobbyLayout(snapshot, onboardingComplete);
+        }
+
+        private void CreatePcLobby(Transform parent)
+        {
+            pcLobbyPanel = CreateRect("PcLobbyPanel", parent, new Vector2(0.055f, 0.095f),
+                new Vector2(0.48f, 0.93f), new Vector2(0.5f, 0.5f), Vector2.zero);
+            Image plate = pcLobbyPanel.AddComponent<Image>();
+            plate.color = new Color32(16, 24, 26, 236);
+            plate.raycastTarget = false;
+
+            Transform panel = pcLobbyPanel.transform;
+            Text brand = CreateText(panel, "Brand", "GREED LAST", 105, TextAnchor.MiddleLeft, FontStyle.Bold);
+            brand.resizeTextForBestFit = true;
+            brand.resizeTextMinSize = 42;
+            brand.resizeTextMaxSize = 105;
+            brand.color = new Color32(252, 228, 176, 255);
+            SetPcLobbyRow(brand.rectTransform, 0.08f, 0.92f, 0.86f, 154f);
+            Text place = CreateText(panel, "Place", "피라미드 입구", 45, TextAnchor.MiddleLeft, FontStyle.Normal);
+            place.color = new Color32(231, 233, 217, 255);
+            SetPcLobbyRow(place.rectTransform, 0.08f, 0.92f, 0.765f, 66f);
+            var divider = CreateRect("Divider", panel, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).AddComponent<Image>();
+            divider.color = new Color32(194, 156, 92, 180);
+            divider.raycastTarget = false;
+            SetPcLobbyRow(divider.rectTransform, 0.08f, 0.92f, 0.704f, 3f);
+            pcLobbyUnlockHint = CreateText(panel, "UnlockHint", string.Empty, 34, TextAnchor.MiddleLeft, FontStyle.Normal);
+            pcLobbyUnlockHint.color = new Color32(229, 222, 202, 255);
+            SetPcLobbyRow(pcLobbyUnlockHint.rectTransform, 0.08f, 0.92f, 0.205f, 114f);
+            pcLobbyPanel.SetActive(false);
+        }
+
+        private void ApplyPcLobbyLayout(GreedLastStateSnapshot snapshot, bool onboardingComplete)
+        {
+            titleText.enabled = false;
+            subtitleText.enabled = false;
+            bool canManage = snapshot.SaveLoadoutUnlocked || snapshot.FirstSaveCompleted;
+            bool candidate = snapshot.SaveLoadoutCandidateAvailable;
+            pcLobbyUnlockHint.text = candidate ? "후보를 슬롯에 저장하면 무한 런을 준비할 수 있습니다."
+                : canManage ? "저장 조합으로 무한 런에 진입합니다."
+                : "일반 런 탈출 후 조합을 저장하면 무한 런이 열립니다.";
+
+            SetPcLobbyRow(normalRunButton.transform, 0.089f, 0.446f, 0.635f, 108f);
+            SetPcLobbyRow(practiceRunButton.transform, 0.089f, 0.446f, 0.55f, 95f);
+            SetPcLobbyRow(infiniteButton.transform, 0.089f, 0.446f, 0.445f, 94f);
+            SetPcLobbyRow(saveLoadoutButton.transform, 0.089f, 0.446f, 0.370f, 94f);
+            SetPcLobbyRow(profileButton.transform, 0.089f, 0.205f, 0.198f, 72f);
+            SetPcLobbyRow(growthButton.transform, 0.209f, 0.325f, 0.198f, 72f);
+            SetPcLobbyRow(infiniteRecordButton.transform, 0.329f, 0.446f, 0.198f, 72f);
+            SetPcLobbyRow(lobbyQuitButton.transform, 0.089f, 0.280f, 0.139f, 66f);
+
+            if (!onboardingComplete && !candidate)
+                SetButtonLabel(normalRunButton, "일반 런 · 약 1분", " (Enter)");
+            SetButtonLabel(practiceRunButton, "기초 연습 · 함정 3개");
+            if (candidate)
+                SetButtonLabel(infiniteButton, "무한 런 · 후보 저장 후");
+            else if (!canManage)
+                SetButtonLabel(infiniteButton, "무한 런 · 첫 저장 후");
+            else if (snapshot.InfiniteUnlocked && BuildLobbyInfiniteButtonLabel(snapshot, string.Empty) == "무한")
+            {
+                string slot = BuildSelectedSaveSlotButtonSummary(snapshot).Trim();
+                SetButtonLabel(infiniteButton, slot.Length == 0 ? "무한 런" : "무한 런 " + slot);
+            }
+            if (!canManage && !candidate)
+                SetButtonLabel(saveLoadoutButton, "저장 조합 · 첫 탈출 후");
+
+            SetButtonTone(practiceRunButton, ButtonNormalColor, ButtonHighlightedColor, ButtonPressedColor);
+            if (candidate)
+                SetButtonTone(saveLoadoutButton, ButtonConfirmColor, ButtonHighlightedColor, ButtonConfirmPressedColor);
+            else if (!onboardingComplete)
+                SetButtonTone(normalRunButton, ButtonConfirmColor, ButtonHighlightedColor, ButtonConfirmPressedColor);
+
+            if (!menuDetailScroll.gameObject.activeSelf && !string.IsNullOrWhiteSpace(detailText.text))
+                SetPcLobbyRow(detailText.rectTransform, 0.53f, 0.95f, 0.80f, 294f);
+        }
+
+        private static void SetPcLobbyRow(Transform item, float left, float right, float y, float height)
+        {
+            var rect = (RectTransform)item;
+            rect.anchorMin = new Vector2(left, y);
+            rect.anchorMax = new Vector2(right, y);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(0f, height);
+            rect.anchoredPosition = Vector2.zero;
         }
 
         public void RenderRun(GreedLastRunSnapshot snapshot)
@@ -17930,8 +18025,11 @@ namespace GreedLast
             // Native OnEnable binds the scrollbar only when its scroll axis is already enabled.
             menuDetailScroll.vertical = true;
             menuDetailScroll.gameObject.SetActive(true);
-            SetAnchored(menuDetailScroll.GetComponent<RectTransform>(), 0.5f, choices || lobbyNotice ? 0.62f : 0.55f,
-                1800f, choices || lobbyNotice ? 440f : preparing ? 720f : 850f);
+            if (lobbyNotice && pcLobbyPanel != null && pcLobbyPanel.activeSelf)
+                SetPcLobbyRow(menuDetailScroll.transform, 0.53f, 0.95f, 0.80f, 294f);
+            else
+                SetAnchored(menuDetailScroll.GetComponent<RectTransform>(), 0.5f, choices || lobbyNotice ? 0.62f : 0.55f,
+                    1800f, choices || lobbyNotice ? 440f : preparing ? 720f : 850f);
             detailText.transform.SetParent(menuDetailScroll.viewport, false);
             detailText.fontSize = records ? 42 : 38;
             detailText.alignment = TextAnchor.UpperLeft;
@@ -27441,6 +27539,7 @@ namespace GreedLast
             CreateTemplePreview(rootPanel.transform);
             CreateHealthDangerEdges(rootPanel.transform);
             CreateAudio();
+            if (IsWindowsDesktop && Application.isPlaying) CreatePcLobby(rootPanel.transform);
 
             titleText = CreateText(rootPanel.transform, "Title", "GREED LAST", 72, TextAnchor.MiddleCenter, FontStyle.Bold);
             SetAnchored(titleText.rectTransform, 0.5f, 0.82f, 900f, 110f);
@@ -31910,6 +32009,11 @@ namespace GreedLast
 
         private void CreatePrototypeRunCorridorBackdrop(Transform parent)
         {
+            pcLobbyBackdrop = CreateRect("PcLobbyCorridor", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero)
+                .AddComponent<RawImage>();
+            pcLobbyBackdrop.raycastTarget = false;
+            pcLobbyBackdrop.enabled = false;
+
             Texture2D texture = Resources.Load<Texture2D>("GreedLast/PrototypeRunCorridor");
             if (texture == null)
             {
@@ -31946,12 +32050,24 @@ namespace GreedLast
 
         private void UpdatePrototypeRunCorridorBackdrop()
         {
+            bool lobby = pcLobbyPanel != null && pcLobbyPanel.activeSelf;
+            bool visible = ShouldShowPrototypeRunCorridorBackdrop(runModeActive, hasRunSnapshot);
+            if ((lobby || visible) && IsWindowsDesktop && !runCorridorCreationAttempted)
+            {
+                runCorridorCreationAttempted = true;
+                runCorridor = GreedLastRunCorridor.Create();
+            }
+            pcLobbyBackdrop.enabled = lobby && runCorridor != null;
+            if (pcLobbyBackdrop.enabled)
+            {
+                runCorridor.RenderLobby(Screen.width, Screen.height);
+                pcLobbyBackdrop.texture = runCorridor.Texture;
+            }
             if (prototypeRunCorridorBackdrop == null || prototypeRunCorridorBackdropCanvasGroup == null)
             {
                 return;
             }
 
-            bool visible = ShouldShowPrototypeRunCorridorBackdrop(runModeActive, hasRunSnapshot);
             if (!visible) SetRunCorridorVisible(false);
             if (visible && !prototypeRunCorridorBackdrop.gameObject.activeSelf)
             {
@@ -32021,11 +32137,6 @@ namespace GreedLast
                     rotationReadiness,
                     motionComfortEnabled));
 
-            if (visible && IsWindowsDesktop && !runCorridorCreationAttempted)
-            {
-                runCorridorCreationAttempted = true;
-                runCorridor = GreedLastRunCorridor.Create();
-            }
             if (visible && runCorridor != null)
             {
                 RunnerBodyMotion motion = !latestRunSnapshot.Paused && !latestRunSnapshot.CountdownActive

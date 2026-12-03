@@ -581,7 +581,45 @@ namespace GreedLast.PlayerChecks
                 Require(EmptySlots() && Count("normalClearCount") == 0 && Count("infiniteRunCount") == 0
                     && !backend.HasSaveLoadoutCandidate, "The render control must precede progression checks.");
                 var frames = new List<Frame>();
+                GreedLastRuntimeUi lobbyUi = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+                Button normal = Read<Button>(lobbyUi, "normalRunButton");
+                Button practice = Read<Button>(lobbyUi, "practiceRunButton");
+                Button infinite = Read<Button>(lobbyUi, "infiniteButton");
+                Button save = Read<Button>(lobbyUi, "saveLoadoutButton");
+                Require(PlayerPrefs.GetInt("GreedLast.Onboarding.PracticeCompleted", 0) == 0
+                    && normal.gameObject.activeInHierarchy && normal.IsInteractable()
+                    && practice.gameObject.activeInHierarchy && practice.IsInteractable()
+                    && infinite.gameObject.activeInHierarchy && !infinite.IsInteractable()
+                    && save.gameObject.activeInHierarchy && !save.IsInteractable(),
+                    "A fresh PC lobby must offer normal and practice separately and show the two locked modes.");
                 yield return CaptureFrame("lobby", frames);
+                RawImage entrance = Read<RawImage>(lobbyUi, "pcLobbyBackdrop");
+                Require(entrance.isActiveAndEnabled && entrance.texture is RenderTexture,
+                    "The PC lobby must render its entrance from the actual 3D corridor.");
+                Require((bool)Call(app, "TryHandlePrimaryKeyboardChannelFrame", true, GreedLastRunChannel.None)
+                    && state.CurrentState == GreedLastScreenState.RunCoreTest && !core.IsPracticeRun
+                    && RunState().ChoiceKind == GreedLastChoiceKind.StartGift,
+                    "Enter from a fresh PC lobby must open the normal course and its real starting gift.");
+                // Discard the test entry before the start gift is chosen, without settling a run.
+                core.Exit();
+                state.SetLobbyReady(backend.LoadLobby());
+                practice.onClick.Invoke();
+                yield return WaitFor(() => core.IsPracticeRun && RunState().StartCountdownActive);
+                Call(app, "RequestReturnToLobby");
+                yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady);
+                Require(!core.IsPracticeComplete && PlayerPrefs.GetInt("GreedLast.Onboarding.PracticeCompleted", 0) == 0
+                    && normal.gameObject.activeInHierarchy && normal.IsInteractable()
+                    && state.CurrentDetail.StartsWith("기초연습을 종료했습니다.", StringComparison.Ordinal),
+                    "Leaving practice early must preserve incomplete practice and keep normal entry available.");
+                yield return CaptureFrame("lobby-after-aborted-practice", frames);
+                normal.onClick.Invoke();
+                Require(state.CurrentState == GreedLastScreenState.RunCoreTest && !core.IsPracticeRun
+                    && RunState().ChoiceKind == GreedLastChoiceKind.StartGift,
+                    "Clicking normal after practice exit must open the actual normal starting gift.");
+                core.Exit();
+                state.SetLobbyReady(backend.LoadLobby());
+                Require(!backend.HasSaveLoadoutCandidate && EmptySlots() && Count("normalAbandonCount") == 0,
+                    "Inspecting the PC lobby and opening gift must preserve the empty progression baseline.");
                 Call(app, "RequestPracticeRun");
                 yield return WaitFor(() => core.IsPracticeRun && RunState().StartCountdownActive);
                 yield return CaptureFrame("opening", frames);

@@ -7,8 +7,8 @@ namespace GreedLast
 {
     internal sealed class GreedLastCorridorRunner : IDisposable
     {
-        private const float StrideMeters = 2.32f;
-        private const float GroundShare = 0.34f;
+        private const float StrideMeters = 2.18f;
+        private const float GroundShare = 0.36f;
 
         private readonly Transform root;
         private readonly Mesh mesh;
@@ -172,15 +172,17 @@ namespace GreedLast
             material.SetVector(RunnerCourse, new Vector4(sideStep, height, distance, 0f));
 
             float stride = running ? 1f - Mathf.Max(jump, slide) : 0f;
-            float swing = Mathf.Cos((phase - 0.04f) * Mathf.PI * 2f) * stride;
-            float strideDip = (0.075f + Mathf.Cos((phase - 0.10f) * Mathf.PI * 4f) * 0.036f) * stride;
-            hips.localPosition = restHips + new Vector3(swing * 0.027f,
+            float swing = Mathf.Cos((phase - 0.025f) * Mathf.PI * 2f) * stride;
+            float weightShift = Mathf.Cos((phase - 0.17f) * Mathf.PI * 2f) * stride;
+            float strideDip = (0.075f + Mathf.Cos((phase - 0.085f) * Mathf.PI * 4f) * 0.022f) * stride;
+            hips.localPosition = restHips + new Vector3(weightShift * 0.021f,
                 -strideDip - slide * 0.47f - stumble * 0.11f - Mathf.Abs(twist) * 0.10f - landing * 0.5f,
                 0.025f * stride - slide * 0.18f);
-            hips.localRotation = Quaternion.Euler(slide * -12f, swing * 8f + twist * 15f, -swing * 4f - twist * 8f);
-            spine.localRotation = Quaternion.Euler(15f + slide * 51f + stumble * 25f - jump * 16f,
-                -swing * 14f + twist * 35f, twist * -15f);
-            head.localRotation = Quaternion.Euler(-12f - slide * 25f, -twist * 31f, twist * 13f);
+            hips.localRotation = Quaternion.Euler(slide * -12f, swing * 6f + twist * 15f, -weightShift * 2.5f - twist * 8f);
+            spine.localRotation = Quaternion.Euler((running ? 13f : 4f) + slide * 51f + stumble * 25f - jump * 16f,
+                -swing * 10f + twist * 35f, weightShift * 2f - twist * 15f);
+            head.localRotation = Quaternion.Euler((running ? -10f : -3f) - slide * 25f,
+                swing * 2f - twist * 31f, twist * 13f);
             bool rightLeads = responseDirection > 0.01f;
             leftArm.Pose(-swing, stride, jump, slide, twist, stumble, leads: !rightLeads);
             rightArm.Pose(swing, stride, jump, slide, twist, stumble, leads: rightLeads);
@@ -266,15 +268,15 @@ namespace GreedLast
 
             internal void Pose(float swing, float stride, float jump, float slide, float twist, float stumble, bool leads)
             {
-                var upperDirection = new Vector3(side * (0.16f + 0.23f * Mathf.Abs(twist) + 0.40f * stumble),
-                    -0.89f + 0.37f * jump + 0.32f * slide, swing * 0.83f + jump * (leads ? 0.84f : -0.34f) - slide * 0.39f);
-                var forearmDirection = new Vector3(side * (0.18f + 0.16f * Mathf.Abs(twist)), -0.70f + 0.81f * stride
-                    + 0.76f * jump + 0.25f * slide + 0.39f * stumble + swing * 0.21f,
-                    0.39f + stride * 0.53f + 0.39f * slide + 0.15f * jump + swing * 0.21f);
+                var upperDirection = new Vector3(side * (0.12f + 0.23f * Mathf.Abs(twist) + 0.40f * stumble),
+                    -0.93f + 0.37f * jump + 0.32f * slide, swing * 0.64f + jump * (leads ? 0.84f : -0.34f) - slide * 0.39f);
+                var forearmDirection = new Vector3(side * (0.03f + 0.16f * Mathf.Abs(twist)), -0.90f + 0.62f * stride
+                    + 0.76f * jump + 0.25f * slide + 0.39f * stumble + swing * 0.27f,
+                    0.19f + stride * 0.64f + 0.39f * slide + 0.15f * jump + swing * 0.26f);
                 Quaternion shoulderFrame = upper.parent.rotation;
                 upper.rotation = shoulderFrame * Quaternion.FromToRotation(restUpper, upperDirection);
                 elbow.rotation = shoulderFrame * Quaternion.FromToRotation(restForearm, forearmDirection);
-                wrist.localRotation = Quaternion.Euler(-9f * stride, 0f, side * (14f * stride + 9f * jump));
+                wrist.localRotation = Quaternion.Euler(-5f * stride, 0f, side * (8f * stride + 9f * jump));
             }
         }
 
@@ -300,6 +302,7 @@ namespace GreedLast
             internal void Pose(float phase, bool running, float jump, float slide, float twist, bool rear)
             {
                 float travel = StrideMeters * GroundShare;
+                float contact = Mathf.InverseLerp(0f, GroundShare, phase);
                 float swing = Mathf.InverseLerp(GroundShare, 1f, phase);
                 // The swing matches the planted foot's speed at lift-off and contact.
                 float swingSpeed = -StrideMeters * (1f - GroundShare);
@@ -307,8 +310,17 @@ namespace GreedLast
                 float reach = phase < GroundShare ? travel * 0.5f - phase * StrideMeters
                     : Mathf.SmoothStep(-travel * 0.5f, travel * 0.5f, swing) + edgeSpeed;
                 float swingArc = Mathf.Sin(swing * Mathf.PI);
-                float lift = swingArc * swingArc * 0.29f;
-                var target = bindFoot + new Vector3(0f, running ? lift : 0f, running ? reach : 0f);
+                float lift = swingArc * swingArc * Mathf.Lerp(0.30f, 0.22f, swing);
+                float footPitch = phase < GroundShare
+                    ? Mathf.SmoothStep(-11f, 0f, contact / 0.20f)
+                        + Mathf.SmoothStep(0f, 21f, (contact - 0.56f) / 0.44f)
+                    : Mathf.SmoothStep(21f, -11f, swing);
+                if (!running) footPitch = 0f;
+                var target = bindFoot + new Vector3(running ? -Mathf.Sign(bindFoot.x) * 0.037f : 0f,
+                    running ? lift : 0f, running ? reach : 0f);
+                // Roll around the sandal's contact point so the ankle follows the heel strike and toe-off.
+                Vector3 sole = new Vector3(0f, -bindFoot.y, footPitch > 0f ? 0.145f : -0.064f);
+                target += sole - Quaternion.Euler(footPitch, 0f, 0f) * sole;
                 target = Vector3.Lerp(target, bindFoot + new Vector3(0f, rear ? 0.15f : 0.27f, rear ? -0.37f : 0.30f), jump);
                 target = Vector3.Lerp(target, bindFoot + new Vector3(0f, 0f, rear ? -0.24f : 0.57f), slide);
                 target.x -= twist * (0.14f - swingArc * 0.08f);
@@ -322,7 +334,6 @@ namespace GreedLast
                 Vector3 knee = hip + axis * along + kneeForward * bend;
                 thigh.rotation = root.rotation * Quaternion.FromToRotation(bindThigh, knee - hip);
                 shin.rotation = root.rotation * Quaternion.FromToRotation(bindShin, hip + axis * span - knee);
-                float footPitch = running ? Mathf.Sin(swing * Mathf.PI * 2f) * swingArc * 26f : 0f;
                 footPitch = Mathf.Lerp(footPitch, rear ? 24f : -15f, jump);
                 footPitch = Mathf.Lerp(footPitch, rear ? 0f : -10f, slide);
                 foot.rotation = root.rotation * Quaternion.Euler(footPitch, twist * 9f, 0f);

@@ -44,6 +44,7 @@ namespace GreedLast
         private float renderedResponse;
         private float renderedRetrieval = -1f;
         private bool renderedRunning;
+        private bool renderedLobby;
         private bool trackingTurn;
         private bool turnWasPaused;
         private string turnPatternId;
@@ -166,6 +167,17 @@ namespace GreedLast
         internal void Render(GreedLastRunSnapshot run, float roll, int width, int height,
             bool running, GreedLastAvoidanceType response, float responseProgress, float responseDirection, bool missed)
         {
+            RenderFrame(run, roll, width, height, running, response, responseProgress, responseDirection, missed, lobby: false);
+        }
+
+        internal void RenderLobby(int width, int height)
+        {
+            RenderFrame(default, 0f, width, height, false, GreedLastAvoidanceType.None, 0f, 0f, false, lobby: true);
+        }
+
+        private void RenderFrame(GreedLastRunSnapshot run, float roll, int width, int height, bool running,
+            GreedLastAvoidanceType response, float responseProgress, float responseDirection, bool missed, bool lobby)
+        {
             width = Mathf.Max(1, width);
             height = Mathf.Max(1, height);
             float scale = Mathf.Min(1f, Mathf.Min(1600f / width, 900f / height));
@@ -186,26 +198,32 @@ namespace GreedLast
                 camera.aspect = (float)width / height;
             }
 
-            float distance = Mathf.Max(0f, run.Distance);
+            bool changedView = renderedLobby != lobby;
+            if (changedView)
+            {
+                route.Clear();
+                trackingTurn = false;
+            }
+            float distance = lobby ? 23.75f : Mathf.Max(0f, run.Distance);
             bool routeChanged = UpdateRoute(run, distance);
-            bool trapChanged = RefreshTraps(run, distance);
+            bool trapChanged = RefreshTraps(run, distance, changedView);
             float retrieval = run.Phase == GreedLastRunPhase.CoreRetrieve && run.StartCountdownActive
                 ? 1f - Mathf.Clamp01(run.StartCountdownRemainingSeconds / GreedLastRunCore.StartCountdownSeconds) : -1f;
             bool freezeRunner = renderedDistance >= 0f && distance >= renderedDistance
                 && (run.Paused || run.ResumeCountdownActive);
             bool poseChanged = runnerModel != null && !freezeRunner
-                && (distance != renderedDistance || renderedRunning != running || renderedResponse != responseProgress);
-            if (!targetChanged && distance == renderedDistance && roll == renderedRoll
+                && (changedView || distance != renderedDistance || renderedRunning != running || renderedResponse != responseProgress);
+            if (!targetChanged && !changedView && distance == renderedDistance && roll == renderedRoll
                 && !trapChanged && !routeChanged && !poseChanged && renderedRetrieval == retrieval) return;
             int newFirst = Mathf.FloorToInt((distance - CameraFollowDistance) / ModuleLength) - 1;
-            if (newFirst != firstModule || routeChanged)
+            if (newFirst != firstModule || routeChanged || changedView)
             {
                 route.ForgetBefore(newFirst * ModuleLength);
                 for (int i = 0; i < modules.Length; i++) PlaceModule(i, newFirst + i);
                 firstModule = newFirst;
             }
 
-            Vector3 eye = route.Sample(distance - CameraFollowDistance).Position;
+            Vector3 eye = route.Sample(distance - (lobby ? 3.95f : CameraFollowDistance)).Position;
             RunRoute.Pose runner = route.Sample(distance);
             bool retrieving = retrieval >= 0f && retrieval < 0.94f;
             if (resonanceCore.gameObject.activeSelf != retrieving) resonanceCore.gameObject.SetActive(retrieving);
@@ -226,7 +244,8 @@ namespace GreedLast
             }
             RunnerHeading = Mathf.DeltaAngle(0f, runner.Rotation.eulerAngles.y);
             Vector3 ahead = route.Sample(distance + 1.6f).Position;
-            camera.transform.localPosition = eye + Vector3.up * CameraHeight;
+            Vector3 composeOffset = lobby ? Vector3.left * Mathf.Min(1.3f, camera.aspect * 0.82f) : Vector3.zero;
+            camera.transform.localPosition = eye + Vector3.up * CameraHeight + composeOffset;
             camera.transform.localRotation = Quaternion.LookRotation(ahead - eye) * Quaternion.Euler(6.7f, 0f, -roll);
             RunnerGroundViewport = camera.WorldToViewportPoint(stage.transform.TransformPoint(runner.Position));
             // Use the course clock so the flames freeze and resume with the run.
@@ -235,6 +254,7 @@ namespace GreedLast
             renderedDistance = distance;
             renderedRoll = roll;
             renderedRetrieval = retrieval;
+            renderedLobby = lobby;
         }
 
         private bool UpdateRoute(GreedLastRunSnapshot run, float distance)
@@ -318,10 +338,10 @@ namespace GreedLast
             filter.sharedMesh = curved;
         }
 
-        private bool RefreshTraps(GreedLastRunSnapshot run, float distance)
+        private bool RefreshTraps(GreedLastRunSnapshot run, float distance, bool clearStage)
         {
             WorldTrap selected = run.ActivePattern ? SelectTrap(run) : null;
-            bool clearPassedTraps = distance < renderedDistance || run.ChoiceActive || run.StartCountdownActive;
+            bool clearPassedTraps = clearStage || distance < renderedDistance || run.ChoiceActive || run.StartCountdownActive;
             return RefreshTrapSet(traps, selected, run, distance, clearPassedTraps)
                 | RefreshTrapSet(courseTraps, selected, run, distance, clearPassedTraps);
         }

@@ -420,7 +420,7 @@ try {
         $report.PlayerLogChecks += Assert-CleanPlayerLog $renderLog
         $renderPath = Join-Path $root 'render.json'
         $render = Get-Content -LiteralPath $renderPath -Raw | ConvertFrom-Json
-        $expectedFrames = @('lobby','opening','trap','paused','resume-countdown','resumed-trap','practice-good-feedback',
+        $expectedFrames = @('lobby','lobby-after-aborted-practice','opening','trap','paused','resume-countdown','resumed-trap','practice-good-feedback',
             'practice-between-traps','practice-center','practice-exact-feedback','practice-right','practice-result',
             'normal-start-gift','normal-trap-far','normal-trap-approach-1','normal-trap-approach-2','normal-trap-approach-3',
             'normal-trap-approach-4','normal-trap-approach-5','normal-trap-near','normal-trap-contact',
