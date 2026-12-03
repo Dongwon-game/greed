@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.UI;
@@ -814,7 +815,35 @@ namespace GreedLast.PlayerChecks
                     Require(finishFrames.Count == 4 && RunState().EscapeSucceeded
                         && RunState().CoreRetrieved && RunState().MissCount == 0,
                         "The render must reach escape and clear without losing the earlier choice frames or taking a miss.");
-                    yield return CaptureFrame("finish-clear", finishFrames);
+                    var clearUi = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+                    var corridor = Read<GreedLastRunCorridor>(clearUi, "runCorridor");
+                    var clearPanel = Read<GameObject>(clearUi, "pcClearPanel");
+                    var saveAction = Read<Button>(clearUi, "nextPatternButton");
+                    var skipAction = Read<Button>(clearUi, "returnLobbyButton");
+                    var clearTitle = Read<Text>(clearUi, "pcClearTitle");
+                    var clearScore = Read<Text>(clearUi, "pcClearScore");
+                    var clearSummary = Read<Text>(clearUi, "pcClearSummary");
+                    var clearHint = Read<Text>(clearUi, "pcClearSaveHint");
+                    GreedLastRunSnapshot terminal = RunState();
+                    Require(clearPanel.activeInHierarchy && clearTitle.text == "탈출 성공"
+                        && clearScore.text == terminal.Score.ToString("N0") + "점"
+                        && clearSummary.text.Contains("정확 " + terminal.SuccessCount, StringComparison.Ordinal)
+                        && clearHint.text.Contains("무한 런", StringComparison.Ordinal)
+                        && saveAction.transform.parent == clearPanel.transform && saveAction.IsInteractable()
+                        && skipAction.transform.parent == clearPanel.transform && skipAction.IsInteractable()
+                        && !Read<Text>(clearUi, "detailText").enabled,
+                        "The first clear must display its real result, save unlock and both actions together.");
+                    yield return WaitFor(() => Read<float>(corridor, "renderedClearBlend") >= 1f);
+                    var runner = Read<GreedLastCorridorRunner>(corridor, "runnerModel");
+                    var displayedTraps = Read<Array>(corridor, "traps").Cast<object>()
+                        .Concat(Read<Array>(corridor, "courseTraps").Cast<object>());
+                    Require(runner != null && Mathf.Abs(Read<Transform>(runner, "root").localPosition.y) < 0.01f
+                        && corridor.RunnerGroundViewport.x > 0.53f
+                        && !displayedTraps.Any(trap => Read<Transform>(trap, "Root").gameObject.activeSelf)
+                        && RunState().Distance == terminal.Distance && RunState().Score == terminal.Score
+                        && !backend.HasSaveLoadoutCandidate && Count("normalClearCount") == 0,
+                        "The result camera must settle the runner and remove spent traps without advancing or settling gameplay.");
+                    yield return CaptureFrame("finish-clear", finishFrames, settleSeconds: 0f);
                 }
                 result.terminalBeforeQuit = true;
                 GreedLastRunRecord record = core.CreateRunRecord();

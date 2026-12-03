@@ -16028,6 +16028,13 @@ namespace GreedLast
         private RawImage pcLobbyBackdrop;
         private GameObject pcLobbyPanel;
         private Text pcLobbyUnlockHint;
+        private GameObject pcClearPanel;
+        private Text pcClearTitle;
+        private Text pcClearScore;
+        private Text pcClearSummary;
+        private Text pcClearSaveHint;
+        private float pcClearStartedAt;
+        private bool firstSaveCompleted;
         private bool runCorridorCreationAttempted;
         private RectTransform runnerPresentationRoot;
         private CanvasGroup runDepthDecoration;
@@ -17089,6 +17096,8 @@ namespace GreedLast
         {
             EnsureUi();
             pendingSaveCandidate = snapshot.SaveLoadoutCandidateAvailable;
+            firstSaveCompleted = snapshot.FirstSaveCompleted;
+            if (pcClearPanel != null) pcClearPanel.SetActive(false);
             ClearLanePointerHolds();
             if (runModeActive && snapshot.State != GreedLastScreenState.RunCoreTest
                 && snapshot.State != GreedLastScreenState.InfiniteRun)
@@ -17484,11 +17493,7 @@ namespace GreedLast
 
         private void CreatePcLobby(Transform parent)
         {
-            pcLobbyPanel = CreateRect("PcLobbyPanel", parent, new Vector2(0.055f, 0.095f),
-                new Vector2(0.48f, 0.93f), new Vector2(0.5f, 0.5f), Vector2.zero);
-            Image plate = pcLobbyPanel.AddComponent<Image>();
-            plate.color = new Color32(16, 24, 26, 236);
-            plate.raycastTarget = false;
+            pcLobbyPanel = CreatePcScenePanel(parent, "PcLobbyPanel");
 
             Transform panel = pcLobbyPanel.transform;
             Text brand = CreateText(panel, "Brand", "GREED LAST", 105, TextAnchor.MiddleLeft, FontStyle.Bold);
@@ -17508,6 +17513,33 @@ namespace GreedLast
             pcLobbyUnlockHint.color = new Color32(229, 222, 202, 255);
             SetPcLobbyRow(pcLobbyUnlockHint.rectTransform, 0.08f, 0.92f, 0.205f, 114f);
             pcLobbyPanel.SetActive(false);
+        }
+
+        private void CreatePcClearResult(Transform parent)
+        {
+            pcClearPanel = CreatePcScenePanel(parent, "PcClearPanel");
+            Transform panel = pcClearPanel.transform;
+            pcClearTitle = CreateText(panel, "ClearTitle", string.Empty, 96, TextAnchor.MiddleLeft, FontStyle.Bold);
+            pcClearTitle.color = new Color32(252, 228, 176, 255);
+            SetPcLobbyRow(pcClearTitle.rectTransform, 0.08f, 0.92f, 0.86f, 144f);
+            pcClearScore = CreateText(panel, "ClearScore", string.Empty, 94, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SetPcLobbyRow(pcClearScore.rectTransform, 0.08f, 0.92f, 0.705f, 134f);
+            pcClearSummary = CreateText(panel, "ClearSummary", string.Empty, 49, TextAnchor.UpperLeft, FontStyle.Normal);
+            SetPcLobbyRow(pcClearSummary.rectTransform, 0.08f, 0.92f, 0.54f, 235f);
+            pcClearSaveHint = CreateText(panel, "ClearSaveHint", string.Empty, 42, TextAnchor.MiddleLeft, FontStyle.Normal);
+            pcClearSaveHint.color = new Color32(229, 222, 202, 255);
+            SetPcLobbyRow(pcClearSaveHint.rectTransform, 0.08f, 0.92f, 0.345f, 122f);
+            pcClearPanel.SetActive(false);
+        }
+
+        private static GameObject CreatePcScenePanel(Transform parent, string name)
+        {
+            GameObject panel = CreateRect(name, parent, new Vector2(0.055f, 0.095f),
+                new Vector2(0.48f, 0.93f), new Vector2(0.5f, 0.5f), Vector2.zero);
+            Image plate = panel.AddComponent<Image>();
+            plate.color = new Color32(16, 24, 26, 236);
+            plate.raycastTarget = false;
+            return panel;
         }
 
         private void ApplyPcLobbyLayout(GreedLastStateSnapshot snapshot, bool onboardingComplete)
@@ -17564,11 +17596,16 @@ namespace GreedLast
         private static void SetPcLobbyModeButton(Button button, float y, float height, int fontSize)
         {
             SetPcLobbyRow(button.transform, 0.089f, 0.446f, y, height);
+            SetPcPanelButtonLabelLayout(button, fontSize, TextAnchor.MiddleLeft, 42f);
+        }
+
+        private static void SetPcPanelButtonLabelLayout(Button button, int fontSize, TextAnchor alignment, float inset)
+        {
             SetButtonFontSize(button, fontSize);
-            Text label = button.GetComponentInChildren<Text>();
-            label.alignment = TextAnchor.MiddleLeft;
-            label.rectTransform.offsetMin = new Vector2(42f, 0f);
-            label.rectTransform.offsetMax = new Vector2(-42f, 0f);
+            Text label = button.GetComponentInChildren<Text>(true);
+            label.alignment = alignment;
+            label.rectTransform.offsetMin = new Vector2(inset, 0f);
+            label.rectTransform.offsetMax = new Vector2(-inset, 0f);
         }
 
         private static void SetPcLobbyRow(Transform item, float left, float right, float y, float height)
@@ -17751,6 +17788,44 @@ namespace GreedLast
             }
             ApplyStoppedRunPresentation(snapshot);
             ApplyDevCleanView();
+            ApplyPcClearResult(snapshot, normalClearReady);
+        }
+
+        private void ApplyPcClearResult(GreedLastRunSnapshot snapshot, bool normalClearReady)
+        {
+            if (pcClearPanel == null) return;
+            if (!normalClearReady)
+            {
+                if (pcClearPanel.activeSelf)
+                {
+                    pcClearPanel.SetActive(false);
+                    titleText.enabled = true;
+                }
+                return;
+            }
+
+            if (!pcClearPanel.activeSelf)
+            {
+                pcClearStartedAt = Time.unscaledTime;
+                pcClearPanel.SetActive(true);
+            }
+            titleText.enabled = false;
+            detailText.enabled = false;
+            pcClearTitle.text = snapshot.RefillRun ? "보충 런 완료" : "탈출 성공";
+            pcClearScore.text = snapshot.Score.ToString("N0") + "점";
+            pcClearSummary.text = snapshot.Distance.ToString("0.0") + "m · 최대 콤보 " + snapshot.MaxCombo
+                + "\n정확 " + snapshot.SuccessCount + " · Good " + snapshot.GoodCount + " · Miss " + snapshot.MissCount
+                + (string.IsNullOrEmpty(snapshot.ActiveChoiceProfile) ? string.Empty : "\n" + snapshot.ActiveChoiceProfile);
+            pcClearSaveHint.text = firstSaveCompleted
+                ? "기프트 조합을 슬롯에 저장할 수 있습니다."
+                : "조합을 저장하면 무한 런이 열립니다.";
+            SetRunMenuButtonParent(nextPatternButton, pcClearPanel.transform);
+            SetRunMenuButtonParent(returnLobbyButton, pcClearPanel.transform);
+            SetPcLobbyRow(nextPatternButton.transform, 0.08f, 0.92f, 0.223f, 108f);
+            SetPcLobbyRow(returnLobbyButton.transform, 0.08f, 0.92f, 0.122f, 86f);
+            SetPcPanelButtonLabelLayout(nextPatternButton, 54, TextAnchor.MiddleLeft, 42f);
+            SetPcPanelButtonLabelLayout(returnLobbyButton, 43, TextAnchor.MiddleLeft, 42f);
+            SetButtonTone(returnLobbyButton, new Color32(218, 202, 168, 255), ButtonHighlightedColor, ButtonPressedColor);
         }
 
         private void UpdateRunDebugButtonLabels(GreedLastRunSnapshot snapshot)
@@ -18821,9 +18896,15 @@ namespace GreedLast
 
         private void SetRunMenuButtonLayout(bool pauseMenu)
         {
+            bool leavingClearLayout = pcClearPanel != null && nextPatternButton.transform.parent == pcClearPanel.transform;
             Transform buttonParent = pauseMenu ? pauseMenuPanel.transform : rootPanel.transform;
             SetRunMenuButtonParent(nextPatternButton, buttonParent);
             SetRunMenuButtonParent(returnLobbyButton, buttonParent);
+            if (leavingClearLayout)
+            {
+                SetPcPanelButtonLabelLayout(nextPatternButton, 33, TextAnchor.MiddleCenter, 0f);
+                SetPcPanelButtonLabelLayout(returnLobbyButton, 33, TextAnchor.MiddleCenter, 0f);
+            }
             SetRunMenuButtonParent(rotationTiltButton, buttonParent);
             SetRunMenuButtonParent(hapticsButton, buttonParent);
             SetRunMenuButtonParent(motionComfortButton, buttonParent);
@@ -27569,7 +27650,11 @@ namespace GreedLast
             CreateTemplePreview(rootPanel.transform);
             CreateHealthDangerEdges(rootPanel.transform);
             CreateAudio();
-            if (IsWindowsDesktop && Application.isPlaying) CreatePcLobby(rootPanel.transform);
+            if (IsWindowsDesktop && Application.isPlaying)
+            {
+                CreatePcLobby(rootPanel.transform);
+                CreatePcClearResult(rootPanel.transform);
+            }
 
             titleText = CreateText(rootPanel.transform, "Title", "GREED LAST", 72, TextAnchor.MiddleCenter, FontStyle.Bold);
             SetAnchored(titleText.rectTransform, 0.5f, 0.82f, 900f, 110f);
@@ -32171,12 +32256,16 @@ namespace GreedLast
             {
                 RunnerBodyMotion motion = !latestRunSnapshot.Paused && !latestRunSnapshot.CountdownActive
                     && !latestRunSnapshot.ChoiceActive ? SampleRunnerBodyMotion(Time.unscaledTime) : default;
-                runCorridor.Render(latestRunSnapshot, rect.localEulerAngles.z, Screen.width, Screen.height, advancing,
+                bool clear = pcClearPanel != null && pcClearPanel.activeSelf;
+                float clearBlend = clear ? Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - pcClearStartedAt) / 0.62f) : 0f;
+                float roll = Mathf.LerpAngle(rect.localEulerAngles.z, 0f, clearBlend);
+                runCorridor.Render(latestRunSnapshot, roll, Screen.width, Screen.height, advancing,
                     (GreedLastAvoidanceType)motion.Type, motion.Progress,
                     motion.Channel == GreedLastRunChannel.Center ? 0f : motion.Direction,
-                    motion.Stumbles);
+                    motion.Stumbles, clearBlend);
                 runCorridorImage.texture = runCorridor.Texture;
-                float brightness = latestRunSnapshot.Paused || (latestRunSnapshot.Stopped && !IsPracticeFinishMotionVisible())
+                float brightness = clear ? Mathf.Lerp(1f, 0.88f, clearBlend)
+                    : latestRunSnapshot.Paused || (latestRunSnapshot.Stopped && !IsPracticeFinishMotionVisible())
                     ? 0.62f : latestRunSnapshot.ChoiceActive ? 0.76f : 1f;
                 runCorridorImage.color = new Color(brightness, brightness, brightness, 1f);
                 SetRunCorridorVisible(true);
