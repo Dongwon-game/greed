@@ -1,5 +1,13 @@
 # Greed Last 프로토타입 과거 확인 기록
 
+## 2026-12-03 Unity Hub 목록과 실제 에디터 버전
+
+Hub 4.0.2의 현재 프로젝트 목록에는 같은 이름 `greed`가 두 개 있었다. 별표가 붙은 OneDrive 플레이 사본은 `de94aff`이고, 이전 복구 사본 `Documents/Codex/2026-11-04/so-x20/outputs/greed`는 `21b4722`였다. 당시 `projects-v1.json`은 이전 이름으로 OneDrive 항목만 담고 있었고, 현재 Hub의 `hub.db` 프로젝트 목록을 읽었을 때 스크린샷과 같은 두 항목을 확인했다.
+
+최근 사용자 에디터 로그는 12월 2일에 OneDrive 경로를 열어 임시 백업 씬을 로드한 기록이다. OneDrive 소스와 사암·청동 자산은 최종 버전과 일치했고, 임포트 전 DLL은 12월 1일에 빌드됐으며 최신 수호상과 그림자 코드를 포함하지 않았다. 닫힌 OneDrive 폴더를 Unity `6000.4.3f1`의 숨김 배치로 다시 임포트해 종료 코드 0과 새 DLL 안의 `BuildSeatedGuardian`·`ShadowCenter`를 확인했다. 로그는 `Logs/HubProjectRefresh/1d6178b8d8ad4c73bab3231c420514b2/import.log`다. 추적 파일과 복구 파일 10개 해시는 일치했고 시험 에디터는 종료했다. 시작 씬은 `Assets/Scenes/GreedLast_Boot.unity`다. 12월 3일에는 에디터의 사용자 저장으로 실제 Play를 실행하지 않았다.
+
+사용자 승인 범위인 Hub 목록에서만 OneDrive 항목을 **Greed - PC 플레이**로 표시하고, 이전 복구 항목을 목록에서 제거했다. 현재 Hub에 Greed 한 항목과 OneDrive 경로가 표시되는지, 두 디스크 사본의 Git HEAD가 유지되는지 확인했다. OneDrive의 별도 `Builds/PCReview-current.json`은 11월 4일 체험 실행본 `53c3c31`을 가리킨다. 현재 Hub 플레이 소스는 `de94aff`다.
+
 ## 2026-12-02 반실사 회랑의 사암·청동·그림자
 
 기준 `7dca64f`의 첫 왼쪽 칼날 근거리 화면은 `Logs/PlayerPersistenceChecks/b5e2eff22e3b4494bd025f3cf893a56d/frame-normal-twist-trap-near.png`의 27.38m다. `da4be78`에서 돌판 크기와 모서리, 사암·청동 면 재질, 검은 수호상과 청록 기둥 장식, 천장 빛과 공기, 주자의 자세를 따르는 바닥 그림자와 허리 천을 조정했다. [제작 기록과 생성 재질](ArtDrafts/PyramidRunner-3D.md#반실사-회랑의-재질과-빛)

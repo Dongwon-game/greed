@@ -8,7 +8,9 @@
 
 Unity Hub 즐겨찾기의 **Greed - PC 플레이**와 GitHub Desktop의 플레이 사본은 이 폴더다. Unity 버전은 6000.4.3f1이다. 시작 장면은 `Assets/Scenes/GreedLast_Boot.unity`다.
 
-이전 복구 사본 `C:\Users\ehddn\Documents\Codex\2026-11-04\so-x20\outputs\greed`는 디스크에 보존했다. 2026-11-27 Unity Hub 목록에서 이 중복 항목만 제거했다. Codex의 연결된 작업 사본에서 변경한 코드는 별도 체크아웃에 생긴다. Unity에서 플레이할 변경을 인계할 때는 편집기가 닫힌 상태에서 OneDrive 폴더를 검증 커밋으로 fast-forward 하고, 그 폴더의 실제 HEAD를 확인한다.
+이전 복구 사본 `C:\Users\ehddn\Documents\Codex\2026-11-04\so-x20\outputs\greed`는 디스크에 보존했다. 11월 27일에 제거한 중복 항목이 Unity Hub 4.0.2 목록에 다시 나타나 12월 3일에 현재 Hub에서 목록 제거를 다시 했다. 별표가 붙은 OneDrive 항목은 **Greed - PC 플레이**로 표시한다.
+
+Codex의 연결된 작업 사본에서 변경한 코드는 별도 체크아웃에 생긴다. Unity에서 플레이할 변경을 인계할 때는 편집기가 닫힌 상태에서 OneDrive 폴더를 검증 커밋으로 fast-forward 하고 그 폴더의 실제 HEAD와 현재 임포트·컴파일 상태를 확인한다. Hub 4의 화면이나 실제 등록 상태에서 경로와 이름을 대조한다. Hub의 수정일과 로컬 Git 버전, 별도 Windows 배포 실행본의 버전을 각각 확인한다. [12월 3일 확인](GreedLast_Prototype_CheckHistory.md#2026-12-03-unity-hub-목록과-실제-에디터-버전)
 
 ## 자료
 
