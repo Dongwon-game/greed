@@ -17363,6 +17363,7 @@ namespace GreedLast
             if (saveDraftLike)
             {
                 bool canSaveCandidate = !infiniteLoadoutSelectLike && snapshot.SaveLoadoutCandidateAvailable;
+                bool pcCandidateSave = pcLobbyPanel != null && canSaveCandidate;
                 bool selectedSaveSlotUsable = IsSelectedSaveSlotUsable(snapshot);
                 bool saveDraftRefillAvailable = ShouldSaveDraftOfferRefill(
                     snapshot,
@@ -17375,20 +17376,20 @@ namespace GreedLast
                     snapshot.SaveSlotUsable,
                     snapshot.SaveSlotOccupied,
                     infiniteLoadoutSelectLike,
-                    canSaveCandidate);
-                SetButtonLabel(
-                    nextPatternButton,
-                    BuildSaveDraftPrimaryActionLabel(
-                        snapshot,
-                        infiniteLoadoutSelectLike,
-                        selectedSaveSlotUsable,
-                        canSaveCandidate,
-                        saveDraftRefillAvailable));
+                    canSaveCandidate,
+                    pcCandidateSave);
                 nextPatternButton.interactable = BuildSaveDraftPrimaryActionEnabled(
                     snapshot,
                     infiniteLoadoutSelectLike,
                     canSaveCandidate,
                     saveDraftRefillAvailable);
+                string primaryLabel = BuildSaveDraftPrimaryActionLabel(snapshot, infiniteLoadoutSelectLike,
+                    selectedSaveSlotUsable, canSaveCandidate, saveDraftRefillAvailable);
+                if (pcCandidateSave && selectedSaveSlotOccupied && nextPatternButton.interactable
+                    && !snapshot.SaveSlotOverwriteConfirmationPending && !snapshot.SaveLoadoutSkipConfirmationPending)
+                    primaryLabel = "S" + (snapshot.SelectedSaveSlotIndex + 1) + " 덮어쓰기 확인";
+                SetButtonLabel(nextPatternButton, primaryLabel,
+                    pcCandidateSave && nextPatternButton.interactable ? " (Enter)" : string.Empty);
                 SetButtonLabel(
                     returnLobbyButton,
                     BuildSaveDraftReturnActionLabel(snapshot, infiniteLoadoutSelectLike, canSaveCandidate));
@@ -17488,6 +17489,9 @@ namespace GreedLast
             ApplyButtonTones(snapshot, saveDraftLike);
             ApplyMenuDetailLayout(snapshot);
             ApplyDevCleanView();
+            if (pcLobbyPanel != null && saveDraftConfirmLike && snapshot.SaveLoadoutCandidateAvailable
+                && snapshot.SaveSlotChoiceRequired && !snapshot.SaveLoadoutSkipConfirmationPending)
+                subtitleText.text = "← / ↓ / → 또는 클릭으로 슬롯 선택";
             if (pcLobby) ApplyPcLobbyLayout(snapshot, onboardingComplete);
         }
 
@@ -50478,7 +50482,8 @@ namespace GreedLast
             bool[] slotUsable,
             bool[] slotOccupied,
             bool showUsability,
-            bool canSaveCandidate)
+            bool canSaveCandidate,
+            bool pcCandidateSave)
         {
             if (laneLabelTexts == null || laneLabelTexts.Length < 3)
             {
@@ -50513,11 +50518,16 @@ namespace GreedLast
                     recommended,
                     noRefillSourceAvailable);
 
+                if (pcCandidateSave)
+                    actionHint = occupied ? "기존 조합 있음" : selected ? "저장 대기" : "빈 슬롯";
+                string slotHeading = "S" + (i + 1);
+                if (pcCandidateSave)
+                    slotHeading += i == 0 ? "  ←" : i == 1 ? "  ↓" : "  →";
                 string actionSuffix = displaySlotState.EndsWith("\n" + actionHint, StringComparison.Ordinal)
-                    ? string.Empty : "\n" + actionHint;
+                    || displaySlotState == actionHint ? string.Empty : "\n" + actionHint;
                 laneLabelTexts[i].text = selected
-                    ? "선택\nS" + (i + 1) + "\n" + displaySlotState + actionSuffix
-                    : "S" + (i + 1) + "\n" + displaySlotState + actionSuffix;
+                    ? "선택\n" + slotHeading + "\n" + displaySlotState + actionSuffix
+                    : slotHeading + "\n" + displaySlotState + actionSuffix;
                 laneLabelTexts[i].color = BuildSaveSlotLaneLabelColor(
                     slotChoiceRequired,
                     selected,

@@ -610,6 +610,7 @@ try {
         $log = Join-Path $root ($phase + '.log')
         $interactive = $phase -in @('window-play','window-clear','window-loadout','window-menu','window-boards')
         $captureClear = $CaptureFrames -and $phase -eq 'clear'
+        $captureSave = $CaptureFrames -and $phase -eq 'save'
         $captureFirstUse = $CaptureFrames -and $phase -eq 'first-use'
         $captureRetry = $phase -in @('same-setup-retry','same-setup-other-slot')
         $captureNormalFailure = $phase -in @('normal-before-core-fail','normal-after-core-fail')
@@ -617,7 +618,7 @@ try {
         $checkTwoMinutes = $CheckTwoMinuteInfinite -and $phase -eq 'first-use'
         $observeChoiceKeys = $InteractiveChoiceKeys -and $phase -eq 'window-clear'
         $modeArguments = if ($interactive) { @('-screen-fullscreen','0','-screen-width','1280','-screen-height','720') }
-            elseif ($captureClear -or $captureFirstUse -or $captureRetry -or $captureNormalFailure -or $filmNormal) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
+            elseif ($captureClear -or $captureSave -or $captureFirstUse -or $captureRetry -or $captureNormalFailure -or $filmNormal) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
             else { @('-batchmode','-nographics') }
         $playerArguments = $modeArguments + @('-logFile',('"'+$log+'"'),
             '-greed-probe-id',$id,'-greed-probe-phase',$phase,'-greed-probe-root',('"'+$root+'"'))
@@ -625,6 +626,7 @@ try {
         if ($ScopedGoals) { $playerArguments += '-greed-probe-scoped-goals' }
         if ($GiftHistory) { $playerArguments += '-greed-probe-gift-history' }
         if ($captureClear) { $playerArguments += '-greed-probe-capture-clear' }
+        if ($captureSave) { $playerArguments += '-greed-probe-capture-save' }
         if ($filmNormal) { $playerArguments += '-greed-probe-film-normal' }
         if ($checkTwoMinutes) { $playerArguments += '-greed-probe-two-minute-infinite' }
         if ($captureFirstUse) { $playerArguments += '-greed-probe-capture-first-use' }
@@ -763,6 +765,9 @@ try {
             if (@($report.ClearRenderedFrames.SHA256 | Select-Object -Unique).Count -ne $expected.Count) {
                 throw 'Each ordinary-course boundary must have its own render.'
             }
+        }
+        if ($captureSave -and ($result.frames.name -join ',') -cne 'save-choose-slot,save-confirm-slot,save-unlocked-lobby') {
+            throw 'The PC save must show slot selection, confirmation and the unlocked lobby in order.'
         }
         if ($captureFirstUse) {
             $expected = 'infinite-first-trap-far,infinite-first-trap-near,infinite-first-trap-contact,' +

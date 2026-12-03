@@ -904,6 +904,17 @@ namespace GreedLast.PlayerChecks
                 yield return WaitFor(() => state.CurrentState == GreedLastScreenState.SaveLoadoutDraft);
                 yield return new WaitForSecondsRealtime(0.25f);
                 Require(Read<bool>(app, "saveDraftRequiresExplicitSlotChoice"), "Reload must still require an explicit slot choice.");
+                var saveUi = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+                var saveAction = Read<Button>(saveUi, "nextPatternButton");
+                Text[] slots = Read<Text[]>(saveUi, "laneLabelTexts");
+                Require(!saveAction.IsInteractable()
+                    && slots[0].text.StartsWith("S1  ←", StringComparison.Ordinal)
+                    && slots[1].text.StartsWith("S2  ↓", StringComparison.Ordinal)
+                    && slots[2].text.StartsWith("S3  →", StringComparison.Ordinal),
+                    "The PC candidate screen must show three direct slot inputs and keep Save disabled.");
+                bool captureSave = Array.IndexOf(Environment.GetCommandLineArgs(), "-greed-probe-capture-save") >= 0;
+                var saveFrames = captureSave ? new List<Frame>() : null;
+                if (captureSave) yield return CaptureFrame("save-choose-slot", saveFrames);
                 Call(app, "RequestNextRunPattern");
                 Require(backend.HasSaveLoadoutCandidate && EmptySlots(), "A confirmation without a slot choice must not save.");
                 yield return null;
@@ -911,11 +922,22 @@ namespace GreedLast.PlayerChecks
                 Require(!Read<bool>(app, "saveDraftRequiresExplicitSlotChoice") && backend.LoadSelectedSaveSlotView().SelectedSaveSlotIndex == 2,
                     "The fresh slot-selection command must choose S3 before confirming.");
                 yield return new WaitForSecondsRealtime(0.25f);
+                Require(saveAction.IsInteractable()
+                    && VisibleText(saveAction.GetComponentInChildren<Text>()) == "슬롯 3에 저장 (Enter)"
+                    && slots[2].text.Contains("저장 대기", StringComparison.Ordinal)
+                    && backend.HasSaveLoadoutCandidate && EmptySlots(),
+                    "Selecting S3 must show its Enter confirmation while the slot is still empty.");
+                if (captureSave) yield return CaptureFrame("save-confirm-slot", saveFrames);
                 Call(app, "RequestNextRunPattern");
                 Require(state.CurrentState == GreedLastScreenState.LobbyReady,
                     "Confirming the first ordinary saved candidate must return to the lobby.");
                 yield return null;
                 Require(!backend.HasSaveLoadoutCandidate && Uses()[2] == 2 && OnlyThirdSlot(), "The recovered candidate must save once to S3.");
+                if (captureSave)
+                {
+                    yield return CaptureFrame("save-unlocked-lobby", saveFrames);
+                    result.frames = saveFrames.ToArray();
+                }
                 Call(app, "RequestSaveLoadout");
                 yield return new WaitForSecondsRealtime(0.25f);
                 Call(app, "RequestNextRunPattern");
