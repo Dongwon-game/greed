@@ -17504,7 +17504,7 @@ namespace GreedLast
             divider.color = new Color32(194, 156, 92, 180);
             divider.raycastTarget = false;
             SetPcLobbyRow(divider.rectTransform, 0.08f, 0.92f, 0.704f, 3f);
-            pcLobbyUnlockHint = CreateText(panel, "UnlockHint", string.Empty, 34, TextAnchor.MiddleLeft, FontStyle.Normal);
+            pcLobbyUnlockHint = CreateText(panel, "UnlockHint", string.Empty, 42, TextAnchor.MiddleLeft, FontStyle.Normal);
             pcLobbyUnlockHint.color = new Color32(229, 222, 202, 255);
             SetPcLobbyRow(pcLobbyUnlockHint.rectTransform, 0.08f, 0.92f, 0.205f, 114f);
             pcLobbyPanel.SetActive(false);
@@ -17519,15 +17519,6 @@ namespace GreedLast
             pcLobbyUnlockHint.text = candidate ? "후보를 슬롯에 저장하면 무한 런을 준비할 수 있습니다."
                 : canManage ? "저장 조합으로 무한 런에 진입합니다."
                 : "일반 런 탈출 후 조합을 저장하면 무한 런이 열립니다.";
-
-            SetPcLobbyRow(normalRunButton.transform, 0.089f, 0.446f, 0.635f, 108f);
-            SetPcLobbyRow(practiceRunButton.transform, 0.089f, 0.446f, 0.55f, 95f);
-            SetPcLobbyRow(infiniteButton.transform, 0.089f, 0.446f, 0.445f, 94f);
-            SetPcLobbyRow(saveLoadoutButton.transform, 0.089f, 0.446f, 0.370f, 94f);
-            SetPcLobbyRow(profileButton.transform, 0.089f, 0.205f, 0.198f, 72f);
-            SetPcLobbyRow(growthButton.transform, 0.209f, 0.325f, 0.198f, 72f);
-            SetPcLobbyRow(infiniteRecordButton.transform, 0.329f, 0.446f, 0.198f, 72f);
-            SetPcLobbyRow(lobbyQuitButton.transform, 0.089f, 0.280f, 0.139f, 66f);
 
             if (!onboardingComplete && !candidate)
                 SetButtonLabel(normalRunButton, "일반 런 · 약 1분", " (Enter)");
@@ -17544,14 +17535,40 @@ namespace GreedLast
             if (!canManage && !candidate)
                 SetButtonLabel(saveLoadoutButton, "저장 조합 · 첫 탈출 후");
 
-            SetButtonTone(practiceRunButton, ButtonNormalColor, ButtonHighlightedColor, ButtonPressedColor);
+            SetPcLobbyModeButton(normalRunButton, 0.635f, 108f, 57);
+            SetPcLobbyModeButton(practiceRunButton, 0.55f, 95f, 51);
+            SetPcLobbyModeButton(infiniteButton, 0.445f, 94f, 51);
+            SetPcLobbyModeButton(saveLoadoutButton, 0.370f, 94f, 51);
+            SetPcLobbyRow(profileButton.transform, 0.089f, 0.205f, 0.198f, 72f);
+            SetPcLobbyRow(growthButton.transform, 0.209f, 0.325f, 0.198f, 72f);
+            SetPcLobbyRow(infiniteRecordButton.transform, 0.329f, 0.446f, 0.198f, 72f);
+            SetPcLobbyRow(lobbyQuitButton.transform, 0.089f, 0.280f, 0.139f, 66f);
+            SetButtonFontSize(profileButton, 40);
+            SetButtonFontSize(growthButton, 40);
+            SetButtonFontSize(infiniteRecordButton, 40);
+            SetButtonFontSize(lobbyQuitButton, 38);
+
+            SetButtonTone(practiceRunButton, new Color32(218, 202, 168, 255), ButtonHighlightedColor, ButtonPressedColor);
             if (candidate)
                 SetButtonTone(saveLoadoutButton, ButtonConfirmColor, ButtonHighlightedColor, ButtonConfirmPressedColor);
             else if (!onboardingComplete)
                 SetButtonTone(normalRunButton, ButtonConfirmColor, ButtonHighlightedColor, ButtonConfirmPressedColor);
 
             if (!menuDetailScroll.gameObject.activeSelf && !string.IsNullOrWhiteSpace(detailText.text))
+            {
+                detailText.fontSize = 42;
                 SetPcLobbyRow(detailText.rectTransform, 0.53f, 0.95f, 0.80f, 294f);
+            }
+        }
+
+        private static void SetPcLobbyModeButton(Button button, float y, float height, int fontSize)
+        {
+            SetPcLobbyRow(button.transform, 0.089f, 0.446f, y, height);
+            SetButtonFontSize(button, fontSize);
+            Text label = button.GetComponentInChildren<Text>();
+            label.alignment = TextAnchor.MiddleLeft;
+            label.rectTransform.offsetMin = new Vector2(42f, 0f);
+            label.rectTransform.offsetMax = new Vector2(-42f, 0f);
         }
 
         private static void SetPcLobbyRow(Transform item, float left, float right, float y, float height)
@@ -17963,6 +17980,7 @@ namespace GreedLast
                 detailText.rectTransform.pivot = new Vector2(0.5f, 0.5f);
                 menuDetailScroll.content = null;
                 menuDetailScroll.gameObject.SetActive(false);
+                menuDetailScroll.viewport.GetComponent<Image>().color = Color.clear;
             }
             detailText.alignment = TextAnchor.UpperCenter;
             detailText.resizeTextForBestFit = false;
@@ -18025,13 +18043,17 @@ namespace GreedLast
             // Native OnEnable binds the scrollbar only when its scroll axis is already enabled.
             menuDetailScroll.vertical = true;
             menuDetailScroll.gameObject.SetActive(true);
-            if (lobbyNotice && pcLobbyPanel != null && pcLobbyPanel.activeSelf)
-                SetPcLobbyRow(menuDetailScroll.transform, 0.53f, 0.95f, 0.80f, 294f);
+            bool pcNotice = lobbyNotice && pcLobbyPanel != null && pcLobbyPanel.activeSelf;
+            if (pcNotice)
+            {
+                SetPcLobbyRow(menuDetailScroll.transform, 0.55f, 0.95f, 0.815f, 238f);
+                menuDetailScroll.viewport.GetComponent<Image>().color = new Color32(16, 24, 26, 220);
+            }
             else
                 SetAnchored(menuDetailScroll.GetComponent<RectTransform>(), 0.5f, choices || lobbyNotice ? 0.62f : 0.55f,
                     1800f, choices || lobbyNotice ? 440f : preparing ? 720f : 850f);
             detailText.transform.SetParent(menuDetailScroll.viewport, false);
-            detailText.fontSize = records ? 42 : 38;
+            detailText.fontSize = records || pcNotice ? 42 : 38;
             detailText.alignment = TextAnchor.UpperLeft;
             RectTransform content = detailText.rectTransform;
             content.anchorMin = new Vector2(0f, 1f);
@@ -18859,6 +18881,14 @@ namespace GreedLast
             SetAnchored(saveSlotDetailButton.GetComponent<RectTransform>(), 0.895f, 0.475f, 250f, 66f);
             // Preparation temporarily moves this shared command; restore it before composing the next screen.
             SetAnchored(saveLoadoutButton.GetComponent<RectTransform>(), 0.5f, 0.29f, 690f, 92f);
+            if (pcLobbyPanel != null && pcLobbyPanel.activeSelf)
+            {
+                SetButtonFontSize(saveLoadoutButton, 33);
+                Text label = saveLoadoutButton.GetComponentInChildren<Text>(true);
+                label.alignment = TextAnchor.MiddleCenter;
+                label.rectTransform.offsetMin = Vector2.zero;
+                label.rectTransform.offsetMax = Vector2.zero;
+            }
         }
 
         private static void SetRunMenuButtonParent(Button button, Transform parent)
