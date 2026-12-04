@@ -2036,9 +2036,13 @@ namespace GreedLast
 
         internal static string BuildPcRunReview(GreedLastRunAttemptRecord record)
         {
-            return record.IsValid
-                ? FormatPcRunReview(record.TimingProfile, record.SuccessCount, BuildNormalAttemptReviewText(record))
-                : "복기할 일반 런 기록이 없습니다.";
+            if (!record.IsValid) return "복기할 일반 런 기록이 없습니다.";
+
+            string section = record.CoreRetrieved ? "공명핵 이후 탈출 구간" : record.ChapterIndex + "장";
+            string cause = BuildMissReasonReviewText(record.MissReason);
+            string target = record.CoreRetrieved ? "탈출 함정 통과" : BuildNormalAttemptNextTargetText(record);
+            string review = section + (string.IsNullOrEmpty(cause) ? string.Empty : " · " + cause) + " -> " + target;
+            return FormatPcRunReview(record.TimingProfile, record.SuccessCount, review);
         }
 
         private static string FormatPcRunReview(string timingProfile, int successCount, string review)
@@ -17891,6 +17895,7 @@ namespace GreedLast
                 bool offerPractice = !string.IsNullOrEmpty(practiceName);
                 pcReviewPracticeButton.gameObject.SetActive(offerPractice);
                 if (offerPractice) SetButtonLabel(pcReviewPracticeButton, practiceName + "부터 연습");
+                pcRunReviewBody.fontSize = offerPractice ? 46 : 48;
                 pcRunReviewBody.rectTransform.anchorMin = new Vector2(0.08f, offerPractice ? 0.201f : 0.1f);
             }
             pcRunReviewPanel.SetActive(open);

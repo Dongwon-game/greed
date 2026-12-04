@@ -11,7 +11,11 @@ namespace GreedLast
         private const float CameraHeight = 1.69f;
         private const float CameraFollowDistance = 3.32f;
         private const float GroundTrapRetreatDistance = 7.2f;
-        private const int BayKinds = 5;
+        private const int OfferingPortalBay = 5;
+        private const int OfferingHallBay = 6;
+        private const int CorePortalBay = 7;
+        private const int CoreHallBay = 8;
+        private const int BayKinds = 9;
         private const int CorridorLayer = 31;
         private static readonly int ModuleDistanceProperty = Shader.PropertyToID("_CorridorStart");
         private static readonly int TrapWarningProperty = Shader.PropertyToID("_TrapWarning");
@@ -308,8 +312,7 @@ namespace GreedLast
         private void PlaceModule(int index, int moduleIndex)
         {
             float distance = moduleIndex * ModuleLength;
-            int hallSection = (moduleIndex % 12 + 12) % 12;
-            int bay = hallSection >= 2 && hallSection <= 5 ? hallSection - 1 : 0;
+            int bay = SelectBay(moduleIndex);
             Mesh moduleMesh = moduleMeshes[bay];
             Transform module = modules[index];
             RunRoute.Pose origin = route.Sample(distance);
@@ -348,6 +351,19 @@ namespace GreedLast
             curved.vertices = bentVertices;
             curved.RecalculateBounds();
             filter.sharedMesh = curved;
+        }
+
+        private static int SelectBay(int moduleIndex)
+        {
+            // Place landmarks by travel distance so turning, pausing and replaying never swaps visible geometry.
+            const int routeBays = 36;
+            int section = (moduleIndex % routeBays + routeBays) % routeBays;
+            if (section >= 2 && section <= 5) return section - 1;
+            if (section == 11 || section == 17) return OfferingPortalBay;
+            if (section > 11 && section < 17) return OfferingHallBay;
+            if (section == 24 || section == 31) return CorePortalBay;
+            if (section > 24 && section < 31) return CoreHallBay;
+            return 0;
         }
 
         private bool RefreshTraps(GreedLastRunSnapshot run, float distance, bool resetStage, bool resultSettled)
@@ -598,13 +614,19 @@ namespace GreedLast
 
         private static Mesh BuildModule(bool hasFire, int bay)
         {
-            bool gallery = bay > 0;
+            bool entranceGallery = bay >= 1 && bay <= 4;
+            bool offering = bay == OfferingPortalBay || bay == OfferingHallBay;
+            bool core = bay == CorePortalBay || bay == CoreHallBay;
+            bool gallery = entranceGallery || offering;
             var mesh = new StoneGeometry();
             var random = new System.Random(731 + bay * 19);
-            var stone = new Color32(162, 126, 100, 255);
-            var sandstone = new Color32(188, 151, 120, 255);
+            var stone = offering ? new Color32(169, 145, 121, 255)
+                : core ? new Color32(136, 124, 113, 255) : new Color32(162, 126, 100, 255);
+            var sandstone = offering ? new Color32(194, 164, 135, 255)
+                : core ? new Color32(168, 150, 133, 255) : new Color32(188, 151, 120, 255);
             var bronze = new Color32(162, 113, 62, 255);
-            var glazedStone = new Color32(39, 72, 76, 255);
+            var glazedStone = offering ? new Color32(36, 73, 92, 255)
+                : core ? new Color32(53, 63, 83, 255) : new Color32(39, 72, 76, 255);
             float ceiling = gallery ? 6.44f : 5.22f;
             for (int row = 0; row < 8; row++)
             {
@@ -658,6 +680,7 @@ namespace GreedLast
 
                 foreach (float z in new[] { 1f, 5f })
                 {
+                    if ((offering || core) && z != (side < 0 ? 1f : 5f)) continue;
                     float x = side * 3.56f;
                     float pillarWidth = z == 1f ? 1.12f : 0.60f;
                     float capital = ceiling - 0.45f;
@@ -674,13 +697,24 @@ namespace GreedLast
                         if (hasFire) mesh.Torch(new Vector3(side * 3.04f, 2.97f, z - 0.08f));
                     }
                 }
-                if (gallery)
+                if (entranceGallery)
                 {
                     BuildWallRelief(mesh, side, side < 0 ? 3.23f : 6.63f, sandstone, glazedStone, bronze);
                     BuildPillarInlay(mesh, side, 1f, glazedStone, bronze);
                 }
+                else if (offering)
+                {
+                    BuildWallRelief(mesh, side, side < 0 ? 4.55f : 2.60f, sandstone, glazedStone, bronze);
+                    BuildPillarInlay(mesh, side, side < 0 ? 1f : 5f, glazedStone, bronze);
+                }
+                else if (core)
+                {
+                    // The blade housings occupy the lower wall. Give them clear space beneath the carved panels.
+                    BuildWallRelief(mesh, side, side < 0 ? 4.84f : 2.54f, sandstone, glazedStone, bronze);
+                    mesh.Box(new Vector3(side * 3.74f, 4.73f, 4f), new Vector3(0.27f, 0.16f, ModuleLength), Shade(bronze, 0.84f));
+                }
             }
-            if (!gallery)
+            if (!gallery && !core)
             {
                 mesh.Box(new Vector3(0f, ceiling - 0.28f, 1f), new Vector3(7.8f, 0.50f, 1.14f), Shade(stone, 0.83f));
                 for (int side = -1; side <= 1; side += 2)
@@ -697,7 +731,55 @@ namespace GreedLast
                 BuildSanctuaryDoorway(mesh, sandstone, glazedStone, bronze);
                 mesh.VaultEnd(ModuleLength, ceiling, stone);
             }
+            if (bay == OfferingPortalBay)
+            {
+                mesh.VaultEnd(0f, ceiling, stone);
+                mesh.VaultEnd(ModuleLength, ceiling, stone);
+                BuildOfferingPortal(mesh, sandstone, glazedStone, bronze);
+            }
+            if (bay == CorePortalBay) BuildCorePortal(mesh, stone, glazedStone, bronze);
             return mesh.Finish();
+        }
+
+        private static void BuildOfferingPortal(StoneGeometry mesh, Color32 sandstone, Color32 glaze, Color32 bronze)
+        {
+            const float z = 4.4f;
+            foreach (int side in new[] { -1, 1 })
+            {
+                float x = side * 3.15f;
+                mesh.Pylon(new Vector3(x, 0.22f, z), 4.94f, new Vector2(0.93f, 0.96f), new Vector2(0.72f, 0.66f), sandstone);
+                mesh.Box(new Vector3(x, 0.17f, z), new Vector3(1.05f, 0.34f, 1.06f), Shade(sandstone, 0.82f));
+                mesh.Box(new Vector3(x, 4.92f, z), new Vector3(1.09f, 0.27f, 0.93f), glaze);
+            }
+            mesh.Box(new Vector3(0f, 5.15f, z), new Vector3(7.3f, 0.43f, 0.83f), sandstone);
+            mesh.Box(new Vector3(0f, 5.22f, z - 0.44f), new Vector3(6.61f, 0.23f, 0.05f), glaze);
+            for (int group = -3; group <= 3; group++)
+            {
+                float x = group * 0.84f;
+                var foot = new Vector3(x, 5.12f, z - 0.477f);
+                mesh.LinkStrand(foot - Vector3.right * 0.12f, foot + new Vector3(-0.21f, 0.17f, 0f), bronze, 0.014f);
+                mesh.LinkStrand(foot + Vector3.right * 0.12f, foot + new Vector3(0.21f, 0.17f, 0f), bronze, 0.014f);
+                mesh.LinkStrand(foot, foot + Vector3.up * 0.18f, bronze, 0.012f);
+            }
+        }
+
+        private static void BuildCorePortal(StoneGeometry mesh, Color32 stone, Color32 glaze, Color32 bronze)
+        {
+            const float z = 4.1f;
+            Color32 darkStone = Shade(stone, 0.76f);
+            foreach (int side in new[] { -1, 1 })
+            {
+                float x = side * 3.19f;
+                mesh.Pylon(new Vector3(x, 0.2f, z), 4.30f, new Vector2(0.89f, 1.17f), new Vector2(0.73f, 0.86f), darkStone);
+                mesh.Box(new Vector3(x, 0.18f, z), new Vector3(1.02f, 0.36f, 1.22f), Shade(stone, 0.92f));
+                mesh.Box(new Vector3(x, 3.03f, z - 0.48f), new Vector3(0.42f, 1.57f, 0.08f), glaze);
+                mesh.Box(new Vector3(x, 3.04f, z - 0.533f), new Vector3(0.042f, 1.42f, 0.035f), bronze, metal: true);
+            }
+            mesh.Box(new Vector3(0f, 4.64f, z), new Vector3(7.47f, 0.64f, 0.97f), darkStone);
+            mesh.Box(new Vector3(0f, 4.54f, z - 0.52f), new Vector3(6.43f, 0.05f, 0.052f), bronze, metal: true);
+            mesh.Box(new Vector3(0f, 4.84f, z - 0.52f), new Vector3(6.43f, 0.05f, 0.052f), bronze, metal: true);
+            mesh.SculptedOval(new Vector3(0f, 4.69f, z - 0.60f), new Vector3(0.22f, 0.188f, 0.065f), bronze, metal: true);
+            mesh.SculptedOval(new Vector3(0f, 4.69f, z - 0.657f), new Vector3(0.116f, 0.108f, 0.036f), glaze);
         }
 
         private static void BuildPillarInlay(StoneGeometry mesh, int side, float z, Color32 glaze, Color32 bronze)
