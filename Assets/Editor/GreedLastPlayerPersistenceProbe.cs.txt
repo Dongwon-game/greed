@@ -2888,6 +2888,24 @@ namespace GreedLast.PlayerChecks
                 Require(VisibleText(start.GetComponentInChildren<Text>()) == "무한 런 시작 · 1회 사용 (Enter)",
                     "The ready PC start action must advertise its cost and Enter shortcut.");
             yield return CaptureFrame(name, frames, settleSeconds: 0f);
+            if (step != 2) yield break;
+
+            Button details = Read<Button>(ui, "pcPreparationDetailsButton");
+            Text detailText = Read<Text>(ui, "detailText");
+            Require(details.isActiveAndEnabled && details.IsInteractable()
+                && !detailText.text.Contains("시작 정비 완료", StringComparison.Ordinal),
+                "The default PC view must show the concise start preview.");
+            details.onClick.Invoke();
+            Require(detailText.text.Contains("시작 정비 완료", StringComparison.Ordinal)
+                && VisibleText(details.GetComponentInChildren<Text>()) == "요약 보기"
+                && Uses()[2] == 2 && start.IsInteractable(),
+                "Expanding the details must expose context without changing the prepared action or use count.");
+            yield return CaptureFrame("infinite-preparation-detail", frames);
+            details.onClick.Invoke();
+            Require(detailText.text.Contains(preview.StartState, StringComparison.Ordinal)
+                && !detailText.text.Contains("시작 정비 완료", StringComparison.Ordinal)
+                && Uses()[2] == 2,
+                "Returning to the concise preview must keep the prepared stats and unused slot.");
         }
 
         private IEnumerator SaveNormalCourseTo(GreedLastRunChannel selection, int slot)

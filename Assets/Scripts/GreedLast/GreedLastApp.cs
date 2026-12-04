@@ -16071,6 +16071,9 @@ namespace GreedLast
         private Text pcPreparationSlot;
         private Text pcPreparationStep;
         private Text pcPreparationSelection;
+        private Button pcPreparationDetailsButton;
+        private bool pcPreparationShowDetails;
+        private string pcPreparationFullDetail;
         private GameObject pcRunResultPanel;
         private Text pcRunResultTitle;
         private Text pcRunResultScore;
@@ -17187,7 +17190,12 @@ namespace GreedLast
                 && IsSelectedSaveSlotUsable(snapshot)
                 && infinitePreparationPreview.Uses > 0
                 && infinitePreparationPreview.SlotIndex == snapshot.SelectedSaveSlotIndex;
-            if (pcPreparationPanel != null) pcPreparationPanel.SetActive(pcPreparing);
+            if (pcPreparationPanel != null)
+            {
+                if (!pcPreparing || !pcPreparationPanel.activeSelf) pcPreparationShowDetails = false;
+                pcPreparationPanel.SetActive(pcPreparing);
+                pcPreparationDetailsButton.gameObject.SetActive(pcPreparing);
+            }
             bool growthBoardLike = snapshot.State == GreedLastScreenState.GrowthBoard;
             bool profileBoardLike = snapshot.State == GreedLastScreenState.ProfileBoard;
             bool showDevTools = DevToolsEnabled;
@@ -17605,6 +17613,17 @@ namespace GreedLast
             pcPreparationSelection.color = new Color32(229, 222, 202, 255);
             SetPcLobbyRow(pcPreparationSelection.rectTransform, 0.07f, 0.93f, 0.155f, 152f);
             pcPreparationPanel.SetActive(false);
+            pcPreparationDetailsButton = CreateButton(parent, "PreparationDetails", "상세 보기");
+            SetPcLobbyRow(pcPreparationDetailsButton.transform, 0.717f, 0.891f, 0.542f, 76f);
+            SetButtonFontSize(pcPreparationDetailsButton, 40);
+            AddGuardedCommand(pcPreparationDetailsButton, () =>
+            {
+                if (!pcPreparationPanel.activeInHierarchy) return;
+                pcPreparationShowDetails = !pcPreparationShowDetails;
+                ApplyPcPreparationDetail();
+                ResetMenuDetailScrollContent();
+            });
+            pcPreparationDetailsButton.gameObject.SetActive(false);
         }
 
         private void ApplyPcInfinitePreparation()
@@ -17643,6 +17662,26 @@ namespace GreedLast
                 laneLabelTexts[i].text = key + label.Substring(lineBreak);
             }
             SetLaneLabelMode(48, true);
+        }
+
+        private void ApplyPcPreparationDetail()
+        {
+            if (pcPreparationShowDetails)
+            {
+                detailText.text = pcPreparationFullDetail;
+                detailText.fontSize = 42;
+            }
+            else
+            {
+                GreedLastInfinitePreparationPreview preview = infinitePreparationPreview;
+                detailText.text = "성향  " + preview.Profile + "\n\n" + preview.StartState + "\n\n"
+                    + (preview.Uses == 1 ? "이번에 시작하면 슬롯이 비워집니다."
+                        : "실제 시작할 때만 사용권이 줄어듭니다.");
+                detailText.fontSize = 48;
+            }
+            SetButtonLabel(pcPreparationDetailsButton, pcPreparationShowDetails ? "요약 보기" : "상세 보기");
+            SetButtonFontSize(pcPreparationDetailsButton, 40);
+            SetButtonTone(pcPreparationDetailsButton, new Color32(218, 202, 168, 255), ButtonHighlightedColor, ButtonPressedColor);
         }
 
         private static GameObject CreatePcScenePanel(Transform parent, string name)
@@ -18261,13 +18300,9 @@ namespace GreedLast
             bool pcPreparing = preparing && pcPreparationPanel != null && pcPreparationPanel.activeSelf;
             if (pcPreparing)
             {
-                SetPcLobbyRow(menuDetailScroll.transform, 0.555f, 0.895f, 0.72f, 786f);
+                SetPcLobbyRow(menuDetailScroll.transform, 0.555f, 0.895f, 0.746f, 688f);
                 menuDetailScroll.viewport.GetComponent<Image>().color = new Color32(16, 24, 26, 228);
-                string detail = detailText.text;
-                detailText.text = "성향  " + infinitePreparationPreview.Profile + "\n"
-                    + infinitePreparationPreview.StartState + "\n"
-                    + (infinitePreparationPreview.Uses == 1 ? "이번에 시작하면 슬롯이 비워집니다."
-                        : "실제 시작할 때만 사용권이 줄어듭니다.") + "\n\n" + detail;
+                pcPreparationFullDetail = detailText.text;
             }
             else if (pcNotice)
             {
@@ -18278,15 +18313,23 @@ namespace GreedLast
                 SetAnchored(menuDetailScroll.GetComponent<RectTransform>(), 0.5f, choices || lobbyNotice ? 0.62f : 0.55f,
                     1800f, choices || lobbyNotice ? 440f : preparing ? 720f : 850f);
             detailText.transform.SetParent(menuDetailScroll.viewport, false);
-            detailText.fontSize = records || pcNotice || pcPreparing ? 42 : 38;
+            detailText.fontSize = records || pcNotice ? 42 : 38;
             detailText.alignment = TextAnchor.UpperLeft;
             RectTransform content = detailText.rectTransform;
             content.anchorMin = new Vector2(0f, 1f);
             content.anchorMax = Vector2.one;
             content.pivot = new Vector2(0.5f, 1f);
             content.anchoredPosition = Vector2.zero;
-            content.sizeDelta = new Vector2(-32f, 0f);
             menuDetailScroll.content = content;
+            if (pcPreparing) ApplyPcPreparationDetail();
+            ResetMenuDetailScrollContent();
+        }
+
+        private void ResetMenuDetailScrollContent()
+        {
+            RectTransform content = menuDetailScroll.content;
+            content.anchoredPosition = Vector2.zero;
+            content.sizeDelta = new Vector2(-32f, 0f);
             Canvas.ForceUpdateCanvases();
             content.sizeDelta = new Vector2(-32f, Mathf.Max(menuDetailScroll.viewport.rect.height, detailText.preferredHeight + 16f));
             menuDetailScroll.vertical = content.sizeDelta.y > menuDetailScroll.viewport.rect.height + 1f;

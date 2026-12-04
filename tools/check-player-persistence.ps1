@@ -776,7 +776,7 @@ try {
             }
         }
         if ($capturePreparation) {
-            $expected = if ($captureFirstUse) { 'infinite-preparation-gift,infinite-preparation-relic,infinite-preparation-ready' }
+            $expected = if ($captureFirstUse) { 'infinite-preparation-gift,infinite-preparation-relic,infinite-preparation-ready,infinite-preparation-detail' }
                 else { 'infinite-preparation-final-use' }
             if (($result.infinitePreparationFrames.name -join ',') -cne $expected -or
                 @($result.infinitePreparationFrames | Where-Object { $_.width -ne $frameWidth -or $_.height -ne $frameHeight }).Count) {
