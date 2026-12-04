@@ -43,7 +43,7 @@ namespace GreedLast
         private float renderedRoll;
         private float renderedResponse;
         private float renderedRetrieval = -1f;
-        private float renderedClearBlend;
+        private float renderedResultBlend;
         private bool renderedRunning;
         private bool renderedLobby;
         private bool trackingTurn;
@@ -167,10 +167,10 @@ namespace GreedLast
 
         internal void Render(GreedLastRunSnapshot run, float roll, int width, int height,
             bool running, GreedLastAvoidanceType response, float responseProgress, float responseDirection, bool missed,
-            float clearBlend = 0f)
+            float resultBlend = 0f)
         {
             RenderFrame(run, roll, width, height, running, response, responseProgress, responseDirection, missed,
-                clearBlend, lobby: false);
+                resultBlend, lobby: false);
         }
 
         internal void RenderLobby(int width, int height)
@@ -180,7 +180,7 @@ namespace GreedLast
 
         private void RenderFrame(GreedLastRunSnapshot run, float roll, int width, int height, bool running,
             GreedLastAvoidanceType response, float responseProgress, float responseDirection, bool missed,
-            float clearBlend, bool lobby)
+            float resultBlend, bool lobby)
         {
             width = Mathf.Max(1, width);
             height = Mathf.Max(1, height);
@@ -210,18 +210,18 @@ namespace GreedLast
             }
             float distance = lobby ? 23.75f : Mathf.Max(0f, run.Distance);
             bool routeChanged = UpdateRoute(run, distance);
-            bool clearSettled = clearBlend >= 1f;
-            bool trapChanged = RefreshTraps(run, distance, changedView, clearSettled);
-            if (clearSettled) responseProgress = 0f;
+            bool resultSettled = resultBlend >= 1f;
+            bool trapChanged = RefreshTraps(run, distance, changedView, resultSettled);
+            if (resultSettled) responseProgress = 0f;
             float retrieval = run.Phase == GreedLastRunPhase.CoreRetrieve && run.StartCountdownActive
                 ? 1f - Mathf.Clamp01(run.StartCountdownRemainingSeconds / GreedLastRunCore.StartCountdownSeconds) : -1f;
             bool freezeRunner = renderedDistance >= 0f && distance >= renderedDistance
                 && (run.Paused || run.ResumeCountdownActive);
             bool poseChanged = runnerModel != null && !freezeRunner
-                && (changedView || clearSettled && renderedClearBlend < 1f
+                && (changedView || resultSettled && renderedResultBlend < 1f
                     || distance != renderedDistance || renderedRunning != running || renderedResponse != responseProgress);
             if (!targetChanged && !changedView && distance == renderedDistance && roll == renderedRoll
-                && clearBlend == renderedClearBlend
+                && resultBlend == renderedResultBlend
                 && !trapChanged && !routeChanged && !poseChanged && renderedRetrieval == retrieval) return;
             int newFirst = Mathf.FloorToInt((distance - CameraFollowDistance) / ModuleLength) - 1;
             if (newFirst != firstModule || routeChanged || changedView)
@@ -231,7 +231,7 @@ namespace GreedLast
                 firstModule = newFirst;
             }
 
-            float compositionBlend = lobby ? 1f : clearBlend;
+            float compositionBlend = lobby ? 1f : resultBlend;
             float followDistance = Mathf.Lerp(CameraFollowDistance, 3.95f, compositionBlend);
             Vector3 eye = route.Sample(distance - followDistance).Position;
             RunRoute.Pose runner = route.Sample(distance);
@@ -265,7 +265,7 @@ namespace GreedLast
             renderedDistance = distance;
             renderedRoll = roll;
             renderedRetrieval = retrieval;
-            renderedClearBlend = clearBlend;
+            renderedResultBlend = resultBlend;
             renderedLobby = lobby;
         }
 
@@ -350,10 +350,10 @@ namespace GreedLast
             filter.sharedMesh = curved;
         }
 
-        private bool RefreshTraps(GreedLastRunSnapshot run, float distance, bool resetStage, bool clearSettled)
+        private bool RefreshTraps(GreedLastRunSnapshot run, float distance, bool resetStage, bool resultSettled)
         {
-            WorldTrap selected = !clearSettled && run.ActivePattern ? SelectTrap(run) : null;
-            bool clearPassedTraps = resetStage || clearSettled || distance < renderedDistance || run.ChoiceActive || run.StartCountdownActive;
+            WorldTrap selected = !resultSettled && run.ActivePattern ? SelectTrap(run) : null;
+            bool clearPassedTraps = resetStage || resultSettled || distance < renderedDistance || run.ChoiceActive || run.StartCountdownActive;
             return RefreshTrapSet(traps, selected, run, distance, clearPassedTraps)
                 | RefreshTrapSet(courseTraps, selected, run, distance, clearPassedTraps);
         }

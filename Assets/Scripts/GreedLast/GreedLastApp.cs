@@ -250,6 +250,31 @@ namespace GreedLast
         public bool CanShowInfiniteMode => InfiniteUnlocked;
     }
 
+    internal readonly struct GreedLastInfinitePreparationPreview
+    {
+        internal GreedLastInfinitePreparationPreview(int slotIndex, int uses, string name, int step,
+            string gift, string relic, string profile, string startState)
+        {
+            SlotIndex = slotIndex;
+            Uses = uses;
+            Name = name;
+            Step = step;
+            Gift = gift;
+            Relic = relic;
+            Profile = profile;
+            StartState = startState;
+        }
+
+        internal int SlotIndex { get; }
+        internal int Uses { get; }
+        internal string Name { get; }
+        internal int Step { get; }
+        internal string Gift { get; }
+        internal string Relic { get; }
+        internal string Profile { get; }
+        internal string StartState { get; }
+    }
+
     public sealed class GreedLastRequestGate
     {
         private int nextRequestId;
@@ -1356,6 +1381,16 @@ namespace GreedLast
                 + " " + BuildLoadoutAndRouteProfileCompact(saveLoadoutSlots[selectedSaveSlotIndex])
                 + (lastUse ? " / 시작 후 자동 비움" : " / 시작 시 -1회")
                 + " / 위협 체크";
+        }
+
+        internal GreedLastInfinitePreparationPreview BuildInfinitePreparationPreview(int step, string gift, string relic)
+        {
+            if (!IsSaveSlotUsable(selectedSaveSlotIndex)) return default;
+            GreedLastRunRecord stored = saveLoadoutSlots[selectedSaveSlotIndex];
+            GreedLastRunRecord prepared = BuildInfinitePreviewLoadout(stored, gift, relic);
+            return new GreedLastInfinitePreparationPreview(selectedSaveSlotIndex, saveLoadoutUsesRemaining[selectedSaveSlotIndex],
+                stored.LoadoutName, step, gift, relic, BuildLoadoutAndRouteProfile(prepared),
+                BuildInfiniteLoadoutStartStatePreview(prepared));
         }
 
         public string BuildInfiniteLoadoutSelectText()
@@ -11259,6 +11294,9 @@ namespace GreedLast
         {
             screenInputTransitionFrame = Time.frameCount;
             if (snapshot.State != GreedLastScreenState.InfiniteRun) infiniteRetrySetup = null;
+            if (snapshot.State == GreedLastScreenState.InfiniteStartReady && runtimeUi != null)
+                runtimeUi.SetInfinitePreparationPreview(backend.BuildInfinitePreparationPreview(
+                    infinitePreparationStep, infinitePreparationGift, infinitePreparationRelic));
             runtimeUi?.Render(snapshot);
         }
 
@@ -16028,12 +16066,17 @@ namespace GreedLast
         private RawImage pcLobbyBackdrop;
         private GameObject pcLobbyPanel;
         private Text pcLobbyUnlockHint;
-        private GameObject pcClearPanel;
-        private Text pcClearTitle;
-        private Text pcClearScore;
-        private Text pcClearSummary;
-        private Text pcClearSaveHint;
-        private float pcClearStartedAt;
+        private GreedLastInfinitePreparationPreview infinitePreparationPreview;
+        private GameObject pcPreparationPanel;
+        private Text pcPreparationSlot;
+        private Text pcPreparationStep;
+        private Text pcPreparationSelection;
+        private GameObject pcRunResultPanel;
+        private Text pcRunResultTitle;
+        private Text pcRunResultScore;
+        private Text pcRunResultSummary;
+        private Text pcRunResultHint;
+        private float pcRunResultStartedAt;
         private bool firstSaveCompleted;
         private bool runCorridorCreationAttempted;
         private RectTransform runnerPresentationRoot;
@@ -16494,6 +16537,9 @@ namespace GreedLast
             infiniteRetryAvailable = retryAvailable;
             infiniteResultHasUsableSlot = hasUsableSlot;
         }
+
+        internal void SetInfinitePreparationPreview(GreedLastInfinitePreparationPreview preview)
+            => infinitePreparationPreview = preview;
 
         private string InfiniteResultPrimaryAction => infiniteResultHasUsableSlot ? "저장 조합 변경" : "보충 안내";
 
@@ -17097,7 +17143,7 @@ namespace GreedLast
             EnsureUi();
             pendingSaveCandidate = snapshot.SaveLoadoutCandidateAvailable;
             firstSaveCompleted = snapshot.FirstSaveCompleted;
-            if (pcClearPanel != null) pcClearPanel.SetActive(false);
+            if (pcRunResultPanel != null) pcRunResultPanel.SetActive(false);
             ClearLanePointerHolds();
             if (runModeActive && snapshot.State != GreedLastScreenState.RunCoreTest
                 && snapshot.State != GreedLastScreenState.InfiniteRun)
@@ -17137,6 +17183,11 @@ namespace GreedLast
             bool saveDraftLike = saveDraftConfirmLike || infiniteLoadoutSelectLike;
             bool recordBoardLike = snapshot.State == GreedLastScreenState.InfiniteRecordBoard;
             bool infinitePrepLike = snapshot.State == GreedLastScreenState.InfiniteStartReady;
+            bool pcPreparing = infinitePrepLike && pcPreparationPanel != null
+                && IsSelectedSaveSlotUsable(snapshot)
+                && infinitePreparationPreview.Uses > 0
+                && infinitePreparationPreview.SlotIndex == snapshot.SelectedSaveSlotIndex;
+            if (pcPreparationPanel != null) pcPreparationPanel.SetActive(pcPreparing);
             bool growthBoardLike = snapshot.State == GreedLastScreenState.GrowthBoard;
             bool profileBoardLike = snapshot.State == GreedLastScreenState.ProfileBoard;
             bool showDevTools = DevToolsEnabled;
@@ -17493,6 +17544,7 @@ namespace GreedLast
                 && snapshot.SaveSlotChoiceRequired && !snapshot.SaveLoadoutSkipConfirmationPending)
                 subtitleText.text = "← / ↓ / → 또는 클릭으로 슬롯 선택";
             if (pcLobby) ApplyPcLobbyLayout(snapshot, onboardingComplete);
+            if (pcPreparing) ApplyPcInfinitePreparation();
         }
 
         private void CreatePcLobby(Transform parent)
@@ -17519,21 +17571,78 @@ namespace GreedLast
             pcLobbyPanel.SetActive(false);
         }
 
-        private void CreatePcClearResult(Transform parent)
+        private void CreatePcRunResult(Transform parent)
         {
-            pcClearPanel = CreatePcScenePanel(parent, "PcClearPanel");
-            Transform panel = pcClearPanel.transform;
-            pcClearTitle = CreateText(panel, "ClearTitle", string.Empty, 96, TextAnchor.MiddleLeft, FontStyle.Bold);
-            pcClearTitle.color = new Color32(252, 228, 176, 255);
-            SetPcLobbyRow(pcClearTitle.rectTransform, 0.08f, 0.92f, 0.86f, 144f);
-            pcClearScore = CreateText(panel, "ClearScore", string.Empty, 94, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SetPcLobbyRow(pcClearScore.rectTransform, 0.08f, 0.92f, 0.705f, 134f);
-            pcClearSummary = CreateText(panel, "ClearSummary", string.Empty, 49, TextAnchor.UpperLeft, FontStyle.Normal);
-            SetPcLobbyRow(pcClearSummary.rectTransform, 0.08f, 0.92f, 0.54f, 235f);
-            pcClearSaveHint = CreateText(panel, "ClearSaveHint", string.Empty, 42, TextAnchor.MiddleLeft, FontStyle.Normal);
-            pcClearSaveHint.color = new Color32(229, 222, 202, 255);
-            SetPcLobbyRow(pcClearSaveHint.rectTransform, 0.08f, 0.92f, 0.345f, 122f);
-            pcClearPanel.SetActive(false);
+            pcRunResultPanel = CreatePcScenePanel(parent, "PcRunResultPanel");
+            Transform panel = pcRunResultPanel.transform;
+            pcRunResultTitle = CreateText(panel, "ClearTitle", string.Empty, 96, TextAnchor.MiddleLeft, FontStyle.Bold);
+            pcRunResultTitle.color = new Color32(252, 228, 176, 255);
+            SetPcLobbyRow(pcRunResultTitle.rectTransform, 0.08f, 0.92f, 0.86f, 144f);
+            pcRunResultScore = CreateText(panel, "ClearScore", string.Empty, 94, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SetPcLobbyRow(pcRunResultScore.rectTransform, 0.08f, 0.92f, 0.705f, 134f);
+            pcRunResultSummary = CreateText(panel, "ClearSummary", string.Empty, 49, TextAnchor.UpperLeft, FontStyle.Normal);
+            SetPcLobbyRow(pcRunResultSummary.rectTransform, 0.08f, 0.92f, 0.54f, 235f);
+            pcRunResultHint = CreateText(panel, "ClearSaveHint", string.Empty, 42, TextAnchor.MiddleLeft, FontStyle.Normal);
+            pcRunResultHint.color = new Color32(229, 222, 202, 255);
+            SetPcLobbyRow(pcRunResultHint.rectTransform, 0.08f, 0.92f, 0.345f, 122f);
+            pcRunResultPanel.SetActive(false);
+        }
+
+        private void CreatePcInfinitePreparation(Transform parent)
+        {
+            pcPreparationPanel = CreatePcScenePanel(parent, "PcInfinitePreparation");
+            var rect = (RectTransform)pcPreparationPanel.transform;
+            rect.anchorMin = new Vector2(0.115f, 0.51f);
+            rect.anchorMax = new Vector2(0.535f, 0.925f);
+            Text title = CreateText(rect, "Title", "무한 런 준비", 80, TextAnchor.MiddleLeft, FontStyle.Bold);
+            title.color = new Color32(252, 228, 176, 255);
+            SetPcLobbyRow(title.rectTransform, 0.07f, 0.93f, 0.83f, 122f);
+            pcPreparationSlot = CreateText(rect, "Slot", string.Empty, 46, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SetPcLobbyRow(pcPreparationSlot.rectTransform, 0.07f, 0.93f, 0.62f, 120f);
+            pcPreparationStep = CreateText(rect, "Step", string.Empty, 54, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SetPcLobbyRow(pcPreparationStep.rectTransform, 0.07f, 0.93f, 0.395f, 100f);
+            pcPreparationSelection = CreateText(rect, "Selection", string.Empty, 42, TextAnchor.MiddleLeft, FontStyle.Normal);
+            pcPreparationSelection.color = new Color32(229, 222, 202, 255);
+            SetPcLobbyRow(pcPreparationSelection.rectTransform, 0.07f, 0.93f, 0.155f, 152f);
+            pcPreparationPanel.SetActive(false);
+        }
+
+        private void ApplyPcInfinitePreparation()
+        {
+            titleText.enabled = false;
+            subtitleText.enabled = false;
+            GreedLastInfinitePreparationPreview preview = infinitePreparationPreview;
+            string slot = "S" + (preview.SlotIndex + 1);
+            string identity = string.IsNullOrEmpty(preview.Name) ? slot
+                : preview.Name.EndsWith(" " + slot, StringComparison.Ordinal) ? preview.Name : slot + " · " + preview.Name;
+            pcPreparationSlot.text = identity + " · " + preview.Uses + "회 남음";
+            pcPreparationStep.text = preview.Step == 0 ? "기프트 정비  1/2"
+                : preview.Step == 1 ? "유물 정비  2/2" : "시작 준비 완료";
+            pcPreparationSelection.text = preview.Step == 0 ? "← / ↓ / →  또는 카드 클릭"
+                : preview.Step == 1 ? "기프트  " + preview.Gift
+                : "기프트  " + preview.Gift + "\n유물  " + preview.Relic;
+            bool ready = preview.Step >= 2;
+            nextPatternButton.interactable = ready;
+            string start = !ready ? "정비를 마치면 시작할 수 있습니다"
+                : preview.Uses == 1 ? "마지막 시작 · 슬롯 비움" : "무한 런 시작 · 1회 사용";
+            SetButtonLabel(nextPatternButton, start, ready ? " (Enter)" : string.Empty);
+            SetButtonLabel(returnLobbyButton, "준비 취소 · 로비로");
+            SetPcLobbyRow(nextPatternButton.transform, 0.115f, 0.483f, 0.146f, 107f);
+            SetPcLobbyRow(saveLoadoutButton.transform, 0.502f, 0.707f, 0.146f, 94f);
+            SetPcLobbyRow(returnLobbyButton.transform, 0.725f, 0.885f, 0.146f, 94f);
+            SetPcPanelButtonLabelLayout(nextPatternButton, 53, TextAnchor.MiddleLeft, 42f);
+            SetButtonTone(nextPatternButton, ready ? ButtonConfirmColor : ButtonNormalColor, ButtonHighlightedColor, ButtonConfirmPressedColor);
+            SetButtonFontSize(saveLoadoutButton, 43);
+            SetButtonFontSize(returnLobbyButton, 40);
+            for (int i = 0; i < laneLabelTexts.Length; i++)
+            {
+                string label = laneLabelTexts[i].text;
+                int lineBreak = label.IndexOf('\n');
+                if (lineBreak < 0) continue;
+                string key = i == 0 ? "←" : i == 1 ? "↓" : "→";
+                laneLabelTexts[i].text = key + label.Substring(lineBreak);
+            }
+            SetLaneLabelMode(48, true);
         }
 
         private static GameObject CreatePcScenePanel(Transform parent, string name)
@@ -17792,42 +17901,68 @@ namespace GreedLast
             }
             ApplyStoppedRunPresentation(snapshot);
             ApplyDevCleanView();
-            ApplyPcClearResult(snapshot, normalClearReady);
+            ApplyPcRunResult(snapshot, normalClearReady);
         }
 
-        private void ApplyPcClearResult(GreedLastRunSnapshot snapshot, bool normalClearReady)
+        private void ApplyPcRunResult(GreedLastRunSnapshot snapshot, bool normalClearReady)
         {
-            if (pcClearPanel == null) return;
-            if (!normalClearReady)
+            if (pcRunResultPanel == null) return;
+            bool infiniteResult = snapshot.InfiniteMode && snapshot.Stopped;
+            if (!normalClearReady && !infiniteResult)
             {
-                if (pcClearPanel.activeSelf)
+                if (pcRunResultPanel.activeSelf)
                 {
-                    pcClearPanel.SetActive(false);
+                    pcRunResultPanel.SetActive(false);
                     titleText.enabled = true;
                 }
                 return;
             }
 
-            if (!pcClearPanel.activeSelf)
+            if (!pcRunResultPanel.activeSelf)
             {
-                pcClearStartedAt = Time.unscaledTime;
-                pcClearPanel.SetActive(true);
+                pcRunResultStartedAt = Time.unscaledTime;
+                pcRunResultPanel.SetActive(true);
             }
             titleText.enabled = false;
             detailText.enabled = false;
-            pcClearTitle.text = snapshot.RefillRun ? "보충 런 완료" : "탈출 성공";
-            pcClearScore.text = snapshot.Score.ToString("N0") + "점";
-            pcClearSummary.text = snapshot.Distance.ToString("0.0") + "m · 최대 콤보 " + snapshot.MaxCombo
-                + "\n정확 " + snapshot.SuccessCount + " · Good " + snapshot.GoodCount + " · Miss " + snapshot.MissCount
-                + (string.IsNullOrEmpty(snapshot.ActiveChoiceProfile) ? string.Empty : "\n" + snapshot.ActiveChoiceProfile);
-            pcClearSaveHint.text = firstSaveCompleted
-                ? "기프트 조합을 슬롯에 저장할 수 있습니다."
-                : "조합을 저장하면 무한 런이 열립니다.";
-            SetRunMenuButtonParent(nextPatternButton, pcClearPanel.transform);
-            SetRunMenuButtonParent(returnLobbyButton, pcClearPanel.transform);
-            SetPcLobbyRow(nextPatternButton.transform, 0.08f, 0.92f, 0.223f, 108f);
-            SetPcLobbyRow(returnLobbyButton.transform, 0.08f, 0.92f, 0.122f, 86f);
-            SetPcPanelButtonLabelLayout(nextPatternButton, 54, TextAnchor.MiddleLeft, 42f);
+            SetRunMenuButtonParent(nextPatternButton, pcRunResultPanel.transform);
+            SetRunMenuButtonParent(returnLobbyButton, pcRunResultPanel.transform);
+            string counts = "\n정확 " + snapshot.SuccessCount + " · Good " + snapshot.GoodCount + " · Miss " + snapshot.MissCount;
+            string points = snapshot.Score.ToString("N0") + "점";
+            string distance = snapshot.Distance.ToString("0.0") + "m";
+            if (infiniteResult)
+            {
+                pcRunResultTitle.text = "무한 런 결과";
+                pcRunResultScore.text = points + " · " + BuildInfiniteSnapshotGrade(snapshot) + " 등급";
+                pcRunResultSummary.text = distance + " · " + snapshot.InfiniteSectionsCleared + "구간 완주"
+                    + counts + "\n최대 콤보 " + snapshot.MaxCombo + " · 최고 위협 " + snapshot.MaxInfiniteThreatLevel;
+                pcRunResultHint.text = infiniteRetryAvailable ? "같은 기프트와 유물로 처음부터 시작합니다."
+                    : infiniteResultHasUsableSlot ? "다른 저장 조합으로 다음 런을 준비할 수 있습니다."
+                    : "조합을 보충하면 무한 런에 다시 도전할 수 있습니다.";
+                SetPcLobbyRow(pcRunResultHint.rectTransform, 0.08f, 0.92f, 0.397f, 96f);
+                SetRunMenuButtonParent(infiniteRetryButton, pcRunResultPanel.transform);
+                SetPcLobbyRow(infiniteRetryButton.transform, 0.08f, 0.92f, 0.294f, 101f);
+                SetPcPanelButtonLabelLayout(infiniteRetryButton, 49, TextAnchor.MiddleLeft, 42f);
+                SetPcLobbyRow(nextPatternButton.transform, 0.08f, 0.92f, 0.195f, 96f);
+                SetPcLobbyRow(returnLobbyButton.transform, 0.08f, 0.92f, 0.099f, 84f);
+                SetPcPanelButtonLabelLayout(nextPatternButton, 47, TextAnchor.MiddleLeft, 42f);
+                if (infiniteRetryAvailable)
+                    SetButtonTone(nextPatternButton, ButtonNormalColor, ButtonHighlightedColor, ButtonPressedColor);
+            }
+            else
+            {
+                pcRunResultTitle.text = snapshot.RefillRun ? "보충 런 완료" : "탈출 성공";
+                pcRunResultScore.text = points;
+                pcRunResultSummary.text = distance + " · 최대 콤보 " + snapshot.MaxCombo + counts
+                    + (string.IsNullOrEmpty(snapshot.ActiveChoiceProfile) ? string.Empty : "\n" + snapshot.ActiveChoiceProfile);
+                pcRunResultHint.text = firstSaveCompleted
+                    ? "기프트 조합을 슬롯에 저장할 수 있습니다."
+                    : "조합을 저장하면 무한 런이 열립니다.";
+                SetPcLobbyRow(pcRunResultHint.rectTransform, 0.08f, 0.92f, 0.345f, 122f);
+                SetPcLobbyRow(nextPatternButton.transform, 0.08f, 0.92f, 0.223f, 108f);
+                SetPcLobbyRow(returnLobbyButton.transform, 0.08f, 0.92f, 0.122f, 86f);
+                SetPcPanelButtonLabelLayout(nextPatternButton, 54, TextAnchor.MiddleLeft, 42f);
+            }
             SetPcPanelButtonLabelLayout(returnLobbyButton, 43, TextAnchor.MiddleLeft, 42f);
             SetButtonTone(returnLobbyButton, new Color32(218, 202, 168, 255), ButtonHighlightedColor, ButtonPressedColor);
         }
@@ -18123,7 +18258,18 @@ namespace GreedLast
             menuDetailScroll.vertical = true;
             menuDetailScroll.gameObject.SetActive(true);
             bool pcNotice = lobbyNotice && pcLobbyPanel != null && pcLobbyPanel.activeSelf;
-            if (pcNotice)
+            bool pcPreparing = preparing && pcPreparationPanel != null && pcPreparationPanel.activeSelf;
+            if (pcPreparing)
+            {
+                SetPcLobbyRow(menuDetailScroll.transform, 0.555f, 0.895f, 0.72f, 786f);
+                menuDetailScroll.viewport.GetComponent<Image>().color = new Color32(16, 24, 26, 228);
+                string detail = detailText.text;
+                detailText.text = "성향  " + infinitePreparationPreview.Profile + "\n"
+                    + infinitePreparationPreview.StartState + "\n"
+                    + (infinitePreparationPreview.Uses == 1 ? "이번에 시작하면 슬롯이 비워집니다."
+                        : "실제 시작할 때만 사용권이 줄어듭니다.") + "\n\n" + detail;
+            }
+            else if (pcNotice)
             {
                 SetPcLobbyRow(menuDetailScroll.transform, 0.55f, 0.95f, 0.815f, 238f);
                 menuDetailScroll.viewport.GetComponent<Image>().color = new Color32(16, 24, 26, 220);
@@ -18132,7 +18278,7 @@ namespace GreedLast
                 SetAnchored(menuDetailScroll.GetComponent<RectTransform>(), 0.5f, choices || lobbyNotice ? 0.62f : 0.55f,
                     1800f, choices || lobbyNotice ? 440f : preparing ? 720f : 850f);
             detailText.transform.SetParent(menuDetailScroll.viewport, false);
-            detailText.fontSize = records || pcNotice ? 42 : 38;
+            detailText.fontSize = records || pcNotice || pcPreparing ? 42 : 38;
             detailText.alignment = TextAnchor.UpperLeft;
             RectTransform content = detailText.rectTransform;
             content.anchorMin = new Vector2(0f, 1f);
@@ -18900,14 +19046,20 @@ namespace GreedLast
 
         private void SetRunMenuButtonLayout(bool pauseMenu)
         {
-            bool leavingClearLayout = pcClearPanel != null && nextPatternButton.transform.parent == pcClearPanel.transform;
+            bool leavingResultLayout = pcRunResultPanel != null && nextPatternButton.transform.parent == pcRunResultPanel.transform;
             Transform buttonParent = pauseMenu ? pauseMenuPanel.transform : rootPanel.transform;
             SetRunMenuButtonParent(nextPatternButton, buttonParent);
             SetRunMenuButtonParent(returnLobbyButton, buttonParent);
-            if (leavingClearLayout)
+            if (leavingResultLayout || pcPreparationPanel != null && pcPreparationPanel.activeSelf)
             {
                 SetPcPanelButtonLabelLayout(nextPatternButton, 33, TextAnchor.MiddleCenter, 0f);
                 SetPcPanelButtonLabelLayout(returnLobbyButton, 33, TextAnchor.MiddleCenter, 0f);
+            }
+            if (pcRunResultPanel != null && infiniteRetryButton.transform.parent == pcRunResultPanel.transform)
+            {
+                SetRunMenuButtonParent(infiniteRetryButton, rootPanel.transform);
+                SetAnchored(infiniteRetryButton.GetComponent<RectTransform>(), 0.5f, 0.225f, 690f, 86f);
+                SetPcPanelButtonLabelLayout(infiniteRetryButton, 33, TextAnchor.MiddleCenter, 0f);
             }
             SetRunMenuButtonParent(rotationTiltButton, buttonParent);
             SetRunMenuButtonParent(hapticsButton, buttonParent);
@@ -18966,7 +19118,7 @@ namespace GreedLast
             SetAnchored(saveSlotDetailButton.GetComponent<RectTransform>(), 0.895f, 0.475f, 250f, 66f);
             // Preparation temporarily moves this shared command; restore it before composing the next screen.
             SetAnchored(saveLoadoutButton.GetComponent<RectTransform>(), 0.5f, 0.29f, 690f, 92f);
-            if (pcLobbyPanel != null && pcLobbyPanel.activeSelf)
+            if (pcLobbyPanel != null && pcLobbyPanel.activeSelf || pcPreparationPanel != null && pcPreparationPanel.activeSelf)
             {
                 SetButtonFontSize(saveLoadoutButton, 33);
                 Text label = saveLoadoutButton.GetComponentInChildren<Text>(true);
@@ -27657,7 +27809,8 @@ namespace GreedLast
             if (IsWindowsDesktop && Application.isPlaying)
             {
                 CreatePcLobby(rootPanel.transform);
-                CreatePcClearResult(rootPanel.transform);
+                CreatePcRunResult(rootPanel.transform);
+                CreatePcInfinitePreparation(rootPanel.transform);
             }
 
             titleText = CreateText(rootPanel.transform, "Title", "GREED LAST", 72, TextAnchor.MiddleCenter, FontStyle.Bold);
@@ -32170,17 +32323,20 @@ namespace GreedLast
         private void UpdatePrototypeRunCorridorBackdrop()
         {
             bool lobby = pcLobbyPanel != null && pcLobbyPanel.activeSelf;
+            bool preparing = pcPreparationPanel != null && pcPreparationPanel.activeSelf;
+            bool stageMenu = lobby || preparing;
             bool visible = ShouldShowPrototypeRunCorridorBackdrop(runModeActive, hasRunSnapshot);
-            if ((lobby || visible) && IsWindowsDesktop && !runCorridorCreationAttempted)
+            if ((stageMenu || visible) && IsWindowsDesktop && !runCorridorCreationAttempted)
             {
                 runCorridorCreationAttempted = true;
                 runCorridor = GreedLastRunCorridor.Create();
             }
-            pcLobbyBackdrop.enabled = lobby && runCorridor != null;
+            pcLobbyBackdrop.enabled = stageMenu && runCorridor != null;
             if (pcLobbyBackdrop.enabled)
             {
                 runCorridor.RenderLobby(Screen.width, Screen.height);
                 pcLobbyBackdrop.texture = runCorridor.Texture;
+                pcLobbyBackdrop.color = preparing ? new Color(0.52f, 0.52f, 0.52f, 1f) : Color.white;
             }
             if (prototypeRunCorridorBackdrop == null || prototypeRunCorridorBackdropCanvasGroup == null)
             {
@@ -32260,15 +32416,15 @@ namespace GreedLast
             {
                 RunnerBodyMotion motion = !latestRunSnapshot.Paused && !latestRunSnapshot.CountdownActive
                     && !latestRunSnapshot.ChoiceActive ? SampleRunnerBodyMotion(Time.unscaledTime) : default;
-                bool clear = pcClearPanel != null && pcClearPanel.activeSelf;
-                float clearBlend = clear ? Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - pcClearStartedAt) / 0.62f) : 0f;
-                float roll = Mathf.LerpAngle(rect.localEulerAngles.z, 0f, clearBlend);
+                bool result = pcRunResultPanel != null && pcRunResultPanel.activeSelf;
+                float resultBlend = result ? Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - pcRunResultStartedAt) / 0.62f) : 0f;
+                float roll = Mathf.LerpAngle(rect.localEulerAngles.z, 0f, resultBlend);
                 runCorridor.Render(latestRunSnapshot, roll, Screen.width, Screen.height, advancing,
                     (GreedLastAvoidanceType)motion.Type, motion.Progress,
                     motion.Channel == GreedLastRunChannel.Center ? 0f : motion.Direction,
-                    motion.Stumbles, clearBlend);
+                    motion.Stumbles, resultBlend);
                 runCorridorImage.texture = runCorridor.Texture;
-                float brightness = clear ? Mathf.Lerp(1f, 0.88f, clearBlend)
+                float brightness = result ? Mathf.Lerp(1f, 0.88f, resultBlend)
                     : latestRunSnapshot.Paused || (latestRunSnapshot.Stopped && !IsPracticeFinishMotionVisible())
                     ? 0.62f : latestRunSnapshot.ChoiceActive ? 0.76f : 1f;
                 runCorridorImage.color = new Color(brightness, brightness, brightness, 1f);

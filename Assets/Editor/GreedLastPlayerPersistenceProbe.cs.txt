@@ -87,6 +87,7 @@ namespace GreedLast.PlayerChecks
             public Record nativeLastInfiniteRecord;
             public Record nativeMenuSavedSlot;
             public Frame[] frames;
+            public Frame[] infinitePreparationFrames;
             public RotationRecovery[] rotationRecoveries;
             public bool sustainedRunMotionObserved;
             public MotionSample[] liveMotionSamples;
@@ -817,13 +818,13 @@ namespace GreedLast.PlayerChecks
                         "The render must reach escape and clear without losing the earlier choice frames or taking a miss.");
                     var clearUi = Read<GreedLastRuntimeUi>(app, "runtimeUi");
                     var corridor = Read<GreedLastRunCorridor>(clearUi, "runCorridor");
-                    var clearPanel = Read<GameObject>(clearUi, "pcClearPanel");
+                    var clearPanel = Read<GameObject>(clearUi, "pcRunResultPanel");
                     var saveAction = Read<Button>(clearUi, "nextPatternButton");
                     var skipAction = Read<Button>(clearUi, "returnLobbyButton");
-                    var clearTitle = Read<Text>(clearUi, "pcClearTitle");
-                    var clearScore = Read<Text>(clearUi, "pcClearScore");
-                    var clearSummary = Read<Text>(clearUi, "pcClearSummary");
-                    var clearHint = Read<Text>(clearUi, "pcClearSaveHint");
+                    var clearTitle = Read<Text>(clearUi, "pcRunResultTitle");
+                    var clearScore = Read<Text>(clearUi, "pcRunResultScore");
+                    var clearSummary = Read<Text>(clearUi, "pcRunResultSummary");
+                    var clearHint = Read<Text>(clearUi, "pcRunResultHint");
                     GreedLastRunSnapshot terminal = RunState();
                     Require(clearPanel.activeInHierarchy && clearTitle.text == "탈출 성공"
                         && clearScore.text == terminal.Score.ToString("N0") + "점"
@@ -833,7 +834,7 @@ namespace GreedLast.PlayerChecks
                         && skipAction.transform.parent == clearPanel.transform && skipAction.IsInteractable()
                         && !Read<Text>(clearUi, "detailText").enabled,
                         "The first clear must display its real result, save unlock and both actions together.");
-                    yield return WaitFor(() => Read<float>(corridor, "renderedClearBlend") >= 1f);
+                    yield return WaitFor(() => Read<float>(corridor, "renderedResultBlend") >= 1f);
                     var runner = Read<GreedLastCorridorRunner>(corridor, "runnerModel");
                     var displayedTraps = Read<Array>(corridor, "traps").Cast<object>()
                         .Concat(Read<Array>(corridor, "courseTraps").Cast<object>());
@@ -996,7 +997,9 @@ namespace GreedLast.PlayerChecks
                     Require(!Read<bool>(ui, "motionComfortEnabled"), "The existing comfort option must turn off before the rotation test.");
                 }
                 if (scopedGoals && phase == "last-use") state.ShowLocalNotice("무한 복기 재도전\n목표: " + InfiniteReviewGoal);
-                yield return PrepareInfinite();
+                bool capturePreparation = Array.IndexOf(Environment.GetCommandLineArgs(), "-greed-probe-capture-preparation") >= 0;
+                var preparationFrames = capturePreparation ? new List<Frame>() : null;
+                yield return PrepareInfinite(frames: phase == "first-use" ? preparationFrames : null);
                 if (phase == "first-use")
                 {
                     Call(app, "RequestReturnToLobby");
@@ -1005,8 +1008,37 @@ namespace GreedLast.PlayerChecks
                     VerifySavedSlotRecord();
                     yield return PrepareInfinite();
                 }
+                var preparationUi = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+                GreedLastInfinitePreparationPreview preview = Read<GreedLastInfinitePreparationPreview>(
+                    preparationUi, "infinitePreparationPreview");
+                if (capturePreparation)
+                {
+                    Require(preview.Uses == remaining && preview.SlotIndex == 2
+                        && Read<Text>(preparationUi, "pcPreparationSlot").text.Contains(remaining + "회 남음", StringComparison.Ordinal)
+                        && Read<Text>(preparationUi, "detailText").text.Contains(preview.StartState, StringComparison.Ordinal),
+                        "The ready PC view must show the unspent slot count and the prepared start stats.");
+                    if (phase == "last-use")
+                    {
+                        Require(VisibleText(Read<Button>(preparationUi, "nextPatternButton").GetComponentInChildren<Text>())
+                            == "마지막 시작 · 슬롯 비움 (Enter)", "The final-use action must explain that starting empties S3.");
+                        yield return CaptureFrame("infinite-preparation-final-use", preparationFrames);
+                    }
+                    result.infinitePreparationFrames = preparationFrames.ToArray();
+                }
                 Call(app, "RequestNextRunPattern");
                 yield return WaitFor(() => state.CurrentState == GreedLastScreenState.InfiniteRun);
+                if (capturePreparation)
+                {
+                    GreedLastRunSnapshot started = RunState();
+                    Require(!Read<GameObject>(preparationUi, "pcPreparationPanel").activeSelf
+                        && state.CurrentDetail.Contains("성향: " + preview.Profile, StringComparison.Ordinal)
+                        && preview.StartState.Contains("체력 " + started.Health + "/" + started.MaxHealth, StringComparison.Ordinal)
+                        && preview.StartState.Contains("콤보 " + started.Combo + " / 점수 " + started.Score, StringComparison.Ordinal)
+                        && (started.FocusStateActive
+                            ? preview.StartState.Contains("집중 상태", StringComparison.Ordinal)
+                            : preview.StartState.Contains("집중 " + started.Focus + "/" + started.MaxFocus, StringComparison.Ordinal)),
+                        "The prepared profile and starting stats must agree with the actual live release run.");
+                }
                 if (phase == "last-use")
                 {
                     Require(EmptySlots() && core.IsInfiniteRun && !RunState().Stopped,
@@ -2526,6 +2558,12 @@ namespace GreedLast.PlayerChecks
                     Button retry = Read<Button>(ui, "infiniteRetryButton");
                     Text label = retry.GetComponentInChildren<Text>();
                     bool offered = name == "same-setup-offered";
+                    GameObject panel = Read<GameObject>(ui, "pcRunResultPanel");
+                    Require(panel.activeInHierarchy && Read<Text>(ui, "pcRunResultTitle").text == "무한 런 결과"
+                        && Read<Text>(ui, "pcRunResultScore").text.StartsWith(run.Score.ToString("N0") + "점", StringComparison.Ordinal)
+                        && Read<Text>(ui, "pcRunResultSummary").text.Contains(run.InfiniteSectionsCleared + "구간", StringComparison.Ordinal)
+                        && retry.transform.parent == panel.transform,
+                        "The PC result must show the real infinite results and keep retry in the new panel.");
                     Rect retryBox = ScreenBox(retry);
                     Rect safe = Screen.safeArea;
                     Require(retry.isActiveAndEnabled && retry.IsInteractable() == offered
@@ -2540,7 +2578,8 @@ namespace GreedLast.PlayerChecks
                     foreach (string field in new[] { "nextPatternButton", "returnLobbyButton" })
                     {
                         Button other = Read<Button>(ui, field);
-                        Require(other.isActiveAndEnabled && !retryBox.Overlaps(ScreenBox(other)),
+                        Require(other.isActiveAndEnabled && other.transform.parent == panel.transform
+                            && !retryBox.Overlaps(ScreenBox(other)),
                             "The retry must leave the other result actions visible and separate: " + field);
                     }
                 }
@@ -2812,16 +2851,42 @@ namespace GreedLast.PlayerChecks
             => RectTransformUtility.WorldToScreenPoint(camera, element.TransformPoint(0f, localY, 0f)).y;
 
         private IEnumerator PrepareInfinite(GreedLastRunChannel gift = GreedLastRunChannel.Center,
-            GreedLastRunChannel relic = GreedLastRunChannel.Center)
+            GreedLastRunChannel relic = GreedLastRunChannel.Center, List<Frame> frames = null)
         {
             Call(app, "RequestInfiniteRun");
             yield return WaitFor(() => state.CurrentState == GreedLastScreenState.InfiniteStartReady);
             yield return new WaitForSecondsRealtime(0.25f);
+            if (frames != null) yield return CaptureInfinitePreparation(0, "infinite-preparation-gift", frames);
             Call(app, "HandleRunChannelInput", gift);
             yield return new WaitForSecondsRealtime(0.25f);
+            if (frames != null) yield return CaptureInfinitePreparation(1, "infinite-preparation-relic", frames);
             Call(app, "HandleRunChannelInput", relic);
             yield return new WaitForSecondsRealtime(0.25f);
             Require(Read<int>(app, "infinitePreparationStep") == 2, "Both ordinary preparation choices must complete.");
+            if (frames != null) yield return CaptureInfinitePreparation(2, "infinite-preparation-ready", frames);
+        }
+
+        private IEnumerator CaptureInfinitePreparation(int step, string name, List<Frame> frames)
+        {
+            var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+            var panel = Read<GameObject>(ui, "pcPreparationPanel");
+            var preview = Read<GreedLastInfinitePreparationPreview>(ui, "infinitePreparationPreview");
+            Button start = Read<Button>(ui, "nextPatternButton");
+            Text[] lanes = Read<Text[]>(ui, "laneLabelTexts");
+            string selected = Read<Text>(ui, "pcPreparationSelection").text;
+            Require(panel.activeInHierarchy && preview.Step == step && preview.Uses == 2 && Uses()[2] == 2
+                && Read<Text>(ui, "pcPreparationSlot").text.Contains(preview.Name, StringComparison.Ordinal)
+                && Read<Text>(ui, "pcPreparationStep").text == (step == 0 ? "기프트 정비  1/2" : step == 1 ? "유물 정비  2/2" : "시작 준비 완료")
+                && (step == 0 || selected.Contains(preview.Gift, StringComparison.Ordinal))
+                && (step < 2 || selected.Contains(preview.Relic, StringComparison.Ordinal))
+                && lanes[0].text.StartsWith("←", StringComparison.Ordinal) && lanes[1].text.StartsWith("↓", StringComparison.Ordinal)
+                && lanes[2].text.StartsWith("→", StringComparison.Ordinal)
+                && start.IsInteractable() == (step == 2),
+                "PC preparation must expose each step and its choices before allowing start, without consuming a use.");
+            if (step == 2)
+                Require(VisibleText(start.GetComponentInChildren<Text>()) == "무한 런 시작 · 1회 사용 (Enter)",
+                    "The ready PC start action must advertise its cost and Enter shortcut.");
+            yield return CaptureFrame(name, frames, settleSeconds: 0f);
         }
 
         private IEnumerator SaveNormalCourseTo(GreedLastRunChannel selection, int slot)
@@ -2887,6 +2952,8 @@ namespace GreedLast.PlayerChecks
             var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
             var retry = Read<Button>(ui, "infiniteRetryButton");
             yield return WaitFor(() => retry.isActiveAndEnabled && retry.IsInteractable());
+            var corridor = Read<GreedLastRunCorridor>(ui, "runCorridor");
+            yield return WaitFor(() => Read<float>(corridor, "renderedResultBlend") >= 1f);
             var frames = new List<Frame>(2);
             if (!otherSlot) yield return CaptureFrame("same-setup-offered", frames, settleSeconds: 0f);
             retry.onClick.Invoke();
@@ -2899,6 +2966,7 @@ namespace GreedLast.PlayerChecks
             SameRecord(From(Read<GreedLastInfiniteRunRecord>(backend, "lastInfiniteRunRecord")), result.firstSameSetupRecord);
             retry.onClick.Invoke();
             yield return WaitFor(() => RunState().Stopped);
+            yield return WaitFor(() => Read<float>(corridor, "renderedResultBlend") >= 1f);
             Require(!retry.IsInteractable(), "The exhausted same-setup button must be disabled on the next result.");
             yield return CaptureFrame(otherSlot ? "same-setup-reserve" : "same-setup-exhausted", frames, settleSeconds: 0f);
             result.frames = frames.ToArray();

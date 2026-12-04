@@ -612,13 +612,14 @@ try {
         $captureClear = $CaptureFrames -and $phase -eq 'clear'
         $captureSave = $CaptureFrames -and $phase -eq 'save'
         $captureFirstUse = $CaptureFrames -and $phase -eq 'first-use'
+        $capturePreparation = $CaptureFrames -and $phase -in @('first-use','last-use')
         $captureRetry = $phase -in @('same-setup-retry','same-setup-other-slot')
         $captureNormalFailure = $phase -in @('normal-before-core-fail','normal-after-core-fail')
         $filmNormal = $CaptureNormalRunClip -and $phase -eq 'clear'
         $checkTwoMinutes = $CheckTwoMinuteInfinite -and $phase -eq 'first-use'
         $observeChoiceKeys = $InteractiveChoiceKeys -and $phase -eq 'window-clear'
         $modeArguments = if ($interactive) { @('-screen-fullscreen','0','-screen-width','1280','-screen-height','720') }
-            elseif ($captureClear -or $captureSave -or $captureFirstUse -or $captureRetry -or $captureNormalFailure -or $filmNormal) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
+            elseif ($captureClear -or $captureSave -or $capturePreparation -or $captureRetry -or $captureNormalFailure -or $filmNormal) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
             else { @('-batchmode','-nographics') }
         $playerArguments = $modeArguments + @('-logFile',('"'+$log+'"'),
             '-greed-probe-id',$id,'-greed-probe-phase',$phase,'-greed-probe-root',('"'+$root+'"'))
@@ -630,6 +631,7 @@ try {
         if ($filmNormal) { $playerArguments += '-greed-probe-film-normal' }
         if ($checkTwoMinutes) { $playerArguments += '-greed-probe-two-minute-infinite' }
         if ($captureFirstUse) { $playerArguments += '-greed-probe-capture-first-use' }
+        if ($capturePreparation) { $playerArguments += '-greed-probe-capture-preparation' }
         if ($captureFirstUse -and $MotionComfortOff) { $playerArguments += '-greed-probe-motion-comfort-off' }
         if ($observeChoiceKeys) { $playerArguments += '-greed-probe-native-choice-keys' }
         if ($phase -eq 'window-menu') { $playerArguments += @('-greed-probe-menu-wait-minutes', [string]$MenuWaitMinutes) }
@@ -771,6 +773,19 @@ try {
             if (($result.frames.name -join ',') -cne $saveFrames) {
                 throw 'The PC save must show slot selection, confirmation, the unlocked lobby and occupied-slot review.'
             }
+        }
+        if ($capturePreparation) {
+            $expected = if ($captureFirstUse) { 'infinite-preparation-gift,infinite-preparation-relic,infinite-preparation-ready' }
+                else { 'infinite-preparation-final-use' }
+            if (($result.infinitePreparationFrames.name -join ',') -cne $expected -or
+                @($result.infinitePreparationFrames | Where-Object { $_.width -ne $frameWidth -or $_.height -ne $frameHeight }).Count) {
+                throw 'Capture each preparation stage and the final-use action at the requested resolution.'
+            }
+            if ($captureFirstUse) { $report.InfinitePreparationFrames = @() }
+            $report.InfinitePreparationFrames += @($result.infinitePreparationFrames | ForEach-Object {
+                $image = Join-Path $root ('frame-' + $_.name + '.png')
+                @{Name=$_.name; Width=$_.width; Height=$_.height; SHA256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash}
+            })
         }
         if ($captureFirstUse) {
             $expected = 'infinite-first-trap-far,infinite-first-trap-near,infinite-first-trap-contact,' +
