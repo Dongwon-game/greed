@@ -952,19 +952,21 @@ try {
         if ($captureNormalFailure) {
             $frames = @($result.frames)
             $afterCore = $phase -eq 'normal-after-core-fail'
-            if (!$result.terminalBeforeQuit -or !$result.record.valid -or $result.record.coreRetrieved -ne $afterCore -or
-                $frames.Count -ne 1 -or $frames[0].name -cne $phase -or
-                $frames[0].width -ne $frameWidth -or $frames[0].height -ne $frameHeight) {
-                throw ('The expected normal failure must be visible on its rendered result: ' + $phase)
+            $observedAction = if ($afterCore) { $result.failureRetryObserved } else { $result.failurePracticeObserved }
+            if (!$result.normalFailureObserved -or !$observedAction -or !$result.record.valid -or $result.record.coreRetrieved -ne $afterCore -or
+                ($frames.name -join ',') -cne ($phase + ',' + $phase + '-review') -or
+                @($frames | Where-Object { $_.width -ne $frameWidth -or $_.height -ne $frameHeight }).Count) {
+                throw ('The expected normal failure, its review and fresh action must be visible: ' + $phase)
             }
-            $image = Join-Path $root ('frame-' + $phase + '.png')
             if (!$afterCore) { $report.NormalFailureFrames = @() }
-            $report.NormalFailureFrames += @{Name=$phase; Width=$frames[0].width; Height=$frames[0].height;
-                SHA256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash}
+            $report.NormalFailureFrames += @($frames | ForEach-Object {
+                $image = Join-Path $root ('frame-' + $_.name + '.png')
+                @{Name=$_.name; Width=$_.width; Height=$_.height; SHA256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash}
+            })
         }
-        if ($phase -eq 'normal-core-failure-verify' -and ($result.failures -ne 2 -or $result.attemptRecordComparisons -ne 3 -or
-            @($report.NormalFailureFrames | Select-Object -ExpandProperty SHA256 -Unique).Count -ne 2)) {
-            throw 'Both distinct normal failures must survive restart and render separately.'
+        if ($phase -eq 'normal-core-failure-verify' -and ($result.failures -ne 3 -or !$result.failureLobbyObserved -or
+            $result.attemptRecordComparisons -ne 3 -or @($report.NormalFailureFrames | Select-Object -ExpandProperty SHA256 -Unique).Count -ne 4)) {
+            throw 'Both failures must survive restart, and the separate lobby action must settle once without saving.'
         }
         if ($UnreadableSave -and (!$result.unreadableSavePreserved -or
             ($phase -eq 'unreadable-seed' -and !$result.unreadableSaveSeeded) -or

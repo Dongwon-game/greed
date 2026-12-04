@@ -81,6 +81,7 @@ namespace GreedLast.PlayerChecks
             public bool unreadableSaveSeeded, unreadableSavePreserved, unreadableRetryPreserved;
             public bool practiceCompletedBeforeQuit, practiceIncompletePreserved, practiceForegroundActionPreserved, practiceNormalEntryRestored;
             public bool practiceReviewCompleted;
+            public bool normalFailureObserved, failurePracticeObserved, failureRetryObserved, failureLobbyObserved;
             public int unreadableBlockedCommands;
             public Record record;
             public Record savedSlot;
@@ -3082,14 +3083,14 @@ namespace GreedLast.PlayerChecks
             bool afterCore = phase == "normal-after-core-fail";
             bool verify = phase == "normal-core-failure-verify";
             int failures = verify ? 2 : afterCore ? 1 : 0;
-            result.scope = "Actual Windows normal-course frames, offscreen failure render and normal quit with fresh-process record reads. No developer jump or physical input.";
+            result.scope = "Actual Windows failures, review, practice and restart commands with fresh-process record reads and a separate lobby return. No developer jump or physical input.";
             Require(EmptySlots() && !backend.HasSaveLoadoutCandidate && Count("normalClearCount") == 0
                 && Count("normalFailCount") == failures && Count("normalAbandonCount") == 0 && Count("infiniteRunCount") == 0
                 && Count("growthPoints") == failures, "Only the expected normal failures must be persisted so far.");
             if (failures > 0)
             {
                 Result prior = Previous(verify ? "normal-after-core-fail" : "normal-before-core-fail");
-                Require(prior.succeeded && prior.terminalBeforeQuit && prior.record.coreRetrieved == verify,
+                Require(prior.succeeded && prior.normalFailureObserved && prior.record.coreRetrieved == verify,
                     "The prior process must have observed the corresponding real failure.");
                 result.record = From(Read<GreedLastRunAttemptRecord>(backend, "lastRunAttemptRecord"));
                 SameRecord(result.record, prior.record);
@@ -3099,6 +3100,20 @@ namespace GreedLast.PlayerChecks
                 var history = Read<GreedLastRunAttemptRecord[]>(backend, "normalAttemptHistory");
                 SameRecord(From(history[0]), result.record);
                 SameRecord(From(history[1]), Previous("normal-before-core-fail").record);
+                Call(app, "RequestNormalRun");
+                yield return DriveCourse(respond: false);
+                Require(core.IsStoppedNormalRun && Count("normalFailCount") == failures,
+                    "The extra lobby test must observe a real, unsettled failure.");
+                yield return null;
+                var lobbyAction = Read<Button>(Read<GreedLastRuntimeUi>(app, "runtimeUi"), "returnLobbyButton");
+                Require(lobbyAction.isActiveAndEnabled && lobbyAction.IsInteractable(),
+                    "The failure's lobby action must be available.");
+                lobbyAction.onClick.Invoke();
+                yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady);
+                Require(Count("normalFailCount") == failures + 1 && Count("growthPoints") == failures + 1
+                    && EmptySlots() && !backend.HasSaveLoadoutCandidate,
+                    "Returning to the lobby must settle the new failure once without a save opportunity.");
+                result.failureLobbyObserved = true;
                 yield break;
             }
 
@@ -3118,17 +3133,59 @@ namespace GreedLast.PlayerChecks
                 && !backend.HasSaveLoadoutCandidate && Count("normalFailCount") == failures,
                 $"Expected natural failure with core recovered={afterCore}, got {run.Phase}, chapter {run.ChapterIndex}, health {run.Health}, core recovered={run.CoreRetrieved}.");
             var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
-            string expected = afterCore ? "공명핵 회수 · 탈출 실패" : run.ChapterIndex + "장 실패 · 공명핵 미회수";
-            var frames = new List<Frame>(1);
+            var panel = Read<GameObject>(ui, "pcRunResultPanel");
+            var primary = Read<Button>(ui, "nextPatternButton");
+            string expected = afterCore ? "공명핵 회수 완료" : run.ChapterIndex + "장 · 공명핵 미회수";
+            var frames = new List<Frame>(2);
             yield return CaptureFrame(phase, frames);
-            string summary = VisibleText(Read<Text>(ui, "detailText"));
-            Require(summary.StartsWith(expected, StringComparison.Ordinal),
-                "The visible normal failure summary must distinguish core recovery: " + summary);
-            result.frames = frames.ToArray();
+            Require(panel.activeInHierarchy && Read<Text>(ui, "pcRunResultTitle").text == (afterCore ? "탈출 실패" : "탐사 실패")
+                && Read<Text>(ui, "pcRunResultSummary").text.StartsWith(expected, StringComparison.Ordinal)
+                && primary.transform.parent == panel.transform
+                && VisibleText(primary.GetComponentInChildren<Text>()) == "다시 시작 (Enter)"
+                && !Read<Text>(ui, "detailText").enabled,
+                "The visible PC result must distinguish core recovery and offer restart rather than saving.");
             result.record = From(core.CreateNormalAttemptRecord(GreedLastRunAttemptOutcome.Failed));
             Require(result.record.valid && result.record.misses > 0 && result.record.coreRetrieved == afterCore,
                 "The record must distinguish the failure boundary and include actual misses.");
-            result.terminalBeforeQuit = true;
+            result.normalFailureObserved = true;
+            yield return VerifyPcRunReview(phase + "-review", frames, afterCore ? "공명핵 이후" : "입력 없음");
+            result.frames = frames.ToArray();
+            Read<Button>(ui, "pcRunReviewButton").onClick.Invoke();
+            if (afterCore)
+            {
+                Call(app, "TryHandlePrimaryKeyboardFrame", true, false);
+                yield return WaitFor(() => !RunState().Stopped && RunState().ChoiceKind == GreedLastChoiceKind.StartGift);
+                Require(!RunState().PracticeMode && !RunState().CoreRetrieved && RunState().Score == 0,
+                    "Restart must return to the normal starting gift and clear the old run state.");
+                result.failureRetryObserved = true;
+            }
+            else
+            {
+                var practice = Read<Button>(ui, "pcReviewPracticeButton");
+                string choice = VisibleText(practice.GetComponentInChildren<Text>());
+                Require(practice.isActiveAndEnabled && practice.IsInteractable()
+                    && (choice == "점프부터 연습" || choice == "숙이기부터 연습" || choice == "비틀기부터 연습"),
+                    "The previous run must offer practice for one of its measured weak actions.");
+                practice.onClick.Invoke();
+                yield return WaitFor(() => RunState().PracticeMode);
+                yield return DriveCourse(untilFirstTrap: true);
+                var type = choice == "점프부터 연습" ? GreedLastAvoidanceType.Jump
+                    : choice == "숙이기부터 연습" ? GreedLastAvoidanceType.Slide : GreedLastAvoidanceType.Twist;
+                Require(RunState().ActivePattern && RunState().Pattern.AvoidanceType == type,
+                    "The first real practice trap must match the action named in the review.");
+                yield return DriveCourse();
+                Require(core.IsPracticeComplete, "Leave the actual review practice only after finishing its remaining traps.");
+                yield return null;
+                Read<Button>(ui, "returnLobbyButton").onClick.Invoke();
+                yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady);
+                result.failurePracticeObserved = true;
+            }
+
+            Require(!panel.activeSelf && !Read<GameObject>(ui, "pcRunReviewPanel").activeSelf
+                && Count("normalFailCount") == failures + 1 && Count("growthPoints") == failures + 1
+                && EmptySlots() && !backend.HasSaveLoadoutCandidate,
+                "Leaving the review must close it, settle the actual failure once, and leave storage empty.");
+            SameRecord(From(Read<GreedLastRunAttemptRecord>(backend, "lastRunAttemptRecord")), result.record);
         }
 
         private IEnumerator DriveCourse(bool respond = true, bool untilFirstTrap = false,

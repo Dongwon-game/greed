@@ -2034,6 +2034,13 @@ namespace GreedLast
                 : "복기할 무한 런 기록이 없습니다.";
         }
 
+        internal static string BuildPcRunReview(GreedLastRunAttemptRecord record)
+        {
+            return record.IsValid
+                ? FormatPcRunReview(record.TimingProfile, record.SuccessCount, BuildNormalAttemptReviewText(record))
+                : "복기할 일반 런 기록이 없습니다.";
+        }
+
         private static string FormatPcRunReview(string timingProfile, int successCount, string review)
         {
             return "타이밍  " + BuildTimingAxisPerformanceSummary(timingProfile, successCount)
@@ -8362,16 +8369,33 @@ namespace GreedLast
 
         private static string BuildAvoidanceWeaknessSummary(string timingProfile)
         {
-            string[] labels = { "점프", "숙이기", "비틀기" };
+            int index = SelectWeakAvoidance(timingProfile, out int good, out int miss);
+            if (index < 0) return string.Empty;
+
             string[] displayLabels = { "바닥→↑점프", "상단→↓숙이기", "측면→↔비틀기" };
+            string issue = miss > 0 ? "실수 " + miss + "회" : "보정 " + good + "회";
+            if (miss > 0 && good > 0) issue += "·보정 " + good + "회";
+            return displayLabels[index] + " " + issue + " / 기초연습 " + AvoidanceNames[index] + " 단계";
+        }
+
+        private static readonly string[] AvoidanceNames = { "점프", "숙이기", "비틀기" };
+
+        internal static string FindWeakAvoidancePractice(string timingProfile)
+        {
+            int index = SelectWeakAvoidance(timingProfile, out _, out _);
+            return index < 0 ? string.Empty : AvoidanceNames[index];
+        }
+
+        private static int SelectWeakAvoidance(string timingProfile, out int topGood, out int topMiss)
+        {
             int topIndex = -1;
             int topScore = 0;
-            int topGood = 0;
-            int topMiss = 0;
-            for (int i = 0; i < labels.Length; i += 1)
+            topGood = 0;
+            topMiss = 0;
+            for (int i = 0; i < AvoidanceNames.Length; i += 1)
             {
-                int good = ExtractTimingProfileCount(timingProfile, labels[i] + " 보정 ");
-                int miss = ExtractTimingProfileCount(timingProfile, labels[i] + " 실수 ");
+                int good = ExtractTimingProfileCount(timingProfile, AvoidanceNames[i] + " 보정 ");
+                int miss = ExtractTimingProfileCount(timingProfile, AvoidanceNames[i] + " 실수 ");
                 int score = miss * 3 + good;
                 if (score > topScore)
                 {
@@ -8382,18 +8406,7 @@ namespace GreedLast
                 }
             }
 
-            if (topIndex < 0)
-            {
-                return string.Empty;
-            }
-
-            string issue = topMiss > 0 ? "실수 " + topMiss + "회" : "보정 " + topGood + "회";
-            if (topMiss > 0 && topGood > 0)
-            {
-                issue += "·보정 " + topGood + "회";
-            }
-
-            return displayLabels[topIndex] + " " + issue + " / 기초연습 " + labels[topIndex] + " 단계";
+            return topIndex;
         }
 
         private static string BuildDominantTimingAxisStrength(string timingProfile)
@@ -11154,6 +11167,7 @@ namespace GreedLast
             runtimeUi.QuitRequested += RequestQuitGame;
             runtimeUi.InfiniteRetryRequested += RequestInfiniteRetry;
             runtimeUi.BuildPcCurrentRunReview = BuildPcCurrentRunReview;
+            runtimeUi.PcReviewPracticeRequested += RequestPcFailureReviewPractice;
 
             stateMachine.StateChanged += HandleScreenStateChanged;
             runCore.SnapshotChanged += HandleRunSnapshotChanged;
@@ -11288,10 +11302,16 @@ namespace GreedLast
             return runResultRegistered;
         }
 
-        private string BuildPcCurrentRunReview()
+        private (string Body, string PracticeName) BuildPcCurrentRunReview()
         {
-            if (runCore.IsStoppedInfiniteRun) return backend.BuildPcRunReview(runCore.CreateInfiniteRunRecord());
-            return backend.BuildPcRunReview(runCore.CreateRunRecord());
+            if (runCore.IsStoppedInfiniteRun)
+                return (backend.BuildPcRunReview(runCore.CreateInfiniteRunRecord()), string.Empty);
+            if (runCore.CanExitAfterClear)
+                return (backend.BuildPcRunReview(runCore.CreateRunRecord()), string.Empty);
+
+            var attempt = runCore.CreateNormalAttemptRecord(GreedLastRunAttemptOutcome.Failed);
+            return (GreedLastMockBackend.BuildPcRunReview(attempt),
+                GreedLastMockBackend.FindWeakAvoidancePractice(attempt.TimingProfile));
         }
 
         private void OnDestroy()
@@ -11307,6 +11327,7 @@ namespace GreedLast
                 runtimeUi.PresentationReleased -= HandlePresentationReleased;
                 runtimeUi.InfiniteRetryRequested -= RequestInfiniteRetry;
                 runtimeUi.BuildPcCurrentRunReview = null;
+                runtimeUi.PcReviewPracticeRequested -= RequestPcFailureReviewPractice;
             }
 
             if (runCore != null)
@@ -13263,6 +13284,26 @@ namespace GreedLast
 
             string openingContext = BuildPracticeOpeningContextFromLobbyDetail(stateMachine.CurrentDetail);
             requestGate.Complete(token);
+            StartPracticeRunCore(openingContext);
+        }
+
+        private void RequestPcFailureReviewPractice()
+        {
+            if (!CanAcceptPlayerInput() || HasUnpresentedRunCommandTransition || HasUnpresentedScreenTransition
+                || !IsRunState() || !runCore.IsStoppedNormalRun || runCore.CanExitAfterClear) return;
+
+            GreedLastRunAttemptRecord record = runCore.CreateNormalAttemptRecord(GreedLastRunAttemptOutcome.Failed);
+            if (!record.IsValid) return;
+            string practiceName = GreedLastMockBackend.FindWeakAvoidancePractice(record.TimingProfile);
+            if (string.IsNullOrEmpty(practiceName)) return;
+
+            runtimeUi.CancelPendingUiInput();
+            RegisterNormalAttempt(GreedLastRunAttemptOutcome.Failed, activeNormalRunWasRefill);
+            StartPracticeRunCore("복기 연습\n기초연습 " + practiceName + " 단계");
+        }
+
+        private void StartPracticeRunCore(string openingContext)
+        {
             activeNormalRunWasRefill = false;
             ClearInfinitePreparationContext();
             runEntryLaneInputBlockUntil = Time.realtimeSinceStartup + RunEntryLaneInputBlockSeconds;
@@ -16120,7 +16161,9 @@ namespace GreedLast
         private Button pcRunReviewButton;
         private GameObject pcRunReviewPanel;
         private Text pcRunReviewBody;
-        internal Func<string> BuildPcCurrentRunReview { private get; set; }
+        private Button pcReviewPracticeButton;
+        internal Func<(string Body, string PracticeName)> BuildPcCurrentRunReview { private get; set; }
+        internal event Action PcReviewPracticeRequested;
         private bool firstSaveCompleted;
         private bool runCorridorCreationAttempted;
         private RectTransform runnerPresentationRoot;
@@ -17652,6 +17695,14 @@ namespace GreedLast
             pcRunReviewBody.rectTransform.anchorMax = new Vector2(0.92f, 0.745f);
             pcRunReviewBody.rectTransform.offsetMin = Vector2.zero;
             pcRunReviewBody.rectTransform.offsetMax = Vector2.zero;
+            pcReviewPracticeButton = CreateButton(reviewRect, "ReviewPracticeButton", "복기 연습");
+            SetPcLobbyRow(pcReviewPracticeButton.transform, 0.08f, 0.92f, 0.125f, 92f);
+            SetPcPanelButtonLabelLayout(pcReviewPracticeButton, 47, TextAnchor.MiddleLeft, 42f);
+            AddGuardedCommand(pcReviewPracticeButton, () =>
+            {
+                if (pcReviewPracticeButton.isActiveAndEnabled) PcReviewPracticeRequested?.Invoke();
+            });
+            pcReviewPracticeButton.gameObject.SetActive(false);
             pcRunReviewPanel.SetActive(false);
             pcRunResultPanel.SetActive(false);
         }
@@ -17660,7 +17711,15 @@ namespace GreedLast
         {
             if (pcRunResultPanel == null || !pcRunResultPanel.activeInHierarchy) return false;
             bool open = !pcRunReviewPanel.activeSelf;
-            if (open) pcRunReviewBody.text = BuildPcCurrentRunReview?.Invoke() ?? string.Empty;
+            if (open)
+            {
+                (string body, string practiceName) = BuildPcCurrentRunReview?.Invoke() ?? (string.Empty, string.Empty);
+                pcRunReviewBody.text = body;
+                bool offerPractice = !string.IsNullOrEmpty(practiceName);
+                pcReviewPracticeButton.gameObject.SetActive(offerPractice);
+                if (offerPractice) SetButtonLabel(pcReviewPracticeButton, practiceName + "부터 연습");
+                pcRunReviewBody.rectTransform.anchorMin = new Vector2(0.08f, offerPractice ? 0.235f : 0.1f);
+            }
             pcRunReviewPanel.SetActive(open);
             SetButtonLabel(pcRunReviewButton, open ? "복기 닫기 (Tab)" : "상세 복기 (Tab)");
             return true;
@@ -17672,6 +17731,7 @@ namespace GreedLast
             pcRunResultPanel.SetActive(false);
             pcRunReviewPanel.SetActive(false);
             pcRunReviewBody.text = string.Empty;
+            pcReviewPracticeButton.gameObject.SetActive(false);
             SetButtonLabel(pcRunReviewButton, "상세 복기 (Tab)");
         }
 
@@ -18026,7 +18086,9 @@ namespace GreedLast
         {
             if (pcRunResultPanel == null) return;
             bool infiniteResult = snapshot.InfiniteMode && snapshot.Stopped;
-            if (!normalClearReady && !infiniteResult)
+            bool normalFailure = snapshot.Stopped && !snapshot.PracticeMode && !snapshot.InfiniteMode
+                && snapshot.Phase == GreedLastRunPhase.FailResolving;
+            if (!normalClearReady && !infiniteResult && !normalFailure)
             {
                 if (pcRunResultPanel.activeSelf)
                 {
@@ -18069,11 +18131,16 @@ namespace GreedLast
             }
             else
             {
-                pcRunResultTitle.text = snapshot.RefillRun ? "보충 런 완료" : "탈출 성공";
+                pcRunResultTitle.text = normalFailure
+                    ? snapshot.RefillRun ? "보충 실패" : snapshot.CoreRetrieved ? "탈출 실패" : "탐사 실패"
+                    : snapshot.RefillRun ? "보충 런 완료" : "탈출 성공";
                 pcRunResultScore.text = points;
-                pcRunResultSummary.text = distance + " · 최대 콤보 " + snapshot.MaxCombo + counts
+                string place = !normalFailure ? string.Empty : snapshot.CoreRetrieved
+                    ? "공명핵 회수 완료\n" : snapshot.ChapterIndex + "장 · 공명핵 미회수\n";
+                pcRunResultSummary.text = place + distance + " · 최대 콤보 " + snapshot.MaxCombo + counts
                     + (string.IsNullOrEmpty(snapshot.ActiveChoiceProfile) ? string.Empty : "\n" + snapshot.ActiveChoiceProfile);
-                pcRunResultHint.text = firstSaveCompleted
+                pcRunResultHint.text = normalFailure ? "상세 복기에서 판정과 다음 연습을 확인합니다."
+                    : firstSaveCompleted
                     ? "기프트 조합을 슬롯에 저장할 수 있습니다."
                     : "조합을 저장하면 무한 런이 열립니다.";
                 SetPcLobbyRow(pcRunResultHint.rectTransform, 0.08f, 0.92f, 0.345f, 122f);
