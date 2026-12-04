@@ -2043,10 +2043,12 @@ namespace GreedLast
 
         private static string FormatPcRunReview(string timingProfile, int successCount, string review)
         {
+            string motionReview = review.Replace("바닥→↑점프", "바닥 함정 점프")
+                .Replace("상단→↓숙이기", "상단 함정 숙이기").Replace("측면→↔비틀기", "측면 함정 비틀기");
             return "타이밍  " + BuildTimingAxisPerformanceSummary(timingProfile, successCount)
                 + "\n집중  " + BuildFocusPerformanceSummary(timingProfile)
                 + "\n\n동작별 회피\n" + BuildAvoidancePerformanceSummary(timingProfile)
-                + "\n\n이번 판 복기\n" + review.Replace(" -> ", "\n다음 목표  ");
+                + "\n\n이번 판 복기\n" + motionReview.Replace(" -> ", "\n다음 목표  ");
         }
 
         public string BuildInfiniteRunNoRecordMessage()
@@ -3300,6 +3302,67 @@ namespace GreedLast
                 default:
                     return BuildRecordBoardSummaryText();
             }
+        }
+
+        internal (string Overview, string Review, string PracticeName) BuildPcRecordBoardPage(int pageIndex)
+        {
+            if (pageIndex == 1)
+            {
+                GreedLastRunAttemptRecord failure = FindLatestFailedAttempt();
+                string clear = lastRunRecord.IsValid
+                    ? FormatPcRecordStats(lastRunRecord.Score, lastRunRecord.Distance, lastRunRecord.MaxCombo,
+                        lastRunRecord.SuccessCount, lastRunRecord.GoodCount, lastRunRecord.MissCount)
+                    : "아직 탈출한 기록이 없습니다.";
+                string failed = !failure.IsValid ? "아직 실패 기록이 없습니다."
+                    : (failure.CoreRetrieved ? "공명핵 회수 · 탈출 실패" : failure.ChapterIndex + "장 · 공명핵 미회수")
+                        + "\n" + FormatPcRecordStats(failure.Score, failure.Distance, failure.MaxCombo,
+                            failure.SuccessCount, failure.GoodCount, failure.MissCount);
+                string overview = "최근 탈출\n" + clear + "\n\n최근 실패\n" + failed;
+                string history = BuildNormalRecordBoardText();
+                if (history != "기록 없음") overview += "\n\n일반 런 순위와 시도 이력\n" + history;
+                return (overview, failure.IsValid ? BuildPcRunReview(failure) : string.Empty,
+                    FindWeakAvoidancePractice(failure.TimingProfile));
+            }
+
+            if (pageIndex == 2)
+            {
+                string recent = lastInfiniteRunRecord.IsValid
+                    ? FormatPcInfiniteRecordStats(lastInfiniteRunRecord) : "아직 무한 런 기록이 없습니다.";
+                string best = bestInfiniteRunRecord.IsValid
+                    ? lastInfiniteRunRecord.IsValid && IsSameInfiniteRecordIdentity(lastInfiniteRunRecord, bestInfiniteRunRecord)
+                        ? "최근 기록이 최고 기록입니다."
+                        : FormatPcInfiniteRecordStats(bestInfiniteRunRecord)
+                    : "아직 최고 기록이 없습니다.";
+                return ("최근 무한\n" + recent + "\n\n최고 무한\n" + best,
+                    lastInfiniteRunRecord.IsValid ? BuildPcRunReview(lastInfiniteRunRecord) : string.Empty,
+                    FindWeakAvoidancePractice(lastInfiniteRunRecord.TimingProfile));
+            }
+
+            return (BuildRecordBoardText(pageIndex), string.Empty, string.Empty);
+        }
+
+        private static string FormatPcInfiniteRecordStats(GreedLastInfiniteRunRecord record)
+        {
+            return BuildInfiniteGrade(record) + " 등급 · " + record.SectionsCleared + "구간 완주\n"
+                + FormatPcRecordStats(record.Score, record.Distance, record.MaxCombo,
+                    record.SuccessCount, record.GoodCount, record.MissCount);
+        }
+
+        private static string FormatPcRecordStats(int score, float distance, int combo, int exact, int good, int miss)
+        {
+            return score.ToString("N0") + "점 · " + distance.ToString("0.0") + "m · 최대 콤보 " + combo
+                + "\n정확 " + exact + " · Good " + good + " · Miss " + miss;
+        }
+
+        private GreedLastRunAttemptRecord FindLatestFailedAttempt()
+        {
+            if (lastRunAttemptRecord.IsValid && lastRunAttemptRecord.Outcome == GreedLastRunAttemptOutcome.Failed)
+                return lastRunAttemptRecord;
+            foreach (GreedLastRunAttemptRecord attempt in normalAttemptHistory)
+            {
+                if (attempt.IsValid && attempt.Outcome == GreedLastRunAttemptOutcome.Failed) return attempt;
+            }
+            return GreedLastRunAttemptRecord.Empty;
         }
 
         private string BuildRecordBoardSummaryText()
@@ -11168,6 +11231,9 @@ namespace GreedLast
             runtimeUi.InfiniteRetryRequested += RequestInfiniteRetry;
             runtimeUi.BuildPcCurrentRunReview = BuildPcCurrentRunReview;
             runtimeUi.PcReviewPracticeRequested += RequestPcFailureReviewPractice;
+            runtimeUi.BuildPcRecordPage = backend.BuildPcRecordBoardPage;
+            runtimeUi.PcRecordPageRequested += RequestPcRecordPage;
+            runtimeUi.PcRecordPracticeRequested += RequestPcRecordPractice;
 
             stateMachine.StateChanged += HandleScreenStateChanged;
             runCore.SnapshotChanged += HandleRunSnapshotChanged;
@@ -11328,6 +11394,9 @@ namespace GreedLast
                 runtimeUi.InfiniteRetryRequested -= RequestInfiniteRetry;
                 runtimeUi.BuildPcCurrentRunReview = null;
                 runtimeUi.PcReviewPracticeRequested -= RequestPcFailureReviewPractice;
+                runtimeUi.BuildPcRecordPage = null;
+                runtimeUi.PcRecordPageRequested -= RequestPcRecordPage;
+                runtimeUi.PcRecordPracticeRequested -= RequestPcRecordPractice;
             }
 
             if (runCore != null)
@@ -11514,7 +11583,7 @@ namespace GreedLast
         private bool TryHandlePcRunReviewKeyboardInput(bool pressed)
         {
             return pressed && !HasUnpresentedScreenTransition && !HasUnpresentedRunCommandTransition
-                && runtimeUi != null && runtimeUi.TogglePcRunReview();
+                && runtimeUi != null && (runtimeUi.TogglePcRunReview() || runtimeUi.TogglePcRecordReview());
         }
 
         private bool TryHandleMenuScrollKeyboardInput()
@@ -13663,6 +13732,24 @@ namespace GreedLast
             OpenRecordBoard(
                 targetPage,
                 markProfileSeen: ShouldMarkProfileSeenFromRecordRequest(stateMachine.CurrentDetail));
+        }
+
+        private void RequestPcRecordPage(int page)
+        {
+            if (!CanAcceptPlayerInput() || HasUnpresentedScreenTransition
+                || stateMachine.CurrentState != GreedLastScreenState.InfiniteRecordBoard) return;
+            OpenRecordBoard(page);
+        }
+
+        private void RequestPcRecordPractice()
+        {
+            if (!CanAcceptPlayerInput() || HasUnpresentedScreenTransition
+                || stateMachine.CurrentState != GreedLastScreenState.InfiniteRecordBoard) return;
+            string name = backend.BuildPcRecordBoardPage(recordBoardPageIndex).PracticeName;
+            if (string.IsNullOrEmpty(name)) return;
+
+            runtimeUi.CancelPendingUiInput();
+            StartPracticeRunCore("기록 복기 연습\n기초연습 " + name + " 단계");
         }
 
         private int ResolveRecordBoardPageForCurrentLobby()
@@ -16164,6 +16251,15 @@ namespace GreedLast
         private Button pcReviewPracticeButton;
         internal Func<(string Body, string PracticeName)> BuildPcCurrentRunReview { private get; set; }
         internal event Action PcReviewPracticeRequested;
+        private GameObject pcRecordBoardPanel;
+        private Button[] pcRecordTabs;
+        private Button pcRecordReviewButton;
+        private Button pcRecordPracticeButton;
+        private (string Overview, string Review, string PracticeName) pcRecordPage;
+        private bool pcRecordReviewOpen;
+        internal Func<int, (string Overview, string Review, string PracticeName)> BuildPcRecordPage { private get; set; }
+        internal event Action<int> PcRecordPageRequested;
+        internal event Action PcRecordPracticeRequested;
         private bool firstSaveCompleted;
         private bool runCorridorCreationAttempted;
         private RectTransform runnerPresentationRoot;
@@ -17269,6 +17365,8 @@ namespace GreedLast
             bool infiniteLoadoutSelectLike = snapshot.State == GreedLastScreenState.InfiniteLoadoutSelect;
             bool saveDraftLike = saveDraftConfirmLike || infiniteLoadoutSelectLike;
             bool recordBoardLike = snapshot.State == GreedLastScreenState.InfiniteRecordBoard;
+            bool pcRecordBoard = recordBoardLike && pcRecordBoardPanel != null;
+            if (pcRecordBoardPanel != null) pcRecordBoardPanel.SetActive(pcRecordBoard);
             bool infinitePrepLike = snapshot.State == GreedLastScreenState.InfiniteStartReady;
             bool pcPreparing = infinitePrepLike && pcPreparationPanel != null
                 && IsSelectedSaveSlotUsable(snapshot)
@@ -17630,6 +17728,7 @@ namespace GreedLast
             }
 
             ApplyButtonTones(snapshot, saveDraftLike);
+            if (pcRecordBoard) ApplyPcRecordBoardLayout(snapshot.RecordBoardPageIndex);
             ApplyMenuDetailLayout(snapshot);
             ApplyDevCleanView();
             if (pcLobbyPanel != null && saveDraftConfirmLike && snapshot.SaveLoadoutCandidateAvailable
@@ -17692,7 +17791,7 @@ namespace GreedLast
             SetPcLobbyRow(reviewTitle.rectTransform, 0.08f, 0.92f, 0.865f, 118f);
             pcRunReviewBody = CreateText(reviewRect, "ReviewBody", string.Empty, 48, TextAnchor.UpperLeft, FontStyle.Normal);
             pcRunReviewBody.rectTransform.anchorMin = new Vector2(0.08f, 0.1f);
-            pcRunReviewBody.rectTransform.anchorMax = new Vector2(0.92f, 0.745f);
+            pcRunReviewBody.rectTransform.anchorMax = new Vector2(0.92f, 0.78f);
             pcRunReviewBody.rectTransform.offsetMin = Vector2.zero;
             pcRunReviewBody.rectTransform.offsetMax = Vector2.zero;
             pcReviewPracticeButton = CreateButton(reviewRect, "ReviewPracticeButton", "복기 연습");
@@ -17707,6 +17806,80 @@ namespace GreedLast
             pcRunResultPanel.SetActive(false);
         }
 
+        private void CreatePcRecordBoard(Transform parent)
+        {
+            pcRecordBoardPanel = CreatePcScenePanel(parent, "PcRecordBoard");
+            var left = (RectTransform)pcRecordBoardPanel.transform;
+            left.anchorMax = new Vector2(0.36f, 0.93f);
+            Text title = CreateText(left, "RecordTitle", "기록", 94, TextAnchor.MiddleLeft, FontStyle.Bold);
+            title.color = new Color32(252, 228, 176, 255);
+            SetPcLobbyRow(title.rectTransform, 0.10f, 0.90f, 0.87f, 130f);
+
+            string[] pageNames = { "요약", "일반 런", "무한 런", "무한 랭킹" };
+            pcRecordTabs = new Button[pageNames.Length];
+            for (int i = 0; i < pageNames.Length; i++)
+            {
+                int page = i;
+                Button tab = CreateButton(left, "RecordTab" + page, pageNames[i]);
+                SetPcLobbyRow(tab.transform, 0.10f, 0.90f, 0.72f - 0.101f * i, 86f);
+                SetPcPanelButtonLabelLayout(tab, 45, TextAnchor.MiddleLeft, 42f);
+                AddGuardedCommand(tab, () => PcRecordPageRequested?.Invoke(page));
+                pcRecordTabs[i] = tab;
+            }
+
+            pcRecordReviewButton = CreateButton(left, "RecordReviewToggle", "상세 복기 (Tab)");
+            SetPcLobbyRow(pcRecordReviewButton.transform, 0.10f, 0.90f, 0.272f, 84f);
+            SetPcPanelButtonLabelLayout(pcRecordReviewButton, 41, TextAnchor.MiddleLeft, 42f);
+            AddGuardedCommand(pcRecordReviewButton, () => TogglePcRecordReview());
+
+            pcRecordPracticeButton = CreateButton(left, "RecordPracticeButton", "복기 연습");
+            SetPcLobbyRow(pcRecordPracticeButton.transform, 0.10f, 0.90f, 0.176f, 84f);
+            SetPcPanelButtonLabelLayout(pcRecordPracticeButton, 44, TextAnchor.MiddleLeft, 42f);
+            AddGuardedCommand(pcRecordPracticeButton, () =>
+            {
+                if (pcRecordPracticeButton.isActiveAndEnabled) PcRecordPracticeRequested?.Invoke();
+            });
+            pcRecordBoardPanel.SetActive(false);
+        }
+
+        private void ApplyPcRecordBoardLayout(int page)
+        {
+            titleText.enabled = false;
+            subtitleText.enabled = false;
+            pcRecordPage = BuildPcRecordPage?.Invoke(page) ?? (detailText.text, string.Empty, string.Empty);
+            pcRecordReviewOpen = false;
+            for (int i = 0; i < pcRecordTabs.Length; i++)
+                SetButtonTone(pcRecordTabs[i], i == page ? ButtonConfirmColor : new Color32(218, 202, 168, 255),
+                    ButtonHighlightedColor, ButtonPressedColor);
+
+            pcRecordReviewButton.gameObject.SetActive(!string.IsNullOrEmpty(pcRecordPage.Review));
+            ApplyPcRecordText();
+            SetPcLobbyRow(saveSlotDetailButton.transform, 0.40f, 0.557f, 0.155f, 83f);
+            SetPcLobbyRow(nextPatternButton.transform, 0.573f, 0.747f, 0.155f, 83f);
+            SetPcLobbyRow(returnLobbyButton.transform, 0.762f, 0.945f, 0.155f, 83f);
+            SetButtonLabel(returnLobbyButton, "로비로 (Esc)");
+        }
+
+        private void ApplyPcRecordText()
+        {
+            detailText.text = pcRecordReviewOpen ? "상세 복기\n\n" + pcRecordPage.Review : pcRecordPage.Overview;
+            SetButtonLabel(pcRecordReviewButton, pcRecordReviewOpen ? "기록으로 (Tab)" : "상세 복기 (Tab)");
+            bool offerPractice = pcRecordReviewOpen && !string.IsNullOrEmpty(pcRecordPage.PracticeName);
+            pcRecordPracticeButton.gameObject.SetActive(offerPractice);
+            if (offerPractice) SetButtonLabel(pcRecordPracticeButton, pcRecordPage.PracticeName + "부터 연습");
+        }
+
+        internal bool TogglePcRecordReview()
+        {
+            if (pcRecordBoardPanel == null || !pcRecordBoardPanel.activeInHierarchy
+                || string.IsNullOrEmpty(pcRecordPage.Review)) return false;
+            CancelPendingUiInput();
+            pcRecordReviewOpen = !pcRecordReviewOpen;
+            ApplyPcRecordText();
+            ResetMenuDetailScrollContent();
+            return true;
+        }
+
         internal bool TogglePcRunReview()
         {
             if (pcRunResultPanel == null || !pcRunResultPanel.activeInHierarchy) return false;
@@ -17718,7 +17891,7 @@ namespace GreedLast
                 bool offerPractice = !string.IsNullOrEmpty(practiceName);
                 pcReviewPracticeButton.gameObject.SetActive(offerPractice);
                 if (offerPractice) SetButtonLabel(pcReviewPracticeButton, practiceName + "부터 연습");
-                pcRunReviewBody.rectTransform.anchorMin = new Vector2(0.08f, offerPractice ? 0.235f : 0.1f);
+                pcRunReviewBody.rectTransform.anchorMin = new Vector2(0.08f, offerPractice ? 0.201f : 0.1f);
             }
             pcRunReviewPanel.SetActive(open);
             SetButtonLabel(pcRunReviewButton, open ? "복기 닫기 (Tab)" : "상세 복기 (Tab)");
@@ -18444,6 +18617,8 @@ namespace GreedLast
             menuDetailScroll.gameObject.SetActive(true);
             bool pcNotice = lobbyNotice && pcLobbyPanel != null && pcLobbyPanel.activeSelf;
             bool pcPreparing = preparing && pcPreparationPanel != null && pcPreparationPanel.activeSelf;
+            bool pcRecord = snapshot.State == GreedLastScreenState.InfiniteRecordBoard
+                && pcRecordBoardPanel != null && pcRecordBoardPanel.activeSelf;
             if (pcPreparing)
             {
                 SetPcLobbyRow(menuDetailScroll.transform, 0.555f, 0.895f, 0.746f, 688f);
@@ -18455,11 +18630,20 @@ namespace GreedLast
                 SetPcLobbyRow(menuDetailScroll.transform, 0.55f, 0.95f, 0.815f, 238f);
                 menuDetailScroll.viewport.GetComponent<Image>().color = new Color32(16, 24, 26, 220);
             }
+            else if (pcRecord)
+            {
+                var rect = (RectTransform)menuDetailScroll.transform;
+                rect.anchorMin = new Vector2(0.40f, 0.221f);
+                rect.anchorMax = new Vector2(0.945f, 0.915f);
+                rect.offsetMin = new Vector2(64f, 12f);
+                rect.offsetMax = new Vector2(-32f, -44f);
+                menuDetailScroll.viewport.GetComponent<Image>().color = new Color32(16, 24, 26, 228);
+            }
             else
                 SetAnchored(menuDetailScroll.GetComponent<RectTransform>(), 0.5f, choices || lobbyNotice ? 0.62f : 0.55f,
                     1800f, choices || lobbyNotice ? 440f : preparing ? 720f : 850f);
             detailText.transform.SetParent(menuDetailScroll.viewport, false);
-            detailText.fontSize = records || pcNotice ? 42 : 38;
+            detailText.fontSize = pcRecord ? 50 : records || pcNotice ? 42 : 38;
             detailText.alignment = TextAnchor.UpperLeft;
             RectTransform content = detailText.rectTransform;
             content.anchorMin = new Vector2(0f, 1f);
@@ -28000,6 +28184,7 @@ namespace GreedLast
                 CreatePcLobby(rootPanel.transform);
                 CreatePcRunResult(rootPanel.transform);
                 CreatePcInfinitePreparation(rootPanel.transform);
+                CreatePcRecordBoard(rootPanel.transform);
             }
 
             titleText = CreateText(rootPanel.transform, "Title", "GREED LAST", 72, TextAnchor.MiddleCenter, FontStyle.Bold);

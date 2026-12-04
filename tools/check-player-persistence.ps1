@@ -141,7 +141,7 @@ function Read-PersonalPreferences {
 }
 
 $operation = if ($GiftHistory) { 'Seed three synthetic gift histories in a unique product, then verify metadata and two uses/auto-empty across five normal-exit Windows processes with transient synthetic core checks' }
-    elseif ($SameSetupRetry) { 'Retry the same infinite setup and verify both the empty and the other-slot paths across seven hidden Windows processes' }
+    elseif ($SameSetupRetry) { 'Retry the same infinite setup, verify both slot paths, and open the real records and review in hidden Windows' }
     elseif ($NormalFailureFrames) { 'Render two natural normal-run failures before and after the core and verify their separate stored attempts in three hidden Windows processes' }
     elseif ($AudioBoundaries) { 'Check the private muted player audio settings, pause, focus loss, cue cancellation and music clock' }
     elseif ($PracticeQuit) { 'Verify incomplete, short review and completed first practice across normal quit and five fresh private player processes, without advancing gameplay records' }
@@ -592,7 +592,7 @@ try {
 
     $phases = if ($GiftHistory) { @('gift-history-seed','gift-history-first','gift-history-last','gift-history-verify','gift-history-verify-again') }
         elseif ($SameSetupRetry) { @('clear','save','same-setup-retry','same-setup-verify','same-setup-verify-again',
-            'same-setup-other-slot','same-setup-other-slot-verify') }
+            'same-setup-other-slot','same-setup-other-slot-verify','pc-record-board') }
         elseif ($NormalFailureFrames) { @('normal-before-core-fail','normal-after-core-fail','normal-core-failure-verify') }
         elseif ($AudioBoundaries) { @('audio-boundaries') }
         elseif ($PracticeQuit) { @('practice-live','practice-review','practice-complete','practice-verify','practice-verify-again','practice-lobby-quit') }
@@ -615,11 +615,12 @@ try {
         $capturePreparation = $CaptureFrames -and $phase -in @('first-use','last-use')
         $captureRetry = $phase -in @('same-setup-retry','same-setup-other-slot')
         $captureNormalFailure = $phase -in @('normal-before-core-fail','normal-after-core-fail')
+        $captureRecordBoard = $phase -eq 'pc-record-board'
         $filmNormal = $CaptureNormalRunClip -and $phase -eq 'clear'
         $checkTwoMinutes = $CheckTwoMinuteInfinite -and $phase -eq 'first-use'
         $observeChoiceKeys = $InteractiveChoiceKeys -and $phase -eq 'window-clear'
         $modeArguments = if ($interactive) { @('-screen-fullscreen','0','-screen-width','1280','-screen-height','720') }
-            elseif ($captureClear -or $captureSave -or $capturePreparation -or $captureRetry -or $captureNormalFailure -or $filmNormal) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
+            elseif ($captureClear -or $captureSave -or $capturePreparation -or $captureRetry -or $captureNormalFailure -or $captureRecordBoard -or $filmNormal) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
             else { @('-batchmode','-nographics') }
         $playerArguments = $modeArguments + @('-logFile',('"'+$log+'"'),
             '-greed-probe-id',$id,'-greed-probe-phase',$phase,'-greed-probe-root',('"'+$root+'"'))
@@ -948,6 +949,21 @@ try {
             (!$result.sameSetupOtherSlotPreserved -or $result.infiniteRuns -ne 4 -or $result.clears -ne 3 -or
                 ($result.uses -join ',') -cne '2,0,0' -or $result.savedSlotComparisons -lt 1)) {
             throw 'The ready first slot and both additional settlements must remain after selecting and canceling Change Loadout.'
+        }
+        if ($captureRecordBoard) {
+            $frames = @($result.frames)
+            $expected = 'record-normal,record-normal-review,record-infinite,record-infinite-ranking,record-infinite-review'
+            if (!$result.pcRecordReviewPracticeObserved -or ($frames.name -join ',') -cne $expected -or
+                @($frames | Where-Object { $_.width -ne $frameWidth -or $_.height -ne $frameHeight }).Count) {
+                throw 'Actual PC records, ranking and review practice did not complete at the requested size.'
+            }
+            $report.RecordBoardFrames = @($frames | ForEach-Object {
+                $image = Join-Path $root ('frame-' + $_.name + '.png')
+                @{Name=$_.name; Width=$_.width; Height=$_.height; SHA256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash}
+            })
+            if (@($report.RecordBoardFrames.SHA256 | Select-Object -Unique).Count -ne 5) {
+                throw 'Each board state must yield a different frame.'
+            }
         }
         if ($captureNormalFailure) {
             $frames = @($result.frames)

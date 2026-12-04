@@ -82,6 +82,7 @@ namespace GreedLast.PlayerChecks
             public bool practiceCompletedBeforeQuit, practiceIncompletePreserved, practiceForegroundActionPreserved, practiceNormalEntryRestored;
             public bool practiceReviewCompleted;
             public bool normalFailureObserved, failurePracticeObserved, failureRetryObserved, failureLobbyObserved;
+            public bool pcRecordReviewPracticeObserved;
             public int unreadableBlockedCommands;
             public Record record;
             public Record savedSlot;
@@ -286,7 +287,7 @@ namespace GreedLast.PlayerChecks
                 "audio-boundaries",
                 "normal-before-core-fail", "normal-after-core-fail", "normal-core-failure-verify",
                 "same-setup-retry", "same-setup-verify", "same-setup-verify-again",
-                "same-setup-other-slot", "same-setup-other-slot-verify" }, phase) >= 0,
+                "same-setup-other-slot", "same-setup-other-slot-verify", "pc-record-board" }, phase) >= 0,
                 "The output phase must be a fixed safe filename.");
             root = Path.GetFullPath(Argument("-greed-probe-root"));
             string expected = Path.GetDirectoryName(Path.GetDirectoryName(Application.dataPath));
@@ -983,6 +984,10 @@ namespace GreedLast.PlayerChecks
                 VerifySavedSlotRecord(0, saved.savedSlot);
                 SameRecord(From(Read<GreedLastInfiniteRunRecord>(backend, "lastInfiniteRunRecord")), saved.record);
                 result.sameSetupOtherSlotPreserved = true;
+            }
+            else if (phase == "pc-record-board")
+            {
+                yield return VerifyPcRecordBoard();
             }
             else if (phase == "first-use" || phase == "last-use")
             {
@@ -3053,6 +3058,82 @@ namespace GreedLast.PlayerChecks
                 && Count("normalClearCount") == clears && Count("infiniteRunCount") == infinite
                 && Count("growthPoints") == growth && backend.HasSaveLoadoutCandidate == candidate
                 && Uses().SequenceEqual(uses), "Closing the review via its keyboard command must preserve the unsettled result.");
+        }
+
+        private IEnumerator VerifyPcRecordBoard()
+        {
+            Result saved = Previous("same-setup-other-slot-verify");
+            Require(saved.succeeded && saved.sameSetupOtherSlotPreserved && Count("normalFailCount") == 0,
+                "The board must start with the actual prior save and retry results.");
+            int[] uses = Uses();
+            Call(app, "RequestNormalRun");
+            yield return DriveCourse(respond: false);
+            GreedLastRunAttemptRecord failure = core.CreateNormalAttemptRecord(GreedLastRunAttemptOutcome.Failed);
+            Require(failure.IsValid && failure.MissCount > 0, "Produce a real missed action for the normal board.");
+            Call(app, "RequestReturnToLobby");
+            yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady);
+
+            Call(app, "RequestInfiniteRecordBoard");
+            yield return WaitFor(() => state.CurrentState == GreedLastScreenState.InfiniteRecordBoard);
+            var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+            var panel = Read<GameObject>(ui, "pcRecordBoardPanel");
+            var tabs = Read<Button[]>(ui, "pcRecordTabs");
+            var body = Read<Text>(ui, "detailText");
+            var review = Read<Button>(ui, "pcRecordReviewButton");
+            var practice = Read<Button>(ui, "pcRecordPracticeButton");
+            Require(panel.activeInHierarchy && tabs.Length == 4 && tabs.All(tab => tab.isActiveAndEnabled && tab.IsInteractable()),
+                "The Windows board must offer all four record pages directly.");
+            tabs[1].onClick.Invoke();
+            yield return WaitFor(() => Read<int>(app, "recordBoardPageIndex") == 1);
+            GreedLastRunRecord clear = Read<GreedLastRunRecord>(backend, "lastRunRecord");
+            Require(clear.IsValid && body.text.StartsWith("최근 탈출\n" + clear.Score.ToString("N0") + "점", StringComparison.Ordinal)
+                && body.text.Contains("최근 실패\n" + failure.ChapterIndex + "장 · 공명핵 미회수", StringComparison.Ordinal)
+                && review.isActiveAndEnabled && !practice.isActiveAndEnabled,
+                "The normal board must separate the latest real escape score from the failure context.");
+            var frames = new List<Frame>(5);
+            yield return CaptureFrame("record-normal", frames);
+            review.onClick.Invoke();
+            Require(body.text.Contains("입력 없음", StringComparison.Ordinal) && practice.isActiveAndEnabled,
+                "The normal review must describe the real missed input and offer a practice path.");
+            yield return CaptureFrame("record-normal-review", frames);
+
+            tabs[2].onClick.Invoke();
+            yield return WaitFor(() => Read<int>(app, "recordBoardPageIndex") == 2);
+            GreedLastInfiniteRunRecord recent = Read<GreedLastInfiniteRunRecord>(backend, "lastInfiniteRunRecord");
+            GreedLastInfiniteRunRecord best = Read<GreedLastInfiniteRunRecord>(backend, "bestInfiniteRunRecord");
+            Require(recent.IsValid && best.IsValid && recent.Score != best.Score
+                && body.text.StartsWith("최근 무한\n", StringComparison.Ordinal)
+                && body.text.Contains(recent.Score.ToString("N0") + "점", StringComparison.Ordinal)
+                && body.text.Contains("최고 무한\n", StringComparison.Ordinal)
+                && body.text.Contains(best.Score.ToString("N0") + "점", StringComparison.Ordinal)
+                && !Read<bool>(ui, "pcRecordReviewOpen"),
+                "The infinite board must show separately verified recent and best runs, without the previous review state.");
+            yield return CaptureFrame("record-infinite", frames);
+            Call(app, "TryHandlePrimaryKeyboardFrame", true, false);
+            yield return WaitFor(() => Read<int>(app, "recordBoardPageIndex") == 3);
+            Require(!review.isActiveAndEnabled && body.text.Contains("1위", StringComparison.Ordinal),
+                "The Enter command must open rankings once and hide the review action.");
+            yield return CaptureFrame("record-infinite-ranking", frames);
+
+            tabs[2].onClick.Invoke();
+            yield return WaitFor(() => Read<int>(app, "recordBoardPageIndex") == 2);
+            Call(app, "TryHandlePcRunReviewKeyboardInput", true);
+            Require(Read<bool>(ui, "pcRecordReviewOpen") && practice.isActiveAndEnabled,
+                "Tab must open the selected infinite record's review and practice action.");
+            yield return CaptureFrame("record-infinite-review", frames);
+            string action = VisibleText(practice.GetComponentInChildren<Text>());
+            practice.onClick.Invoke();
+            yield return WaitFor(() => RunState().PracticeMode);
+            yield return DriveCourse(untilFirstTrap: true);
+            var type = RunState().Pattern.AvoidanceType;
+            string motion = type == GreedLastAvoidanceType.Jump ? "점프" : type == GreedLastAvoidanceType.Slide ? "숙이기" : "비틀기";
+            Require(!panel.activeSelf && type != GreedLastAvoidanceType.None && action == motion + "부터 연습"
+                && Uses().SequenceEqual(uses) && !backend.HasSaveLoadoutCandidate
+                && Count("normalClearCount") == saved.clears && Count("infiniteRunCount") == saved.infiniteRuns
+                && Count("normalFailCount") == 1 && Count("growthPoints") == saved.growthPoints + 1,
+                "The first practice trap must match the selected record without consuming uses or settling again.");
+            result.frames = frames.ToArray();
+            result.pcRecordReviewPracticeObserved = true;
         }
 
         private void VerifySameSetupRetryAfterRelaunch()
