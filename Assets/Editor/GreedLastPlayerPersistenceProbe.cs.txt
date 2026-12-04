@@ -910,7 +910,8 @@ namespace GreedLast.PlayerChecks
                 Require(!saveAction.IsInteractable()
                     && slots[0].text.StartsWith("S1  ←", StringComparison.Ordinal)
                     && slots[1].text.StartsWith("S2  ↓", StringComparison.Ordinal)
-                    && slots[2].text.StartsWith("S3  →", StringComparison.Ordinal),
+                    && slots[2].text.StartsWith("S3  →", StringComparison.Ordinal)
+                    && slots[0].text.Split('\n').Count(line => line == "빈 슬롯") == 1,
                     "The PC candidate screen must show three direct slot inputs and keep Save disabled.");
                 bool captureSave = Array.IndexOf(Environment.GetCommandLineArgs(), "-greed-probe-capture-save") >= 0;
                 var saveFrames = captureSave ? new List<Frame>() : null;
@@ -936,6 +937,7 @@ namespace GreedLast.PlayerChecks
                 if (captureSave)
                 {
                     yield return CaptureFrame("save-unlocked-lobby", saveFrames);
+                    yield return VerifyOccupiedSaveSlot(saveUi, saveFrames);
                     result.frames = saveFrames.ToArray();
                 }
                 Call(app, "RequestSaveLoadout");
@@ -2402,6 +2404,64 @@ namespace GreedLast.PlayerChecks
                     writer.Write(jpeg.Length);
                     offset += 8 + jpeg.Length + (jpeg.Length & 1);
                 }
+            }
+        }
+
+        private IEnumerator VerifyOccupiedSaveSlot(GreedLastRuntimeUi ui, List<Frame> frames)
+        {
+            // Use a disposable backend so the real saved S3 still feeds the restart and infinite phases.
+            var fixture = new GreedLastMockBackend(loadPersistedData: false, persistData: false);
+            GreedLastRunRecord record = Read<GreedLastRunRecord>(backend, "lastRunRecord");
+            fixture.RegisterClear(record);
+            fixture.SelectSaveLoadoutSlot(2);
+            fixture.ConfirmSaveLoadout();
+            fixture.RegisterClear(record);
+            FieldInfo appBackend = typeof(GreedLastApp).GetField("backend", Fields);
+            appBackend.SetValue(app, fixture);
+            try
+            {
+                state.SetLobbyReady(fixture.LoadLobby());
+                yield return null;
+                Call(app, "RequestSaveLoadout");
+                yield return WaitFor(() => state.CurrentState == GreedLastScreenState.SaveLoadoutDraft);
+                Call(app, "HandleRunChannelInput", GreedLastRunChannel.Right);
+                yield return null;
+                Button action = Read<Button>(ui, "nextPatternButton");
+                Text[] slots = Read<Text[]>(ui, "laneLabelTexts");
+                Require(VisibleText(action.GetComponentInChildren<Text>()) == "S3 덮어쓰기 확인 (Enter)"
+                    && slots[2].text.Contains("기존 조합 있음", StringComparison.Ordinal)
+                    && slots[1].text.Contains("빈 슬롯", StringComparison.Ordinal),
+                    "PC candidate selection must distinguish the occupied S3 and its review from a vacant slot.");
+                yield return CaptureFrame("save-occupied-slot", frames);
+                Call(app, "RequestNextRunPattern");
+                Require(fixture.HasSaveLoadoutCandidate && fixture.SelectedSaveSlotHasRecord()
+                    && VisibleText(action.GetComponentInChildren<Text>()) == "덮어쓰기 확정 (Enter)",
+                    "The first overwrite action must open review without using the candidate or the stored slot.");
+                yield return CaptureFrame("save-overwrite-review", frames);
+                yield return new WaitForSecondsRealtime(0.4f);
+                Call(app, "RequestNextRunPattern");
+                Require(state.CurrentState == GreedLastScreenState.LobbyReady && !fixture.HasSaveLoadoutCandidate
+                    && Read<int[]>(fixture, "saveLoadoutUsesRemaining")[2] == 2,
+                    "The separate confirmation must use the candidate once and keep the stored slot's two starts.");
+
+                fixture.RegisterClear(record);
+                state.SetLobbyReady(fixture.LoadLobby());
+                yield return null;
+                Call(app, "RequestSaveLoadout");
+                yield return WaitFor(() => state.CurrentState == GreedLastScreenState.SaveLoadoutDraft);
+                Call(app, "RequestReturnToLobby");
+                Require(fixture.HasSaveLoadoutCandidate && Read<bool>(app, "saveDraftSkipConfirmPending"),
+                    "The first skip action must leave the candidate pending.");
+                yield return new WaitForSecondsRealtime(0.4f);
+                Call(app, "RequestReturnToLobby");
+                Require(state.CurrentState == GreedLastScreenState.LobbyReady && !fixture.HasSaveLoadoutCandidate
+                    && Read<int[]>(fixture, "saveLoadoutUsesRemaining")[2] == 2,
+                    "Confirming skip must discard only the next candidate and preserve the stored slot.");
+            }
+            finally
+            {
+                appBackend.SetValue(app, backend);
+                state.SetLobbyReady(backend.LoadLobby());
             }
         }
 

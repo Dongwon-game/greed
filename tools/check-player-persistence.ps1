@@ -766,8 +766,11 @@ try {
                 throw 'Each ordinary-course boundary must have its own render.'
             }
         }
-        if ($captureSave -and ($result.frames.name -join ',') -cne 'save-choose-slot,save-confirm-slot,save-unlocked-lobby') {
-            throw 'The PC save must show slot selection, confirmation and the unlocked lobby in order.'
+        if ($captureSave) {
+            $saveFrames = 'save-choose-slot,save-confirm-slot,save-unlocked-lobby,save-occupied-slot,save-overwrite-review'
+            if (($result.frames.name -join ',') -cne $saveFrames) {
+                throw 'The PC save must show slot selection, confirmation, the unlocked lobby and occupied-slot review.'
+            }
         }
         if ($captureFirstUse) {
             $expected = 'infinite-first-trap-far,infinite-first-trap-near,infinite-first-trap-contact,' +

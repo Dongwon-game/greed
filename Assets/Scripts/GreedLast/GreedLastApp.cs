@@ -50519,11 +50519,12 @@ namespace GreedLast
                     noRefillSourceAvailable);
 
                 if (pcCandidateSave)
-                    actionHint = occupied ? "기존 조합 있음" : selected ? "저장 대기" : "빈 슬롯";
+                    actionHint = occupied ? "기존 조합 있음" : selected ? "저장 대기" : string.Empty;
                 string slotHeading = "S" + (i + 1);
                 if (pcCandidateSave)
                     slotHeading += i == 0 ? "  ←" : i == 1 ? "  ↓" : "  →";
-                string actionSuffix = displaySlotState.EndsWith("\n" + actionHint, StringComparison.Ordinal)
+                string actionSuffix = string.IsNullOrEmpty(actionHint)
+                    || displaySlotState.EndsWith("\n" + actionHint, StringComparison.Ordinal)
                     || displaySlotState == actionHint ? string.Empty : "\n" + actionHint;
                 laneLabelTexts[i].text = selected
                     ? "선택\n" + slotHeading + "\n" + displaySlotState + actionSuffix
