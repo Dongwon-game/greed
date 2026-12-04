@@ -20,7 +20,9 @@
 
 이어서 실제 일반 런 두 판을 완주해 1번과 3번 슬롯을 채운다. 3번의 마지막 사용권을 소진하면 재도전을 잠그고 `저장 조합 변경 (Enter)`가 보여야 한다. 조합 변경으로 정비를 열었다가 취소한 뒤 새 실행에서도 1번 슬롯의 두 사용권과 기록이 그대로 남는지 확인한다.
 
-`frame-same-setup-offered.png`, `frame-same-setup-exhausted.png`, `frame-same-setup-reserve.png`는 무음으로 렌더한 결과 화면이다. 재도전 활성·비활성, 버튼 사이 간격, 사용 가능한 슬롯 유무에 따라 보충 안내와 조합 변경이 표시되는지 확인한다.
+`frame-same-setup-offered.png`, `frame-same-setup-exhausted.png`, `frame-same-setup-reserve.png`는 무음으로 렌더한 결과 화면이다. 재도전 활성·비활성, 버튼 사이 간격, 사용 가능한 슬롯 유무에 따라 보충 안내와 조합 변경이 표시되는지 확인한다. `frame-same-setup-review.png`는 상세 복기를 펼친 화면이다. 버튼으로 열고 Tab에 연결된 앱 명령으로 닫을 때 점수·성장·저장 후보·사용권이 유지되는지, 복기를 연 뒤 재도전하면 다음 런에서 그 내용이 사라지는지 확인한다.
+
+표준 `-CaptureFrames`에서는 `frame-finish-clear-review.png`로 탈출 결과의 동일한 복기 조작과 저장 후보 보존을 확인한다. 두 시험은 물리 키보드 입력 없이 앱의 실제 명령을 호출한다.
 
 ## 공명핵 회수 전후의 실패
 
