@@ -305,6 +305,7 @@ namespace GreedLast.PlayerChecks
             deadline = Time.realtimeSinceStartup + (phase == "window-loadout" || phase == "window-menu" ? 600f
                 : nativeChoiceKeys ? 540f
                 : phase == "window-play" || phase == "window-clear" || phase == "window-boards" ? 330f
+                : phase == "same-setup-other-slot" ? 240f
                 : checkTwoMinuteInfinite ? 210f : 150f);
             result.phase = phase;
             result.startedUtc = DateTime.UtcNow.ToString("O");

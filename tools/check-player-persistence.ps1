@@ -639,7 +639,8 @@ try {
         # a full, separate wait budget after the comparison observers are ready.
         $timeout = if ($phase -eq 'window-menu') { (600 + 60 * $MenuWaitMinutes + 30) * 1000 }
             elseif ($phase -eq 'window-loadout') { 630000 } elseif ($observeChoiceKeys) { 570000 }
-            elseif ($interactive) { 360000 } elseif ($checkTwoMinutes) { 240000 } else { 180000 }
+            elseif ($interactive) { 360000 } elseif ($phase -eq 'same-setup-other-slot') { 270000 }
+            elseif ($checkTwoMinutes) { 240000 } else { 180000 }
         Invoke-OwnedProcess $exe $playerArguments $timeout $phase 0 $interactive
         $report.PlayerLogChecks += Assert-CleanPlayerLog $log
         $path = Join-Path $root ($phase + '.json')
