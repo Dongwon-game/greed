@@ -846,6 +846,7 @@ namespace GreedLast.PlayerChecks
                         && !backend.HasSaveLoadoutCandidate && Count("normalClearCount") == 0,
                         "The result camera must settle the runner and remove spent traps without advancing or settling gameplay.");
                     yield return CaptureFrame("finish-clear", finishFrames, settleSeconds: 0f);
+                    yield return VerifyPcRunReview("finish-clear-review", finishFrames, "전 구간 정확 흐름");
                 }
                 result.terminalBeforeQuit = true;
                 GreedLastRunRecord record = core.CreateRunRecord();
@@ -2973,11 +2974,17 @@ namespace GreedLast.PlayerChecks
             yield return WaitFor(() => retry.isActiveAndEnabled && retry.IsInteractable());
             var corridor = Read<GreedLastRunCorridor>(ui, "runCorridor");
             yield return WaitFor(() => Read<float>(corridor, "renderedResultBlend") >= 1f);
-            var frames = new List<Frame>(2);
-            if (!otherSlot) yield return CaptureFrame("same-setup-offered", frames, settleSeconds: 0f);
+            var frames = new List<Frame>(3);
+            if (!otherSlot)
+            {
+                yield return CaptureFrame("same-setup-offered", frames, settleSeconds: 0f);
+                yield return VerifyPcRunReview("same-setup-review", frames, "입력 없음");
+                Read<Button>(ui, "pcRunReviewButton").onClick.Invoke();
+            }
             retry.onClick.Invoke();
             Require(!RunState().Stopped && RunState().StartCountdownActive && UsesMatch(0)
-                && state.CurrentDetail.Split('\n')[^1] == setup && Count("infiniteRunCount") == priorInfiniteRuns + 1,
+                && state.CurrentDetail.Split('\n')[^1] == setup && Count("infiniteRunCount") == priorInfiniteRuns + 1
+                && !Read<GameObject>(ui, "pcRunReviewPanel").activeSelf && string.IsNullOrEmpty(Read<Text>(ui, "pcRunReviewBody").text),
                 "The result button must settle once, start the same preparations and empty the original slot.");
             result.sameSetupRetries = 1;
             result.secondRunAliveAfterSlotClear = true;
@@ -3012,6 +3019,39 @@ namespace GreedLast.PlayerChecks
             result.expectedInfiniteGrowthReward = (int)typeof(GreedLastMockBackend)
                 .GetMethod("BuildInfiniteGrowthReward", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { last });
             result.terminalBeforeQuit = true;
+        }
+
+        private IEnumerator VerifyPcRunReview(string frame, List<Frame> frames, string expectedReview)
+        {
+            var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+            var reviewPanel = Read<GameObject>(ui, "pcRunReviewPanel");
+            var review = Read<Button>(ui, "pcRunReviewButton");
+            var body = Read<Text>(ui, "pcRunReviewBody");
+            string score = Read<Text>(ui, "pcRunResultScore").text;
+            int clears = Count("normalClearCount");
+            int infinite = Count("infiniteRunCount");
+            int growth = Count("growthPoints");
+            bool candidate = backend.HasSaveLoadoutCandidate;
+            int[] uses = Uses();
+            Require(!reviewPanel.activeSelf && review.IsInteractable()
+                && VisibleText(review.GetComponentInChildren<Text>()) == "상세 복기 (Tab)",
+                "A new result must keep its review closed and offer the Tab hint.");
+            review.onClick.Invoke();
+            Require(reviewPanel.activeInHierarchy && body.text.Contains("타이밍", StringComparison.Ordinal)
+                && body.text.Contains("동작별 회피", StringComparison.Ordinal)
+                && body.text.Contains("집중", StringComparison.Ordinal)
+                && body.text.Contains(expectedReview, StringComparison.Ordinal)
+                && Read<Button>(ui, "nextPatternButton").IsInteractable()
+                && Read<Button>(ui, "returnLobbyButton").IsInteractable(),
+                "The review must read the actual run without covering the primary result actions.");
+            yield return CaptureFrame(frame, frames, settleSeconds: 0f);
+            Require(body.preferredHeight <= body.rectTransform.rect.height,
+                "The review body must fit in its panel at the selected screen size.");
+            Call(app, "TryHandlePcRunReviewKeyboardInput", true);
+            Require(!reviewPanel.activeSelf && Read<Text>(ui, "pcRunResultScore").text == score
+                && Count("normalClearCount") == clears && Count("infiniteRunCount") == infinite
+                && Count("growthPoints") == growth && backend.HasSaveLoadoutCandidate == candidate
+                && Uses().SequenceEqual(uses), "Closing the review via its keyboard command must preserve the unsettled result.");
         }
 
         private void VerifySameSetupRetryAfterRelaunch()

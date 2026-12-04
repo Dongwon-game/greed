@@ -2020,6 +2020,28 @@ namespace GreedLast
             return BuildInfiniteRunResultSummaryText(record, "무한모드 종료 / 기록 저장");
         }
 
+        internal string BuildPcRunReview(GreedLastRunRecord record)
+        {
+            return record.IsValid
+                ? FormatPcRunReview(record.TimingProfile, record.SuccessCount, BuildRunClearReviewText(record))
+                : "복기할 탈출 기록이 없습니다.";
+        }
+
+        internal string BuildPcRunReview(GreedLastInfiniteRunRecord record)
+        {
+            return record.IsValid
+                ? FormatPcRunReview(record.TimingProfile, record.SuccessCount, BuildInfiniteRunReviewText(record))
+                : "복기할 무한 런 기록이 없습니다.";
+        }
+
+        private static string FormatPcRunReview(string timingProfile, int successCount, string review)
+        {
+            return "타이밍  " + BuildTimingAxisPerformanceSummary(timingProfile, successCount)
+                + "\n집중  " + BuildFocusPerformanceSummary(timingProfile)
+                + "\n\n동작별 회피\n" + BuildAvoidancePerformanceSummary(timingProfile)
+                + "\n\n이번 판 복기\n" + review.Replace(" -> ", "\n다음 목표  ");
+        }
+
         public string BuildInfiniteRunNoRecordMessage()
         {
             string nextAction = HasSaveLoadoutCandidate
@@ -11131,6 +11153,7 @@ namespace GreedLast
             runtimeUi.PresentationReleased += HandlePresentationReleased;
             runtimeUi.QuitRequested += RequestQuitGame;
             runtimeUi.InfiniteRetryRequested += RequestInfiniteRetry;
+            runtimeUi.BuildPcCurrentRunReview = BuildPcCurrentRunReview;
 
             stateMachine.StateChanged += HandleScreenStateChanged;
             runCore.SnapshotChanged += HandleRunSnapshotChanged;
@@ -11265,6 +11288,12 @@ namespace GreedLast
             return runResultRegistered;
         }
 
+        private string BuildPcCurrentRunReview()
+        {
+            if (runCore.IsStoppedInfiniteRun) return backend.BuildPcRunReview(runCore.CreateInfiniteRunRecord());
+            return backend.BuildPcRunReview(runCore.CreateRunRecord());
+        }
+
         private void OnDestroy()
         {
             if (activeApp == this) activeApp = null;
@@ -11277,6 +11306,7 @@ namespace GreedLast
                 runtimeUi.PresentationSuspended -= HandlePresentationSuspended;
                 runtimeUi.PresentationReleased -= HandlePresentationReleased;
                 runtimeUi.InfiniteRetryRequested -= RequestInfiniteRetry;
+                runtimeUi.BuildPcCurrentRunReview = null;
             }
 
             if (runCore != null)
@@ -11437,7 +11467,8 @@ namespace GreedLast
 
             bool keyboardAllowed = CanUsePrototypeKeyboardInput();
             if (keyboardAllowed && (TryHandlePauseOrBackKeyboardInput(Input.GetKeyDown(KeyCode.Escape), Input.GetKeyDown(KeyCode.P))
-                || TryHandleDevKeyboardInput() || TryHandlePrimaryKeyboardInput() || TryHandleRotationKeyboardInput()))
+                || TryHandleDevKeyboardInput() || TryHandlePrimaryKeyboardInput()
+                || TryHandlePcRunReviewKeyboardInput(Input.GetKeyDown(KeyCode.Tab)) || TryHandleRotationKeyboardInput()))
             {
                 return;
             }
@@ -11457,6 +11488,12 @@ namespace GreedLast
                 return;
             }
             if (keyboardAllowed) TryHandleMenuScrollKeyboardInput();
+        }
+
+        private bool TryHandlePcRunReviewKeyboardInput(bool pressed)
+        {
+            return pressed && !HasUnpresentedScreenTransition && !HasUnpresentedRunCommandTransition
+                && runtimeUi != null && runtimeUi.TogglePcRunReview();
         }
 
         private bool TryHandleMenuScrollKeyboardInput()
@@ -16080,6 +16117,10 @@ namespace GreedLast
         private Text pcRunResultSummary;
         private Text pcRunResultHint;
         private float pcRunResultStartedAt;
+        private Button pcRunReviewButton;
+        private GameObject pcRunReviewPanel;
+        private Text pcRunReviewBody;
+        internal Func<string> BuildPcCurrentRunReview { private get; set; }
         private bool firstSaveCompleted;
         private bool runCorridorCreationAttempted;
         private RectTransform runnerPresentationRoot;
@@ -17146,7 +17187,7 @@ namespace GreedLast
             EnsureUi();
             pendingSaveCandidate = snapshot.SaveLoadoutCandidateAvailable;
             firstSaveCompleted = snapshot.FirstSaveCompleted;
-            if (pcRunResultPanel != null) pcRunResultPanel.SetActive(false);
+            HidePcRunResult();
             ClearLanePointerHolds();
             if (runModeActive && snapshot.State != GreedLastScreenState.RunCoreTest
                 && snapshot.State != GreedLastScreenState.InfiniteRun)
@@ -17585,7 +17626,7 @@ namespace GreedLast
             Transform panel = pcRunResultPanel.transform;
             pcRunResultTitle = CreateText(panel, "ClearTitle", string.Empty, 96, TextAnchor.MiddleLeft, FontStyle.Bold);
             pcRunResultTitle.color = new Color32(252, 228, 176, 255);
-            SetPcLobbyRow(pcRunResultTitle.rectTransform, 0.08f, 0.92f, 0.86f, 144f);
+            SetPcLobbyRow(pcRunResultTitle.rectTransform, 0.08f, 0.59f, 0.86f, 144f);
             pcRunResultScore = CreateText(panel, "ClearScore", string.Empty, 94, TextAnchor.MiddleLeft, FontStyle.Bold);
             SetPcLobbyRow(pcRunResultScore.rectTransform, 0.08f, 0.92f, 0.705f, 134f);
             pcRunResultSummary = CreateText(panel, "ClearSummary", string.Empty, 49, TextAnchor.UpperLeft, FontStyle.Normal);
@@ -17593,7 +17634,45 @@ namespace GreedLast
             pcRunResultHint = CreateText(panel, "ClearSaveHint", string.Empty, 42, TextAnchor.MiddleLeft, FontStyle.Normal);
             pcRunResultHint.color = new Color32(229, 222, 202, 255);
             SetPcLobbyRow(pcRunResultHint.rectTransform, 0.08f, 0.92f, 0.345f, 122f);
+
+            pcRunReviewButton = CreateButton(panel, "RunReviewButton", "상세 복기 (Tab)");
+            SetPcLobbyRow(pcRunReviewButton.transform, 0.61f, 0.92f, 0.86f, 83f);
+            SetButtonFontSize(pcRunReviewButton, 39);
+            AddGuardedCommand(pcRunReviewButton, () => TogglePcRunReview());
+
+            pcRunReviewPanel = CreatePcScenePanel(parent, "PcRunReviewPanel");
+            var reviewRect = (RectTransform)pcRunReviewPanel.transform;
+            reviewRect.anchorMin = new Vector2(0.52f, 0.2f);
+            reviewRect.anchorMax = new Vector2(0.945f, 0.93f);
+            Text reviewTitle = CreateText(reviewRect, "ReviewTitle", "상세 복기", 68, TextAnchor.MiddleLeft, FontStyle.Bold);
+            reviewTitle.color = new Color32(252, 228, 176, 255);
+            SetPcLobbyRow(reviewTitle.rectTransform, 0.08f, 0.92f, 0.865f, 118f);
+            pcRunReviewBody = CreateText(reviewRect, "ReviewBody", string.Empty, 48, TextAnchor.UpperLeft, FontStyle.Normal);
+            pcRunReviewBody.rectTransform.anchorMin = new Vector2(0.08f, 0.1f);
+            pcRunReviewBody.rectTransform.anchorMax = new Vector2(0.92f, 0.745f);
+            pcRunReviewBody.rectTransform.offsetMin = Vector2.zero;
+            pcRunReviewBody.rectTransform.offsetMax = Vector2.zero;
+            pcRunReviewPanel.SetActive(false);
             pcRunResultPanel.SetActive(false);
+        }
+
+        internal bool TogglePcRunReview()
+        {
+            if (pcRunResultPanel == null || !pcRunResultPanel.activeInHierarchy) return false;
+            bool open = !pcRunReviewPanel.activeSelf;
+            if (open) pcRunReviewBody.text = BuildPcCurrentRunReview?.Invoke() ?? string.Empty;
+            pcRunReviewPanel.SetActive(open);
+            SetButtonLabel(pcRunReviewButton, open ? "복기 닫기 (Tab)" : "상세 복기 (Tab)");
+            return true;
+        }
+
+        private void HidePcRunResult()
+        {
+            if (pcRunResultPanel == null || !pcRunResultPanel.activeSelf) return;
+            pcRunResultPanel.SetActive(false);
+            pcRunReviewPanel.SetActive(false);
+            pcRunReviewBody.text = string.Empty;
+            SetButtonLabel(pcRunReviewButton, "상세 복기 (Tab)");
         }
 
         private void CreatePcInfinitePreparation(Transform parent)
@@ -17951,7 +18030,7 @@ namespace GreedLast
             {
                 if (pcRunResultPanel.activeSelf)
                 {
-                    pcRunResultPanel.SetActive(false);
+                    HidePcRunResult();
                     titleText.enabled = true;
                 }
                 return;

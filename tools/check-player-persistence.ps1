@@ -717,7 +717,7 @@ try {
             throw 'The post-render course must preserve and explicitly handle prior practice completion.'
         }
         if ($captureClear) {
-            $expected = @('finish-route-choice','finish-relic-choice','finish-relic-to-run','finish-escape','finish-clear')
+            $expected = @('finish-route-choice','finish-relic-choice','finish-relic-to-run','finish-escape','finish-clear','finish-clear-review')
             if (($result.frames.name -join ',') -cne ($expected -join ',') -or !$result.terminalBeforeQuit) {
                 throw 'The rendered ordinary course must show its real choices, escape and terminal result.'
             }
@@ -929,7 +929,7 @@ try {
             throw 'The real result button must produce one same-setup restart and one pre-quit settlement.'
         }
         if ($captureRetry) {
-            $expected = if ($phase -eq 'same-setup-other-slot') { 'same-setup-reserve' } else { 'same-setup-offered,same-setup-exhausted' }
+            $expected = if ($phase -eq 'same-setup-other-slot') { 'same-setup-reserve' } else { 'same-setup-offered,same-setup-review,same-setup-exhausted' }
             if (($result.frames.name -join ',') -cne $expected -or
                 @($result.frames | Where-Object { $_.width -ne $frameWidth -or $_.height -ne $frameHeight }).Count) {
                 throw 'The isolated retry render must show each expected result at the selected size.'
