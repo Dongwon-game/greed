@@ -26051,8 +26051,8 @@ namespace GreedLast
         private static string BuildFirstPracticeInputGuide(bool isMobilePlatform)
         {
             return (isMobilePlatform ? string.Empty : "Enter 또는 연습 버튼으로 시작하세요.\n")
-                + (isMobilePlatform ? "오른쪽 함정은 왼쪽, 왼쪽 함정은 오른쪽 영역을 누르세요.\n정면 함정은 중앙을 누르세요."
-                    : "오른쪽 함정은 A/←, 왼쪽 함정은 D/→로 피하세요.\n정면 함정은 S/↓. 해당 방향을 클릭해도 됩니다.")
+                + (isMobilePlatform ? "바닥과 천장 함정은 가운데를 탭하세요.\n옆 벽 함정은 반대쪽 영역을 누르세요."
+                    : "바닥과 천장 함정은 ↓로 점프하거나 숙입니다.\n옆 벽 함정은 반대쪽 화살표로 피하세요. 화면을 클릭해도 됩니다.")
                 + "\n함정이 닿는 순간에 입력하세요.";
         }
 

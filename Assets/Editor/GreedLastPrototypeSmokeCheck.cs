@@ -1243,9 +1243,15 @@ namespace GreedLast.Editor
             float patternStart = cleanNow + 3f;
             GreedLastRunChannel[] expectedLearningChannels =
             {
-                GreedLastRunChannel.Left,
+                GreedLastRunChannel.Center,
                 GreedLastRunChannel.Center,
                 GreedLastRunChannel.Right,
+            };
+            GreedLastRunChannel[] expectedPracticeInputs =
+            {
+                GreedLastRunChannel.Center,
+                GreedLastRunChannel.Center,
+                GreedLastRunChannel.Left,
             };
             GreedLastTimingType[] expectedLearningTimings =
             {
@@ -1272,7 +1278,7 @@ namespace GreedLast.Editor
                 }
 
                 Require(cleanSnapshot.ActivePattern, "Every clean bundle step must start an active trap.");
-                Require(cleanSnapshot.Pattern.Channel == expectedLearningChannels[i], "Chapter one must teach left, center, and right in order.");
+                Require(cleanSnapshot.Pattern.Channel == expectedLearningChannels[i], "Chapter one must show the center floor, center overhead and right wall in order.");
                 Require(cleanSnapshot.Pattern.TimingType == expectedLearningTimings[i], "Chapter one must teach Perfect, Clutch, and Offbeat in order.");
                 Require(
                     cleanSnapshot.Pattern.AvoidanceType == expectedPracticeAvoidanceTypes[i],
@@ -1943,15 +1949,15 @@ namespace GreedLast.Editor
                 }
 
                 Require(practiceSnapshot.ActivePattern, "Every practice step must start an active trap.");
-                Require(practiceSnapshot.Pattern.Channel == expectedLearningChannels[i], "Practice must keep the left, center, right learning order.");
+                Require(practiceSnapshot.Pattern.Channel == expectedLearningChannels[i], "Practice must match the physical center or wall threat.");
                 Require(practiceSnapshot.Pattern.TimingType == expectedLearningTimings[i], "Practice must keep the three timing-axis learning order.");
                 Require(
                     practiceSnapshot.Pattern.AvoidanceType == expectedPracticeAvoidanceTypes[i],
                     "Practice must keep the jump, slide, twist avoidance learning order in structured pattern data.");
                 string practiceStepTitle = InvokeRuntimeUiLabel("BuildPracticeStepTitle", practiceSnapshot, false);
                 string keyboardTitle = InvokeRuntimeUiLabel("BuildPracticeStepTitle", practiceSnapshot, true);
-                Require(practiceSnapshot.Pattern.ResponseChannel == expectedLearningChannels[expectedLearningChannels.Length - 1 - i]
-                    && keyboardTitle.Contains(" · " + GreedLastPlayerInputPolicy.ChannelKeyHint(expectedLearningChannels.Length - 1 - i) + " · ", StringComparison.Ordinal)
+                Require(practiceSnapshot.Pattern.ResponseChannel == expectedPracticeInputs[i]
+                    && keyboardTitle.Contains(" · " + GreedLastPlayerInputPolicy.ChannelKeyHint((int)expectedPracticeInputs[i] - 1) + " · ", StringComparison.Ordinal)
                     && keyboardTitle.Contains(expectedPracticeResponses[i], StringComparison.Ordinal)
                     && !keyboardTitle.Contains("→" + expectedPracticeSymbols[i], StringComparison.Ordinal),
                     "The PC practice title must identify the actual lane key separately from the action.");
@@ -11021,9 +11027,9 @@ namespace GreedLast.Editor
                     == "[S] 1000점 / 콤9",
                 "Keyboard alias slashes must not leave Space or arrow fragments in record rows.");
             string mobileGuide = InvokeRuntimeUiLabel("BuildFirstPracticeInputGuide", true);
-            Require(pcGuide.Contains("오른쪽 함정은 A/←, 왼쪽 함정은 D/→", StringComparison.Ordinal)
+            Require(pcGuide.Contains("옆 벽 함정은 반대쪽 화살표", StringComparison.Ordinal)
                 && pcGuide.Contains("Enter 또는 연습 버튼", StringComparison.Ordinal)
-                && pcGuide.Contains("정면 함정은 S/↓", StringComparison.Ordinal)
+                && pcGuide.Contains("바닥과 천장 함정은 ↓", StringComparison.Ordinal)
                 && pcGuide.Contains("클릭", StringComparison.Ordinal)
                 && pcGuide.Contains("함정이 닿는 순간", StringComparison.Ordinal)
                 && mobileGuide.Contains("영역", StringComparison.Ordinal)

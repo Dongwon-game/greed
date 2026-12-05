@@ -75,6 +75,13 @@ namespace GreedLast
         internal bool RouteChoiceVisible { get; private set; }
         internal bool RouteTraversalActive { get; private set; }
 
+        internal float MeasureForkLateralOffset()
+        {
+            if (forkModule == int.MinValue) return 0f;
+            RunRoute.Pose entry = route.Sample(forkModule * ModuleLength);
+            return Vector3.Dot(route.Sample(renderedDistance).Position - entry.Position, entry.Rotation * Vector3.right);
+        }
+
         internal static GreedLastRunCorridor Create()
         {
             if (!Application.isPlaying || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return null;

@@ -420,11 +420,11 @@ try {
         $report.PlayerLogChecks += Assert-CleanPlayerLog $renderLog
         $renderPath = Join-Path $root 'render.json'
         $render = Get-Content -LiteralPath $renderPath -Raw | ConvertFrom-Json
-        $expectedFrames = @('lobby','lobby-after-aborted-practice','opening','trap','paused','resume-countdown','resumed-trap','practice-good-feedback',
+        $expectedFrames = @('boot','connect','lobby-loading','lobby','lobby-after-aborted-practice','opening','trap','paused','resume-countdown','resumed-trap','practice-good-feedback',
             'practice-between-traps','practice-center','practice-exact-feedback','practice-right','practice-result',
             'normal-start-gift','normal-trap-far','normal-trap-approach-1','normal-trap-approach-2','normal-trap-approach-3',
             'normal-trap-approach-4','normal-trap-approach-5','normal-trap-near','normal-trap-contact',
-            'normal-side-trap-far','normal-side-trap-near','normal-side-trap-contact',
+            'normal-overhead-trap-far','normal-overhead-trap-near','normal-overhead-trap-contact',
             'normal-twist-trap-far','normal-twist-trap-near','normal-twist-trap-contact')
         if (!$render.succeeded -or $render.phase -cne 'render' -or $render.product -cne $info.product -or
             ($render.frames.name -join ',') -cne ($expectedFrames -join ',') -or
@@ -511,9 +511,9 @@ try {
             throw 'Between practice traps show the waiting hint without a timing board.'
         }
         $projectedBeat = ' · (지금|\d+박 전|다음 박|지금 박|지난 박|늦은 박|조금 늦음|보정 입력 대기|놓침|늦음 · Good 가능)$'
-        foreach ($practice in @(@{Name='trap'; Pattern='left_floor_perfect*'; Key='D/→'; Timing='정박'},
-            @{Name='practice-center'; Pattern='center_gate_clutch*'; Key='S/↓'; Timing='클러치'},
-            @{Name='practice-right'; Pattern='right_blade_offbeat*'; Key='A/←'; Timing='엇박'})) {
+        foreach ($practice in @(@{Name='trap'; Pattern='left_floor_perfect*'; Key='↓'; Timing='정박'},
+            @{Name='practice-center'; Pattern='center_gate_clutch*'; Key='↓'; Timing='클러치'},
+            @{Name='practice-right'; Pattern='right_blade_offbeat*'; Key='←'; Timing='엇박'})) {
             $view = $render.frames | Where-Object name -CEQ $practice.Name
             if ($view.pattern -cnotlike $practice.Pattern -or !$view.worldTrapVisible -or $view.timingBoardVisible -or
                 !$view.actionCue -or !$view.actionCue.StartsWith($practice.Key + ' · ', [StringComparison]::Ordinal) -or
@@ -545,7 +545,7 @@ try {
         if ([Math]::Abs($approach[-1].sandTrapDistance - $approach[-1].distance) -gt 0.30) {
             throw 'The runner must reach the world-space floor trap at the existing judgement point.'
         }
-        foreach ($kind in @(@{Name='normal-side-trap'; Channel='Right'; Pattern='right_pillar_clutch*'},
+        foreach ($kind in @(@{Name='normal-overhead-trap'; Channel='Center'; Pattern='right_pillar_clutch*'},
             @{Name='normal-twist-trap'; Channel='Left'; Pattern='left_blade_offbeat*'})) {
             $views = @($render.frames | Where-Object name -CLike ($kind.Name + '-*'))
             if ($views.Count -ne 3 -or $views[0].pattern -cnotlike $kind.Pattern -or $views[0].channel -cne $kind.Channel) {
@@ -744,7 +744,10 @@ try {
                     ([string]::IsNullOrWhiteSpace($_.progressText) -or $_.progressToTitlePixels -le 0 -or $_.progressToLanePixels -le 0)) {
                     throw 'The normal run progress must read below the title and above the lane instructions.'
                 }
-                if ($_.name -in @('finish-route-choice','finish-relic-choice') -and
+                if ($_.name -eq 'finish-route-choice' -and $_.forkExitCount -ne 3) {
+                    throw 'The route choice must show three actual corridor exits.'
+                }
+                if ($_.name -eq 'finish-relic-choice' -and
                     ($_.progressText -cne '← / ↓ / → 또는 클릭' -or $_.choicePromptHeightPixels -lt 11 -or $_.choicePromptToCardPixels -le 0)) {
                     throw 'The PC choice prompt must remain readable above the choice cards.'
                 }

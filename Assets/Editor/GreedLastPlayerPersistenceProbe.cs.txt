@@ -190,6 +190,7 @@ namespace GreedLast.PlayerChecks
             public float comboToPausePixels, comboTextToPipsPixels;
             public float progressToTitlePixels, progressToLanePixels;
             public float choicePromptHeightPixels, choicePromptToCardPixels;
+            public int forkExitCount;
             public float sandTrapDistance, sandTrapViewportY;
             public float worldTrapDistance;
             public Vector3 worldTrapViewport;
@@ -337,6 +338,26 @@ namespace GreedLast.PlayerChecks
             {
                 yield return VerifyUnreadableSaveEntry();
                 yield break;
+            }
+            var entranceFrames = phase == "render" ? new List<Frame>() : null;
+            if (entranceFrames != null)
+            {
+                var entranceUi = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+                var panel = Read<GameObject>(entranceUi, "pcLobbyPanel");
+                foreach (var entry in new[]
+                {
+                    (GreedLastScreenState.BootInit, "boot"),
+                    (GreedLastScreenState.ConnectChecking, "connect"),
+                    (GreedLastScreenState.LobbyLoading, "lobby-loading"),
+                })
+                {
+                    yield return WaitFor(() => state.CurrentState == entry.Item1);
+                    Require(panel.activeInHierarchy && !Read<Text>(entranceUi, "titleText").enabled
+                        && !Read<RawImage>(entranceUi, "prototypeEntranceBackdrop").gameObject.activeSelf
+                        && !Read<Button>(entranceUi, "normalRunButton").gameObject.activeSelf,
+                        "The PC startup must keep the same entrance panel without the old overlay or early controls.");
+                    yield return CaptureFrame(entry.Item2, entranceFrames, settleSeconds: 0f);
+                }
             }
             yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady);
             yield return new WaitForSecondsRealtime(0.25f);
@@ -585,7 +606,7 @@ namespace GreedLast.PlayerChecks
                     "A real graphics device is required; headless output is not a render pass.");
                 Require(EmptySlots() && Count("normalClearCount") == 0 && Count("infiniteRunCount") == 0
                     && !backend.HasSaveLoadoutCandidate, "The render control must precede progression checks.");
-                var frames = new List<Frame>();
+                var frames = entranceFrames;
                 GreedLastRuntimeUi lobbyUi = Read<GreedLastRuntimeUi>(app, "runtimeUi");
                 Button normal = Read<Button>(lobbyUi, "normalRunButton");
                 Button practice = Read<Button>(lobbyUi, "practiceRunButton");
@@ -748,11 +769,11 @@ namespace GreedLast.PlayerChecks
                 yield return DriveCourse(untilFirstTrap: true);
                 yield return CaptureTrapApproach("normal-trap", frames, approachSamples: 5);
                 string openingPattern = RunState().Pattern.PatternId;
-                yield return DriveCourse(untilSideTrapAfter: openingPattern);
-                Require(RunState().ActivePattern && IsSideTrap(RunState())
+                yield return DriveCourse(untilAvoidance: GreedLastAvoidanceType.Slide);
+                Require(RunState().ActivePattern && RunState().Pattern.Channel == GreedLastRunChannel.Center
                     && RunState().Pattern.PatternId != openingPattern,
-                    "The normal course must reach a live side trap before its comparison.");
-                yield return CaptureTrapApproach("normal-side-trap", frames);
+                    "The normal course must reach an overhead trap over the center traversal.");
+                yield return CaptureTrapApproach("normal-overhead-trap", frames);
                 yield return DriveCourse(untilAvoidance: GreedLastAvoidanceType.Twist);
                 Require(RunState().ActivePattern && RunState().Pattern.AvoidanceType == GreedLastAvoidanceType.Twist,
                     "The normal course must reach a live twist trap before its comparison.");
@@ -2636,7 +2657,16 @@ namespace GreedLast.PlayerChecks
                         "The keyboard hint must retain the primary action's font ceiling: " + name);
                     primaryResultLabel = VisibleText(label);
                 }
-                if (name == "finish-route-choice" || name == "finish-relic-choice")
+                int forkExitCount = 0;
+                if (name == "finish-route-choice")
+                {
+                    Button[] exits = Read<Button[]>(ui, "pcForkButtons");
+                    Require(!Read<GameObject>(ui, "lanePreviewRoot").activeSelf && !progress.enabled
+                        && exits.All(exit => exit.isActiveAndEnabled && exit.IsInteractable()),
+                        "The route must present only the corridor exits and their clickable signs.");
+                    forkExitCount = exits.Length;
+                }
+                if (name == "finish-relic-choice")
                 {
                     Require(progress.cachedTextGenerator.lineCount == 1, "The PC choice prompt must stay on one line.");
                     Button primary = Read<Button>(ui, "nextPatternButton");
@@ -2767,6 +2797,7 @@ namespace GreedLast.PlayerChecks
                     progressText = VisibleText(progress), progressToTitlePixels = progressToTitlePixels,
                     progressToLanePixels = progressToLanePixels,
                     choicePromptHeightPixels = choicePromptHeightPixels, choicePromptToCardPixels = choicePromptToCardPixels,
+                    forkExitCount = forkExitCount,
                     feedbackFlashAlpha = feedbackFlashAlpha,
                     comboBadge = comboText, comboBadgeLines = comboLines,
                     comboToPausePixels = comboToPausePixels, comboTextToPipsPixels = comboTextToPipsPixels,
@@ -3474,9 +3505,17 @@ namespace GreedLast.PlayerChecks
             film?.Tick(RunState());
             if (relicFrame != null)
                 yield return CaptureFrame("finish-relic-choice", relicFrame, settleSeconds: 0f);
-            yield return WaitFor(() => Time.realtimeSinceStartup >= unlockAt + 0.02f && (film == null || film.CanChoose),
+            yield return WaitFor(() => Time.realtimeSinceStartup >= unlockAt + 0.02f
+                && !Read<GreedLastRuntimeUi>(app, "runtimeUi").RouteTraversalActive && (film == null || film.CanChoose),
                 settleFrame: false, film: film);
             float freshAt = Time.realtimeSinceStartup;
+            if (from == GreedLastChoiceKind.Node)
+            {
+                var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+                var corridor = Read<GreedLastRunCorridor>(ui, "runCorridor");
+                Require(corridor.MeasureForkLateralOffset() < -7.5f && Read<GameObject>(ui, "lanePreviewRoot").activeSelf,
+                    "Choosing the left corridor must physically carry the runner into it before the next gift is clickable.");
+            }
             bool primaryDeferred = !(bool)Call(app, "TryHandlePrimaryKeyboardFrame", true, true);
             Require(primaryDeferred && RunState().ChoiceActive && RunState().ChoiceKind == to,
                 "Enter must leave the visible choice available to the direction from the same frame: " + to);
