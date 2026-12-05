@@ -6092,7 +6092,7 @@ namespace GreedLast
                 string avoidanceCue = string.IsNullOrEmpty(action)
                     ? string.Empty
                     : string.IsNullOrEmpty(hazard) ? action : hazard + "→" + action;
-                string item = FormatChannel(recentPatternChannels[i])
+                string item = FormatChannel(ResolveThreatChannel(recentPatternChannels[i], recentPatternAvoidanceTypes[i]))
                     + FormatTimingTypeShort(recentPatternTimingTypes[i])
                     + (string.IsNullOrEmpty(avoidanceCue) ? string.Empty : "·" + avoidanceCue);
                 text = string.IsNullOrEmpty(text)
