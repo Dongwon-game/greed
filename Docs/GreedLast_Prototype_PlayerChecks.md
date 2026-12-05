@@ -1,5 +1,15 @@
 # 실행 파일의 종료와 재실행 확인
 
+## Unity Personal 인증 확인
+
+12월 4일 저녁 두 격리 빌드가 종료 코드 `198`을 반환했다. 공식 Unity CLI의 `unity auth status`는 Windows 자격 증명 저장소에 로그인 정보가 남아 있으나 세션이 `stale`임을 표시했다. `unity license status`의 활성 사용권은 0개였고, Personal 활성화는 `SESSION_EXPIRED`를 반환했다. 최신 Unity CLI `1.3.0`은 `Unity.CLI` 사용자 패키지로 설치했다. [Unity CLI 설치 안내](https://docs.unity.com/en-us/unity-cli/use-unity-cli)
+
+사용자가 공식 브라우저 로그인에서 같은 계정으로 다시 로그인하고 Personal 약관에 동의했다. 그 승인 범위에서 CLI로 Personal을 활성화해 `unity license status`의 활성 상태를 확인했다. 이후 기본 에디터 경로에서 실행한 격리 Windows `0fa2c58374534991a147fe358201ae8f`가 빌드, 공명핵 전후 실패, 종료 후 재실행 3단계와 보호 대조 4개를 통과했다. 작업 중 사용자가 Hub 라이선스 목록을 새로고침할 필요가 없었다. [Unity CLI 인증과 라이선스](https://docs.unity.com/en-us/unity-cli/reference/accounts-licenses-cloud-commands)
+
+새 작업 시작 때는 정상 인증으로 시험을 진행한다. `198`이 다시 뜨면 `unity auth status`와 `unity license status`로 로그인과 편집기 사용권을 대조한다. `SESSION_EXPIRED` 또는 `stale`이면 공식 `unity auth login`에서 사용자 본인이 브라우저 인증을 완료해야 한다. 세션이 살아 있고 Personal 활성화가 필요한 경우에는 사용자가 승인한 약관 범위에서 공식 CLI 활성화를 사용한 뒤 실제 격리 빌드로 확인한다. JSON 원본에는 계정과 장치 식별자가 포함될 수 있으므로 작업 기록에는 상태와 오류 코드만 남긴다. [Unity CLI 로그인 안내](https://docs.unity.com/en-us/unity-cli/use-unity-cli#sign-in)
+
+12월 5일 오전에는 Unity Hub 플레이 사본의 숨김 임포트에서 종료 코드 `198`이 재발했다. 공식 CLI 조회는 `stale`과 `LICENSE_NOT_ACTIVE`였고, 이전에 승인한 Personal CLI 활성화를 다시 실행하니 `SESSION_EXPIRED`가 반환됐다. 전날 공식 로그인과 활성화는 그날의 빌드들을 통과시켰다. 플레이 사본의 새 소스는 반영됐으며 새 컴파일 확인은 다음 Unity 로그인 뒤에 재개한다. [검증과 인계 상태](GreedLast_Prototype_CheckHistory.md#2026-12-05-일반무한-최종-windows-검증과-hub-소스-반영)
+
 ## 직선 통로의 무음 주행 영상
 
 `tools/check-player-persistence.ps1 -CaptureFrames -FrameSize 960x540 -CaptureStraightRunClip -VerifiedReleasePath <후보 폴더>`는 격리 제품에서 실제 연습을 시작하고 첫 함정을 영상 뒤로 미룬다. 12초 동안 카메라와 주자의 주행 거리, 발의 화면 위치, 정지, 재개 카운트와 재출발을 144표본으로 기록한다. 같은 시험에서 기존 함정 렌더와 저장·재실행 검사를 이어간다.
@@ -20,6 +30,8 @@
 
 이어서 실제 일반 런 두 판을 완주해 1번과 3번 슬롯을 채운다. 3번의 마지막 사용권을 소진하면 재도전을 잠그고 `저장 조합 변경 (Enter)`가 보여야 한다. 조합 변경으로 정비를 열었다가 취소한 뒤 새 실행에서도 1번 슬롯의 두 사용권과 기록이 그대로 남는지 확인한다.
 
+별도 `pc-record-board` 프로세스에서 실제 일반 실패 한 판을 추가하고 로비에서 기록을 연다. 일반의 최근 탈출·실패와 무한의 최근·최고, 순위 및 두 복기를 다섯 장으로 확인한다. 무한 기록의 복기 버튼에서 시작한 실제 연습의 첫 함정이 버튼 이름과 맞고, 해당 슬롯의 사용권과 기존 결과가 유지되어야 한다.
+
 `frame-same-setup-offered.png`, `frame-same-setup-exhausted.png`, `frame-same-setup-reserve.png`는 무음으로 렌더한 결과 화면이다. 재도전 활성·비활성, 버튼 사이 간격, 사용 가능한 슬롯 유무에 따라 보충 안내와 조합 변경이 표시되는지 확인한다. `frame-same-setup-review.png`는 상세 복기를 펼친 화면이다. 버튼으로 열고 Tab에 연결된 앱 명령으로 닫을 때 점수·성장·저장 후보·사용권이 유지되는지, 복기를 연 뒤 재도전하면 다음 런에서 그 내용이 사라지는지 확인한다.
 
 표준 `-CaptureFrames`에서는 `frame-finish-clear-review.png`로 탈출 결과의 동일한 복기 조작과 저장 후보 보존을 확인한다. 두 시험은 물리 키보드 입력 없이 앱의 실제 명령을 호출한다.
@@ -28,7 +40,7 @@
 
 `tools/check-player-persistence.ps1 -NormalFailureFrames -FrameSize 1024x768 -VerifiedReleasePath <후보 폴더>`는 서로 다른 일반 실패 두 건을 무음으로 렌더한다. 첫 실행은 기초 연습 후 함정에 대응하지 않아 공명핵 회수 전에 멈춘다. 두 번째 실행은 실제 네 장을 지나 회수를 마친 뒤 탈출 입력을 놓쳐 실패 화면을 만든다. `frame-normal-before-core-fail.png`와 `frame-normal-after-core-fail.png`에서 각 결과 문구를 확인한다.
 
-새 프로세스에서 두 실패가 각각 기록과 보상 한 번으로 남고, 슬롯과 저장 후보는 비어 있는지 확인한다. 에디터 바로가기와 물리 키 입력을 쓰지 않는다.
+두 실패의 `-review.png`를 함께 렌더한다. 첫 실패의 복기 버튼 다음 실제 연습 동작과 두 번째 실패에서 Enter로 다시 시작하는 경로를 확인한다. 새 프로세스에서 두 결과와 보상, 빈 저장 슬롯을 대조하고 별도 실패 화면의 로비 버튼으로 한 번 정산하는 동작도 확인한다. 에디터 바로가기와 물리 키 입력을 쓰지 않는다.
 
 ## 정지와 포커스 복귀의 무음 오디오 확인
 
