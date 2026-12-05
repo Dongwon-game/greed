@@ -138,7 +138,7 @@ namespace GreedLast
                 modules[i] = CreateStoneMesh("Stone corridor module", moduleMeshes[0]);
                 modules[i].GetComponent<MeshRenderer>().sharedMaterials = corridorMaterials;
             }
-            forkMesh = BuildForkRoom();
+            forkMesh = BuildForkRoom(fire != null);
             for (int i = 0; i < forkExitSleeves.Length; i++)
             {
                 Transform sleeve = CreateStoneMesh("Fork passage " + i, moduleMeshes[0]);
@@ -248,7 +248,10 @@ namespace GreedLast
             bool poseChanged = runnerModel != null && !freezeRunner
                 && (changedView || resultSettled && renderedResultBlend < 1f
                     || distance != renderedDistance || renderedRunning != running || renderedResponse != responseProgress);
+            float nextFieldOfView = Mathf.MoveTowards(camera.fieldOfView, RouteChoiceVisible ? 62f : 52f,
+                40f * Mathf.Min(Time.unscaledDeltaTime, 0.1f));
             if (!targetChanged && !changedView && distance == renderedDistance && roll == renderedRoll
+                && nextFieldOfView == camera.fieldOfView
                 && resultBlend == renderedResultBlend
                 && !trapChanged && !routeChanged && !poseChanged && renderedRetrieval == retrieval) return;
             int newFirst = Mathf.FloorToInt((distance - CameraFollowDistance) / ModuleLength) - 1;
@@ -283,7 +286,7 @@ namespace GreedLast
             RunnerHeading = Mathf.DeltaAngle(0f, runner.Rotation.eulerAngles.y);
             Vector3 ahead = route.Sample(distance + 1.6f).Position;
             Quaternion view = Quaternion.LookRotation(ahead - eye);
-            camera.fieldOfView = RouteChoiceVisible ? 62f : 52f;
+            camera.fieldOfView = nextFieldOfView;
             Vector3 composeOffset = view * Vector3.left * (compositionBlend * Mathf.Min(1.3f, camera.aspect * 0.82f));
             camera.transform.localPosition = eye + Vector3.up * CameraHeight + composeOffset;
             camera.transform.localRotation = view * Quaternion.Euler(6.7f, 0f, -roll);
@@ -374,7 +377,8 @@ namespace GreedLast
                 }
                 UpdateForkPassages();
             }
-            else if (forkExitSleeves[0].gameObject.activeSelf || forkExitSleeves[1].gameObject.activeSelf || forkExitSleeves[2].gameObject.activeSelf)
+            else if (forkModule != int.MinValue && courseDistance + forkDistanceOffset >= (forkModule + 2) * ModuleLength
+                && (forkExitSleeves[0].gameObject.activeSelf || forkExitSleeves[1].gameObject.activeSelf || forkExitSleeves[2].gameObject.activeSelf))
             {
                 foreach (Transform sleeve in forkExitSleeves) sleeve.gameObject.SetActive(false);
                 changed = true;
@@ -717,7 +721,7 @@ namespace GreedLast
             target = null;
         }
 
-        private static Mesh BuildForkRoom()
+        private static Mesh BuildForkRoom(bool hasFire)
         {
             var mesh = new StoneGeometry();
             Color32 stone = new Color32(161, 128, 103, 255);
@@ -725,12 +729,13 @@ namespace GreedLast
             Color32 inlay = new Color32(35, 84, 86, 255);
             for (int row = 0; row < 8; row++)
             {
+                float startWidth = Mathf.Lerp(3.94f, ForkExitSpacing + 3.94f, row / ModuleLength);
                 float halfWidth = Mathf.Lerp(3.94f, ForkExitSpacing + 3.94f, (row + 1f) / ModuleLength);
                 float z = row + 0.5f;
                 mesh.Box(new Vector3(0f, -0.14f, z), new Vector3(halfWidth * 2f, 0.26f, 1.03f), stone);
                 mesh.Box(new Vector3(0f, 5.4f, z), new Vector3(halfWidth * 2f, 0.32f, 1.03f), Shade(stone, 0.66f));
                 for (int side = -1; side <= 1; side += 2)
-                    mesh.Box(new Vector3(side * halfWidth, 2.62f, z), new Vector3(0.36f, 5.35f, 1.04f), Shade(stone, 0.75f));
+                    mesh.ForkWall(startWidth, halfWidth, row, side, Shade(stone, 0.75f));
                 for (int i = 0; i < 3; i++)
                 {
                     float p = Mathf.SmoothStep(0f, 1f, z / ModuleLength);
@@ -749,6 +754,10 @@ namespace GreedLast
                 }
                 mesh.Box(new Vector3(x, 4.85f, 7.77f), new Vector3(7.85f, 0.77f, 0.88f), trim);
                 mesh.Box(new Vector3(x, 0.013f, 7.8f), new Vector3(6.55f, 0.045f, 0.38f), trim);
+                Vector3 sconce = new Vector3(x - 3.05f, 2.46f, 7.08f);
+                mesh.Box(sconce - Vector3.up * 0.05f, new Vector3(0.49f, 0.13f, 0.68f), trim);
+                mesh.Brazier(sconce, Shade(trim, 0.75f), trim);
+                if (hasFire) mesh.Torch(sconce + Vector3.up * 0.35f);
             }
             Mesh room = mesh.Finish();
             room.name = "Greed fork room";
@@ -1380,6 +1389,14 @@ namespace GreedLast
                 Quad(b, c, g, f, Shade(tint, 0.74f), metal: metal);
                 Quad(d, h, g, c, tint, metal: metal);
                 Quad(a, b, f, e, Shade(tint, 0.60f), metal: metal);
+            }
+
+            internal void ForkWall(float startWidth, float endWidth, float z, int side, Color32 tint)
+            {
+                Vector3 start = new Vector3(side * startWidth, 0f, z);
+                Vector3 end = new Vector3(side * endWidth, 0f, z + 1f);
+                Vector3 height = Vector3.up * 5.32f;
+                Quad(start, end, end + height, start + height, tint, reverse: side < 0);
             }
 
             internal void Pediment(Vector3 center, float width, float height, Color32 panel, Color32 trim)

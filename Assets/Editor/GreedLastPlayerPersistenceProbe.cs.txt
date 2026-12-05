@@ -3379,6 +3379,16 @@ namespace GreedLast.PlayerChecks
                         yield return ObserveNativeChoiceKeys(run.ChoiceKind, GreedLastChoiceKind.Gift, KeyCode.LeftArrow, KeyCode.LeftArrow);
                     else if (nativeChoiceKeys && giftToRelic)
                         yield return ObserveNativeChoiceKeys(run.ChoiceKind, GreedLastChoiceKind.Relic, KeyCode.DownArrow, KeyCode.RightArrow);
+                    else if (routeToGift && finishFrames != null)
+                    {
+                        var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+                        Button leftExit = Read<Button[]>(ui, "pcForkButtons")[0];
+                        Require(leftExit.isActiveAndEnabled && leftExit.IsInteractable(), "The left corridor must accept a pointer press.");
+                        var pointer = new PointerEventData(EventSystem.current)
+                            { pointerId = -1, button = PointerEventData.InputButton.Left };
+                        ExecuteEvents.Execute(leftExit.gameObject, pointer, ExecuteEvents.pointerDownHandler);
+                        ExecuteEvents.Execute(leftExit.gameObject, pointer, ExecuteEvents.pointerUpHandler);
+                    }
                     else Call(app, "HandleRunChannelInput", GreedLastRunChannel.Left);
                     nextChoice = now + 0.25f;
                     if (choiceBoundaries != null && routeToGift)
