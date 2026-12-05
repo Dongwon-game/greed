@@ -127,7 +127,7 @@ namespace GreedLast
                     Vector3.up * 0.95f, Vector3.up * 3.8f, 2.6f),
                 CreateTrap("left_blade_offbeat", "Left wall blade", BuildWallBlade(-1f), new Vector3(-0.20f, 1.29f, 0f),
                     Vector3.left * 0.85f, Vector3.left * 3.8f, 2.6f, BuildBladeHousing(-1f)),
-                CreateTrap("left_floor_perfect", "Left floor spikes", BuildFloorSpikes(), new Vector3(-0.42f, 0.64f, 0f),
+                CreateTrap("left_floor_perfect", "Center floor spikes", BuildFloorSpikes(), new Vector3(0f, 0.64f, 0f),
                     Vector3.down * 0.66f, Vector3.down * 0.72f, 2.6f, BuildSpikeHousing()),
                 CreateTrap("center_gate_clutch", "Center pressure gate", BuildPressureGate(), new Vector3(0f, 1.38f, 0f),
                     Vector3.up * 2.70f, Vector3.up * 3.6f, 2.6f, BuildGateHousing()),
@@ -137,25 +137,15 @@ namespace GreedLast
                     Vector3.down * 0.58f, Vector3.down * 0.65f, 2.6f),
                 CreateTrap("center_guard_clutch", "Center stone guardian", BuildStoneGuardian(0f), new Vector3(0f, 1.38f, 0f),
                     Vector3.up * 2.55f, Vector3.up * 3.6f, 2.6f, BuildGateHousing()),
-                CreateTrap("right_guard_clutch", "Right stone guardian", BuildStoneGuardian(0.68f), new Vector3(0.68f, 1.38f, 0f),
-                    Vector3.up * 2.55f, Vector3.up * 3.6f, 2.6f, BuildGateHousing(0.68f)),
                 CreateTrap("center_falsebeat_offbeat", "Center offbeat steps", BuildFalsebeatSteps(), new Vector3(0f, 0.61f, 0f),
                     Vector3.down * 0.61f, Vector3.down * 0.65f, 2.6f)
             };
             courseTraps = new[]
             {
-                CreateTrap(null, "Left raised stone", BuildRaisedStone(-1f), new Vector3(-0.45f, 0.54f, 0f),
-                    Vector3.down * 0.48f, Vector3.down * 0.63f, 2.6f),
                 CreateTrap(null, "Center raised stone", BuildRaisedStone(0f), new Vector3(0f, 0.54f, 0f),
                     Vector3.down * 0.48f, Vector3.down * 0.63f, 2.6f),
-                CreateTrap(null, "Right raised stone", BuildRaisedStone(1f), new Vector3(0.45f, 0.54f, 0f),
-                    Vector3.down * 0.48f, Vector3.down * 0.63f, 2.6f),
-                CreateTrap(null, "Left overhead slab", BuildPressureGate(-0.68f), new Vector3(-0.68f, 1.38f, 0f),
-                    Vector3.up * 2.7f, Vector3.up * 3.6f, 2.6f, BuildGateHousing(-0.68f)),
                 CreateTrap(null, "Center overhead slab", BuildPressureGate(), new Vector3(0f, 1.38f, 0f),
                     Vector3.up * 2.7f, Vector3.up * 3.6f, 2.6f, BuildGateHousing()),
-                CreateTrap(null, "Right overhead slab", BuildPressureGate(0.68f), new Vector3(0.68f, 1.38f, 0f),
-                    Vector3.up * 2.7f, Vector3.up * 3.6f, 2.6f, BuildGateHousing(0.68f)),
                 CreateTrap(null, "Left wall spear", BuildWallBlade(-1f), new Vector3(-0.20f, 1.29f, 0f),
                     Vector3.left * 2.46f, Vector3.left * 3.8f, 2.6f, BuildBladeHousing(-1f)),
                 CreateTrap(null, "Right wall spear", BuildWallBlade(1f), new Vector3(0.20f, 1.29f, 0f),
@@ -382,13 +372,12 @@ namespace GreedLast
                 if (trap.MatchesTemplate(pattern.PatternId)) return trap;
             }
             bool right = pattern.Channel == GreedLastRunChannel.Right;
-            if (GreedLastRunCore.IsRotationPattern(pattern)) return courseTraps[right ? 9 : 8];
-            int channel = Mathf.Clamp((int)pattern.Channel - 1, 0, 2);
+            if (GreedLastRunCore.IsRotationPattern(pattern)) return courseTraps[right ? 5 : 4];
             switch (pattern.AvoidanceType)
             {
-                case GreedLastAvoidanceType.Jump: return courseTraps[channel];
-                case GreedLastAvoidanceType.Slide: return courseTraps[3 + channel];
-                case GreedLastAvoidanceType.Twist: return courseTraps[right ? 7 : 6];
+                case GreedLastAvoidanceType.Jump: return courseTraps[0];
+                case GreedLastAvoidanceType.Slide: return courseTraps[1];
+                case GreedLastAvoidanceType.Twist: return courseTraps[right ? 3 : 2];
                 default: return null;
             }
         }

@@ -12960,9 +12960,6 @@ namespace GreedLast
                 || Input.GetKeyDown(KeyCode.K)
                 || Input.GetKeyDown(KeyCode.Alpha2)
                 || Input.GetKeyDown(KeyCode.Keypad2)
-                || Input.GetKeyDown(KeyCode.W)
-                || Input.GetKeyDown(KeyCode.Space)
-                || Input.GetKeyDown(KeyCode.UpArrow)
                 || Input.GetKeyDown(KeyCode.DownArrow))
             {
                 return GreedLastRunChannel.Center;
@@ -17360,7 +17357,8 @@ namespace GreedLast
             bool lobbyLike = snapshot.State == GreedLastScreenState.LobbyReady
                 || snapshot.State == GreedLastScreenState.ReSyncPending;
             bool pcLobby = lobbyLike && pcLobbyPanel != null;
-            if (pcLobbyPanel != null) pcLobbyPanel.SetActive(pcLobby);
+            bool pcEntrance = pcLobbyPanel != null && IsPcEntranceScreen(snapshot.State);
+            if (pcLobbyPanel != null) pcLobbyPanel.SetActive(pcEntrance);
             bool runLike = snapshot.State == GreedLastScreenState.RunCoreTest
                 || snapshot.State == GreedLastScreenState.InfiniteRun;
             bool infiniteRunLike = snapshot.State == GreedLastScreenState.InfiniteRun;
@@ -17470,10 +17468,10 @@ namespace GreedLast
 
             if (lanePreviewRoot != null)
             {
-                lanePreviewRoot.SetActive(!pcLobby && ShouldShowLanePreviewForScreen(snapshot.State));
+                lanePreviewRoot.SetActive(!pcEntrance && ShouldShowLanePreviewForScreen(snapshot.State));
             }
 
-            bool entranceLike = ShouldShowPrototypeEntranceBackdrop(snapshot.State);
+            bool entranceLike = pcEntrance || ShouldShowPrototypeEntranceBackdrop(snapshot.State);
             for (int i = 0; i < laneButtons.Length; i += 1)
             {
                 laneButtons[i].gameObject.SetActive(!entranceLike);
@@ -17739,7 +17737,33 @@ namespace GreedLast
                 && snapshot.SaveSlotChoiceRequired && !snapshot.SaveLoadoutSkipConfirmationPending)
                 subtitleText.text = "← / ↓ / → 또는 클릭으로 슬롯 선택";
             if (pcLobby) ApplyPcLobbyLayout(snapshot, onboardingComplete);
+            else if (pcEntrance) ApplyPcEntranceStatus(snapshot);
             if (pcPreparing) ApplyPcInfinitePreparation();
+        }
+
+        private static bool IsPcEntranceScreen(GreedLastScreenState state)
+        {
+            return state == GreedLastScreenState.BootInit
+                || state == GreedLastScreenState.ConnectChecking
+                || state == GreedLastScreenState.ConnectBlocked
+                || state == GreedLastScreenState.LobbyLoading
+                || state == GreedLastScreenState.LobbyReady
+                || state == GreedLastScreenState.ReSyncPending;
+        }
+
+        private void ApplyPcEntranceStatus(GreedLastStateSnapshot snapshot)
+        {
+            titleText.enabled = false;
+            subtitleText.enabled = false;
+            bool blocked = snapshot.State == GreedLastScreenState.ConnectBlocked;
+            pcLobbyUnlockHint.text = blocked ? string.Empty : "입구를 준비하는 중…";
+            detailText.enabled = blocked && !string.IsNullOrWhiteSpace(detailText.text);
+            if (blocked)
+            {
+                detailText.alignment = TextAnchor.MiddleLeft;
+                SetPcLobbyRow(detailText.rectTransform, 0.089f, 0.446f, 0.60f, 172f);
+                SetPcLobbyModeButton(retryButton, 0.46f, 86f, 46);
+            }
         }
 
         private void CreatePcLobby(Transform parent)
@@ -30464,9 +30488,6 @@ namespace GreedLast
                 || Input.GetKey(KeyCode.K)
                 || Input.GetKey(KeyCode.Alpha2)
                 || Input.GetKey(KeyCode.Keypad2)
-                || Input.GetKey(KeyCode.W)
-                || Input.GetKey(KeyCode.Space)
-                || Input.GetKey(KeyCode.UpArrow)
                 || Input.GetKey(KeyCode.DownArrow);
         }
 
@@ -32571,6 +32592,13 @@ namespace GreedLast
             prototypeEntranceBackdropState = state;
             if (prototypeEntranceBackdrop == null)
             {
+                return;
+            }
+
+            if (pcLobbyPanel != null && IsPcEntranceScreen(state))
+            {
+                prototypeEntranceBackdropCanvasGroup.alpha = 0f;
+                prototypeEntranceBackdrop.gameObject.SetActive(false);
                 return;
             }
 
@@ -38779,8 +38807,7 @@ namespace GreedLast
             bool projectedTrap = IsProjectedWorldTrap(snapshot);
             bool desktopWorldCue = projectedTrap && IsWindowsDesktop;
             string cue = projectedTrap
-                ? BuildActiveActionCueInputHintForPlatform(snapshot.Pattern, DevToolsEnabled,
-                    IsRuntimeRotationTiltAvailable(), Application.isMobilePlatform) + " · " + BuildActiveActionResponseLabel(snapshot.Pattern)
+                ? BuildProjectedTrapInputHint(snapshot.Pattern.ResponseChannel) + " · " + BuildActiveActionResponseLabel(snapshot.Pattern)
                     + " · " + BuildProjectedTimingGuide(snapshot)
                 : compact
                 ? GetCompactActiveActionCueText(snapshot, DevToolsEnabled, IsRuntimeRotationTiltAvailable())
@@ -49626,6 +49653,18 @@ namespace GreedLast
             }
         }
 
+        private static string BuildProjectedTrapInputHint(GreedLastRunChannel channel)
+        {
+            if (Application.isMobilePlatform) return BuildRunChannelInputHintForMode(channel, false);
+            switch (channel)
+            {
+                case GreedLastRunChannel.Left: return "←";
+                case GreedLastRunChannel.Center: return "↓";
+                case GreedLastRunChannel.Right: return "→";
+                default: return string.Empty;
+            }
+        }
+
         private static string BuildActiveActionCueInputHintForMode(GreedLastPatternModel pattern, bool devToolsEnabled)
         {
             return BuildActiveActionCueInputHintForCapabilities(
@@ -50229,7 +50268,8 @@ namespace GreedLast
                 SetLaneLabelMode(36, false);
                 for (int i = 0; i < laneLabelTexts.Length; i++)
                 {
-                    laneLabelTexts[i].text = BuildCleanRunLaneLabelForPlatform(i,
+                    laneLabelTexts[i].text = (IsWindowsDesktop && runCorridor != null) || (target >= 0 && i != target)
+                        ? string.Empty : BuildCleanRunLaneLabelForPlatform(i,
                         i == target ? snapshot.Pattern : default, DevToolsEnabled,
                         IsRuntimeRotationTiltAvailable(), Application.isMobilePlatform);
                 }

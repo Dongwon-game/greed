@@ -325,20 +325,23 @@ namespace GreedLast
             GreedLastAvoidanceType avoidanceType = GreedLastAvoidanceType.None)
         {
             PatternId = patternId ?? string.Empty;
-            Channel = channel;
+            AuthoredChannel = channel;
+            AvoidanceType = avoidanceType;
             TimingType = timingType;
-            Prompt = prompt ?? string.Empty;
+            Prompt = BuildThreatPrompt(prompt ?? string.Empty, Channel);
             TelegraphSeconds = telegraphSeconds;
             CoreSeconds = coreSeconds;
             SuccessWindowSeconds = successWindowSeconds;
             GoodWindowSeconds = goodWindowSeconds;
             HitSeconds = hitSeconds;
-            AvoidanceType = avoidanceType;
         }
 
         public string PatternId { get; }
-        // The channel locates the threat in the scene. ResponseChannel locates the player's input.
-        public GreedLastRunChannel Channel { get; }
+        // Keep the authored sequence and its variety rules while aligning vertical threats with the runner.
+        internal GreedLastRunChannel AuthoredChannel { get; }
+        public GreedLastRunChannel Channel => AuthoredChannel != GreedLastRunChannel.None
+            && (AvoidanceType == GreedLastAvoidanceType.Jump || AvoidanceType == GreedLastAvoidanceType.Slide)
+            ? GreedLastRunChannel.Center : AuthoredChannel;
         public GreedLastRunChannel ResponseChannel
         {
             get
@@ -358,6 +361,14 @@ namespace GreedLast
         public float GoodWindowSeconds { get; }
         public float HitSeconds { get; }
         public GreedLastAvoidanceType AvoidanceType { get; }
+
+        private static string BuildThreatPrompt(string prompt, GreedLastRunChannel channel)
+        {
+            if (channel == GreedLastRunChannel.Center
+                && (prompt.StartsWith("좌측 ", StringComparison.Ordinal) || prompt.StartsWith("우측 ", StringComparison.Ordinal)))
+                return "중앙 " + prompt.Substring(3);
+            return prompt;
+        }
 
         public bool IsValid => Channel != GreedLastRunChannel.None;
 
@@ -5474,7 +5485,7 @@ namespace GreedLast
             switch (missReason)
             {
                 case "wrong_channel":
-                    return FindPatternIndexAvoidingChannel(deckIndex + 1, currentPattern.Channel);
+                    return FindPatternIndexAvoidingChannel(deckIndex + 1, currentPattern.AuthoredChannel);
                 case "too_early":
                     return FindPatternIndexByTiming(deckIndex + 1, GreedLastTimingType.Clutch);
                 case "too_late":
@@ -5664,7 +5675,7 @@ namespace GreedLast
             for (int i = 0; i < patternDeck.Length; i += 1)
             {
                 int candidate = NormalizePatternIndex(startIndex + i);
-                if (patternDeck[candidate].Channel != channel)
+                if (patternDeck[candidate].AuthoredChannel != channel)
                 {
                     return candidate;
                 }
@@ -5735,7 +5746,7 @@ namespace GreedLast
                 penalty += 60;
             }
 
-            if (currentPattern.IsValid && candidate.Channel == currentPattern.Channel)
+            if (currentPattern.IsValid && candidate.AuthoredChannel == currentPattern.AuthoredChannel)
             {
                 penalty += 40;
             }
@@ -5758,7 +5769,7 @@ namespace GreedLast
                     penalty += 9 * freshness;
                 }
 
-                if (candidate.Channel == recentPatternChannels[i])
+                if (candidate.AuthoredChannel == recentPatternChannels[i])
                 {
                     penalty += 4 * freshness;
                 }
@@ -6035,7 +6046,7 @@ namespace GreedLast
             }
 
             recentPatternFamilyKeys[0] = BuildPatternFamilyKey(selectedPattern.PatternId);
-            recentPatternChannels[0] = selectedPattern.Channel;
+            recentPatternChannels[0] = selectedPattern.AuthoredChannel;
             recentPatternTimingTypes[0] = selectedPattern.TimingType;
             recentPatternAvoidanceTypes[0] = selectedPattern.AvoidanceType;
             recentPatternCount = Mathf.Min(recentPatternCount + 1, RecentPatternMemory);
@@ -6222,7 +6233,7 @@ namespace GreedLast
                         : string.Empty;
                 return new GreedLastPatternModel(
                     source.PatternId + "_normal_" + pressureLevel,
-                    source.Channel,
+                    source.AuthoredChannel,
                     source.TimingType,
                     source.Prompt + suffix + routeSuffix + variationSuffix + recoverySuffix,
                     source.TelegraphSeconds * normalSpeedScale,
@@ -6264,7 +6275,7 @@ namespace GreedLast
             windowScale = Mathf.Clamp(windowScale * infiniteWindowScale, 0.76f, 1.08f);
             return new GreedLastPatternModel(
                 source.PatternId + "_threat_" + threatLevel,
-                source.Channel,
+                source.AuthoredChannel,
                 source.TimingType,
                 source.Prompt + " [위협 " + threatLevel + "]" + infiniteRouteSuffix + infiniteVariationSuffix,
                 source.TelegraphSeconds * speedScale,
