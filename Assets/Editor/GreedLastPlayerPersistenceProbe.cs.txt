@@ -3371,7 +3371,9 @@ namespace GreedLast.PlayerChecks
                         nextChoice = now + 0.3f;
                     }
                 }
-                else if (run.ChoiceActive && now >= nextChoice && (film == null || film.CanChoose))
+                else if (run.ChoiceActive && now >= nextChoice
+                    && !Read<GreedLastRuntimeUi>(app, "runtimeUi").RouteTraversalActive
+                    && (film == null || film.CanChoose))
                 {
                     bool routeToGift = run.ChapterIndex == 1 && run.ChoiceKind == GreedLastChoiceKind.Node;
                     bool giftToRelic = run.ChapterIndex == 2 && run.ChoiceKind == GreedLastChoiceKind.Gift;
