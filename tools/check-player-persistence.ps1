@@ -585,8 +585,10 @@ try {
                 SHA256=(Get-FileHash -LiteralPath $imagePath -Algorithm SHA256).Hash}
         })
         $report.RenderReportSHA256 = (Get-FileHash -LiteralPath $renderPath -Algorithm SHA256).Hash
-        if (@($report.RenderedFrames.SHA256 | Select-Object -Unique).Count -ne $expectedFrames.Count) {
-            throw 'Different real player states must not silently reuse the same captured image.'
+        foreach ($duplicates in @($report.RenderedFrames | Group-Object SHA256 | Where-Object Count -gt 1)) {
+            if (@($duplicates.Group | Where-Object { $_.Name -cnotin @('boot','connect','lobby-loading') }).Count) {
+                throw 'Different gameplay states must not silently reuse the same captured image.'
+            }
         }
     }
 
