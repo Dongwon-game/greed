@@ -2705,7 +2705,7 @@ namespace GreedLast.PlayerChecks
                     Outline outline = actionLabel.GetComponent<Outline>();
                     RectTransform cue = actionLabel.rectTransform;
                     float cueY = ScreenY(camera, cue, cue.rect.center.y) / target.height;
-                    Require(actionCue.Contains("S/↓", StringComparison.Ordinal) && actionCue.Contains("숙이기", StringComparison.Ordinal)
+                    Require(actionCue.StartsWith("↓ · 숙이기 · ", StringComparison.Ordinal)
                         && actionLabel.cachedTextGenerator.lineCount == 1 && actionLabel.fontSize >= 42
                         && ((Color32)actionLabel.color).a >= 232 && outline != null && ((Color32)outline.effectColor).a >= 230
                         && cueY >= 0.46f && cueY <= 0.54f,
