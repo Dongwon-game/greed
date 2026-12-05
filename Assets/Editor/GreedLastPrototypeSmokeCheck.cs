@@ -11170,9 +11170,10 @@ namespace GreedLast.Editor
             Require(lanes[activeLane].rectTransform.sizeDelta.x == 195f
                 && labels[activeLane].rectTransform.anchorMin.y > 1f
                 && labels[activeLane].text.Split('\n').Length == 2
-                && !labels[activeLane].text.Contains("충전", StringComparison.Ordinal)
-                && labels.Where((label, i) => i != activeLane).All(label => string.IsNullOrEmpty(label.text)),
+                && !labels[activeLane].text.Contains("충전", StringComparison.Ordinal),
                 "Clean gameplay must restore the input area and show only the action channel above the flat preview.");
+            for (int i = 0; i < labels.Length; i++)
+                if (i != activeLane) Require(string.IsNullOrEmpty(labels[i].text), "Unrelated input labels must stay hidden.");
             Require(pauseButton.gameObject.activeInHierarchy && pauseButton.IsInteractable(),
                 "The pause shortcut must be actionable again when live gameplay resumes.");
             RectTransform avatar = GetRuntimeUiField<GameObject>(ui, "runnerAvatarRoot").GetComponent<RectTransform>();
