@@ -1261,6 +1261,7 @@ namespace GreedLast.Editor
             };
             string[] expectedPracticeHazards = { "바닥", "상단", "측면" };
             string[] expectedPracticeResponses = { "점프", "숙이기", "비틀기" };
+            string[] expectedRunnerMotions = { "Jump", "Slide", "Twist" };
             string[] expectedPracticeSymbols = { "↑", "↓", "↔" };
             string[] expectedPracticePayoffGoals = { "정확→집중", "정확→반격", "정확→연쇄" };
             GreedLastAvoidanceType[] expectedPracticeAvoidanceTypes =
@@ -1950,6 +1951,11 @@ namespace GreedLast.Editor
 
                 Require(practiceSnapshot.ActivePattern, "Every practice step must start an active trap.");
                 Require(practiceSnapshot.Pattern.Channel == expectedLearningChannels[i], "Practice must match the physical center or wall threat.");
+                MethodInfo response = typeof(GreedLastRuntimeUi).GetMethod("BuildRunnerInputResponseType",
+                    BindingFlags.Static | BindingFlags.NonPublic);
+                Require(response?.Invoke(null, new object[] { practiceSnapshot, expectedPracticeInputs[i] })?.ToString()
+                        == expectedRunnerMotions[i],
+                    "The visible runner must use the active pattern's motion for the same shared input.");
                 Require(practiceSnapshot.Pattern.TimingType == expectedLearningTimings[i], "Practice must keep the three timing-axis learning order.");
                 Require(
                     practiceSnapshot.Pattern.AvoidanceType == expectedPracticeAvoidanceTypes[i],
@@ -5123,8 +5129,8 @@ namespace GreedLast.Editor
                 "The active action cue must expose the editor key hint for its target lane.");
             string mobileActiveActionCue = InvokeRuntimeUiLabel("BuildActiveActionCueTextForMode", goodSnapshot, false);
             Require(
-                mobileActiveActionCue.Contains("우 탭", StringComparison.Ordinal)
-                    && !mobileActiveActionCue.Contains("D/→", StringComparison.Ordinal),
+                mobileActiveActionCue.Contains("중 탭", StringComparison.Ordinal)
+                    && !mobileActiveActionCue.Contains("S/↓", StringComparison.Ordinal),
                 "The mobile active action cue must expose tap hints instead of editor key hints. Actual: "
                     + mobileActiveActionCue);
             RequireTextLayoutBudget(mobileActiveActionCue, 1, 72, "mobile active action cue payoff");

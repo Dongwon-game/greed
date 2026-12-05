@@ -351,8 +351,8 @@ namespace GreedLast.PlayerChecks
                     (GreedLastScreenState.LobbyLoading, "lobby-loading"),
                 })
                 {
-                    yield return WaitFor(() => state.CurrentState == entry.Item1);
-                    Require(panel.activeInHierarchy && !Read<Text>(entranceUi, "titleText").enabled
+                    yield return WaitFor(() => state.CurrentState == entry.Item1 || state.CurrentState == GreedLastScreenState.LobbyReady);
+                    Require(state.CurrentState == entry.Item1 && panel.activeInHierarchy && !Read<Text>(entranceUi, "titleText").enabled
                         && !Read<RawImage>(entranceUi, "prototypeEntranceBackdrop").gameObject.activeSelf
                         && !Read<Button>(entranceUi, "normalRunButton").gameObject.activeSelf,
                         "The PC startup must keep the same entrance panel without the old overlay or early controls.");

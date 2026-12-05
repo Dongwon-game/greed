@@ -802,9 +802,9 @@ try {
                 @($result.frames[6..8] | Where-Object { $_.channel -cne 'Right' }).Count -ne 0) {
                 throw 'The infinite start must render left rotation, center and right rotation through exact input.'
             }
-            if (@($result.frames[0..2] | Where-Object { $_.actionCue -cnotmatch '^A/← · .*좌회전' }).Count -ne 0 -or
-                @($result.frames[3..5] | Where-Object { $_.actionCue -cnotmatch '^S/↓' }).Count -ne 0 -or
-                @($result.frames[6..8] | Where-Object { $_.actionCue -cnotmatch '^D/→ · .*우회전' }).Count -ne 0) {
+            if (@($result.frames[0..2] | Where-Object { $_.actionCue -cnotmatch '^← · .*좌회전' }).Count -ne 0 -or
+                @($result.frames[3..5] | Where-Object { $_.actionCue -cnotmatch '^↓' }).Count -ne 0 -or
+                @($result.frames[6..8] | Where-Object { $_.actionCue -cnotmatch '^→ · .*우회전' }).Count -ne 0) {
                 throw 'The displayed PC action hint must match each of the three approaches.'
             }
             if ($result.frames[1].corridorRoll -ge -0.05 -or $result.frames[2].corridorRoll -ge -0.05 -or
