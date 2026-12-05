@@ -6,9 +6,15 @@
 
 사용자가 공식 브라우저 로그인에서 같은 계정으로 다시 로그인하고 Personal 약관에 동의했다. 그 승인 범위에서 CLI로 Personal을 활성화해 `unity license status`의 활성 상태를 확인했다. 이후 기본 에디터 경로에서 실행한 격리 Windows `0fa2c58374534991a147fe358201ae8f`가 빌드, 공명핵 전후 실패, 종료 후 재실행 3단계와 보호 대조 4개를 통과했다. 작업 중 사용자가 Hub 라이선스 목록을 새로고침할 필요가 없었다. [Unity CLI 인증과 라이선스](https://docs.unity.com/en-us/unity-cli/reference/accounts-licenses-cloud-commands)
 
-새 작업 시작 때는 정상 인증으로 시험을 진행한다. `198`이 다시 뜨면 `unity auth status`와 `unity license status`로 로그인과 편집기 사용권을 대조한다. `SESSION_EXPIRED` 또는 `stale`이면 공식 `unity auth login`에서 사용자 본인이 브라우저 인증을 완료해야 한다. 세션이 살아 있고 Personal 활성화가 필요한 경우에는 사용자가 승인한 약관 범위에서 공식 CLI 활성화를 사용한 뒤 실제 격리 빌드로 확인한다. JSON 원본에는 계정과 장치 식별자가 포함될 수 있으므로 작업 기록에는 상태와 오류 코드만 남긴다. [Unity CLI 로그인 안내](https://docs.unity.com/en-us/unity-cli/use-unity-cli#sign-in)
+12월 5일 오전에 에디터 직접 실행의 종료 코드 `198`, CLI 조회의 `stale`·`LICENSE_NOT_ACTIVE`, Personal 활성화의 `SESSION_EXPIRED`가 재발했다. 닫힌 Unity Hub 사본에서 공식 CLI `unity run`으로 무인 임포트를 실행하니 추가 브라우저 입력 없이 종료 코드 0과 최종 스크립트 컴파일을 확인했다. 이후 CLI 조회는 `fresh`·`active`였다. [검증과 인계 상태](GreedLast_Prototype_CheckHistory.md#2026-12-05-일반무한-최종-windows-검증과-hub-소스-반영)
 
-12월 5일 오전에는 Unity Hub 플레이 사본의 숨김 임포트에서 종료 코드 `198`이 재발했다. 공식 CLI 조회는 `stale`과 `LICENSE_NOT_ACTIVE`였고, 이전에 승인한 Personal CLI 활성화를 다시 실행하니 `SESSION_EXPIRED`가 반환됐다. 전날 공식 로그인과 활성화는 그날의 빌드들을 통과시켰다. 플레이 사본의 새 소스는 반영됐으며 새 컴파일 확인은 다음 Unity 로그인 뒤에 재개한다. [검증과 인계 상태](GreedLast_Prototype_CheckHistory.md#2026-12-05-일반무한-최종-windows-검증과-hub-소스-반영)
+`198`이면 `unity auth status`와 `unity license status`로 먼저 확인하고, 닫히고 깨끗한 해당 프로젝트에서 다음 방식으로 공식 CLI의 배치 실행을 시도한다. 편집기와 로그는 실제 경로를 지정한다. [Unity CLI 프로젝트 명령](https://docs.unity.com/en-us/unity-cli/reference/editor-project-commands)
+
+```powershell
+unity run $project --editor-path $unityEditor --timeout 180 --log-file $importLog --no-tail --non-interactive -- -nographics
+```
+
+로그의 임포트·컴파일, 종료 코드와 시험 프로세스 정리를 확인한다. 이 방식도 계정 인증에서 멈추면 `unity auth login`의 브라우저 입력을 사용자에게 요청한다. Personal 활성화가 필요한 경우 이전에 승인한 약관 범위에서 공식 CLI로 실행한 뒤 실제 빌드로 확인한다. 작업 기록에는 계정과 장치 식별자 대신 상태와 오류 코드를 남긴다. [Unity CLI 로그인 안내](https://docs.unity.com/en-us/unity-cli/use-unity-cli#sign-in)
 
 ## 직선 통로의 무음 주행 영상
 
