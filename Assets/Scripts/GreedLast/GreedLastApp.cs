@@ -14163,7 +14163,7 @@ namespace GreedLast
                 if (ShouldBlockRunChoiceInput(
                     hasLatestAppRunSnapshot && latestAppRunSnapshot.ChoiceActive,
                     now,
-                    runChoiceInputBlockUntil))
+                    runChoiceInputBlockUntil) || runtimeUi.RouteTraversalActive)
                 {
                     return;
                 }
@@ -16229,6 +16229,10 @@ namespace GreedLast
         private CanvasGroup prototypeRunCorridorBackdropCanvasGroup;
         private RawImage runCorridorImage;
         private GreedLastRunCorridor runCorridor;
+        private GameObject pcForkChoices;
+        private Button[] pcForkButtons;
+        private Text[] pcForkLabels;
+        private bool showingWorldFork;
         private RawImage pcLobbyBackdrop;
         private GameObject pcLobbyPanel;
         private Text pcLobbyUnlockHint;
@@ -16701,6 +16705,7 @@ namespace GreedLast
 
         public bool RotationTiltEnabled => rotationTiltEnabled;
         public bool UsePlayerRunControls => !DevToolsEnabled || devCleanViewEnabled;
+        internal bool RouteTraversalActive => runModeActive && runCorridor != null && runCorridor.RouteTraversalActive;
         public bool AcceptsPlayerInput => appInputAvailable && sensoryComponentEnabled
             && isActiveAndEnabled && sensoryHasFocus && !sensoryAppPaused && HasVisiblePresentation;
 
@@ -17435,6 +17440,9 @@ namespace GreedLast
 
             if (!runLike)
             {
+                if (pcForkChoices != null) pcForkChoices.SetActive(false);
+                showingWorldFork = false;
+                if (runProgressText != null) runProgressText.enabled = true;
                 ClearJudgementHistory();
                 ResetRhythmBeatSchedule();
                 hasRunSnapshot = false;
@@ -28214,6 +28222,7 @@ namespace GreedLast
                 CreatePcRunResult(rootPanel.transform);
                 CreatePcInfinitePreparation(rootPanel.transform);
                 CreatePcRecordBoard(rootPanel.transform);
+                CreatePcForkChoices(rootPanel.transform);
             }
 
             titleText = CreateText(rootPanel.transform, "Title", "GREED LAST", 72, TextAnchor.MiddleCenter, FontStyle.Bold);
@@ -32727,6 +32736,69 @@ namespace GreedLast
             runCorridorImage.enabled = false;
         }
 
+        private void CreatePcForkChoices(Transform parent)
+        {
+            pcForkChoices = CreateRect("Corridor exits", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            pcForkButtons = new Button[3];
+            pcForkLabels = new Text[3];
+            for (int i = 0; i < pcForkButtons.Length; i++)
+            {
+                GameObject exit = CreateRect("Exit " + (i + 1), pcForkChoices.transform,
+                    Vector2.zero, Vector2.zero, Vector2.one * 0.5f, new Vector2(326f, 232f));
+                exit.AddComponent<Image>().color = Color.clear;
+                Button button = exit.AddComponent<Button>();
+                button.transition = Selectable.Transition.None;
+                AddLanePointerDown(exit, button, i);
+                pcForkButtons[i] = button;
+                Text sign = CreateText(exit.transform, "Route sign", string.Empty, 45, TextAnchor.MiddleCenter, FontStyle.Bold);
+                sign.color = new Color32(255, 239, 190, 255);
+                sign.raycastTarget = false;
+                sign.rectTransform.anchorMin = Vector2.zero;
+                sign.rectTransform.anchorMax = Vector2.one;
+                sign.rectTransform.offsetMin = sign.rectTransform.offsetMax = Vector2.zero;
+                var shadow = sign.gameObject.AddComponent<Shadow>();
+                shadow.effectColor = new Color32(22, 20, 18, 235);
+                shadow.effectDistance = new Vector2(2f, -3f);
+                pcForkLabels[i] = sign;
+            }
+            pcForkChoices.SetActive(false);
+        }
+
+        private void ApplyWorldForkLayout()
+        {
+            if (pcForkChoices == null || runCorridor == null) return;
+            bool choose = runCorridor.RouteChoiceVisible;
+            bool traversing = runCorridor.RouteTraversalActive;
+            pcForkChoices.SetActive(choose);
+            if (choose || traversing)
+            {
+                showingWorldFork = true;
+                lanePreviewRoot.SetActive(false);
+                runProgressText.enabled = false;
+                titleText.text = choose ? "통로를 고르세요" : latestRunSnapshot.ActiveRouteProfile;
+            }
+            else if (showingWorldFork)
+            {
+                showingWorldFork = false;
+                lanePreviewRoot.SetActive(true);
+                runProgressText.enabled = true;
+            }
+
+            if (!choose) return;
+            for (int i = 0; i < pcForkButtons.Length; i++)
+            {
+                if (!runCorridor.TryGetForkExitViewport(i, out Vector3 projected)) continue;
+                string routeName = i == 0 ? latestRunSnapshot.ChoiceLeft
+                    : i == 1 ? latestRunSnapshot.ChoiceCenter : latestRunSnapshot.ChoiceRight;
+                var anchor = new Vector2(Mathf.Clamp(projected.x, 0.105f, 0.895f), Mathf.Clamp(projected.y, 0.30f, 0.72f));
+                var rect = (RectTransform)pcForkButtons[i].transform;
+                rect.anchorMin = rect.anchorMax = anchor;
+                rect.anchoredPosition = Vector2.zero;
+                GreedLastRunChannel channel = (GreedLastRunChannel)(i + 1);
+                pcForkLabels[i].text = BuildProjectedTrapInputHint(channel) + "  " + BuildRouteChoiceShortName(routeName);
+            }
+        }
+
         private void UpdatePrototypeRunCorridorBackdrop()
         {
             bool lobby = pcLobbyPanel != null && pcLobbyPanel.activeSelf;
@@ -32830,6 +32902,7 @@ namespace GreedLast
                     (GreedLastAvoidanceType)motion.Type, motion.Progress,
                     motion.Channel == GreedLastRunChannel.Center ? 0f : motion.Direction,
                     motion.Stumbles, resultBlend);
+                ApplyWorldForkLayout();
                 runCorridorImage.texture = runCorridor.Texture;
                 float brightness = result ? Mathf.Lerp(1f, 0.88f, resultBlend)
                     : latestRunSnapshot.Paused || (latestRunSnapshot.Stopped && !IsPracticeFinishMotionVisible())

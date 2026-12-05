@@ -10,6 +10,8 @@ namespace GreedLast
         private const float ModuleLength = 8f;
         private const float CameraHeight = 1.69f;
         private const float CameraFollowDistance = 3.32f;
+        private const float ForkExitSpacing = 8f;
+        private const float ForkTravelSpeed = 11f;
         private const float GroundTrapRetreatDistance = 7.2f;
         private const int OfferingPortalBay = 5;
         private const int OfferingHallBay = 6;
@@ -30,6 +32,8 @@ namespace GreedLast
         private readonly Mesh[] moduleMeshes;
         private readonly Mesh resonanceMesh;
         private readonly Mesh warningMarkMesh;
+        private readonly Mesh forkMesh;
+        private readonly Transform[] forkExitSleeves = new Transform[3];
         private readonly Transform resonanceCore;
         private readonly WorldTrap[] traps;
         private readonly WorldTrap[] courseTraps;
@@ -54,6 +58,12 @@ namespace GreedLast
         private bool turnWasPaused;
         private string turnPatternId;
         private float turnElapsed;
+        private int forkModule = int.MinValue;
+        private int forkChapter;
+        private int forkExit = -1;
+        private float previousCourseDistance = -1f;
+        private float forkDistanceOffset;
+        private float forkTravelDistance;
 
         internal Texture Texture => target;
         internal Sprite ContactShadow { get; }
@@ -62,6 +72,8 @@ namespace GreedLast
         internal bool HasRunnerModel => runnerModel != null;
         internal bool HasRunnerGroundShadow => runnerModel?.HasGroundShadow == true;
         internal bool CorePickupVisible => resonanceCore.gameObject.activeSelf;
+        internal bool RouteChoiceVisible { get; private set; }
+        internal bool RouteTraversalActive { get; private set; }
 
         internal static GreedLastRunCorridor Create()
         {
@@ -118,6 +130,14 @@ namespace GreedLast
             {
                 modules[i] = CreateStoneMesh("Stone corridor module", moduleMeshes[0]);
                 modules[i].GetComponent<MeshRenderer>().sharedMaterials = corridorMaterials;
+            }
+            forkMesh = BuildForkRoom();
+            for (int i = 0; i < forkExitSleeves.Length; i++)
+            {
+                Transform sleeve = CreateStoneMesh("Fork passage " + i, moduleMeshes[0]);
+                sleeve.GetComponent<MeshRenderer>().sharedMaterials = corridorMaterials;
+                sleeve.gameObject.SetActive(false);
+                forkExitSleeves[i] = sleeve;
             }
             traps = new[]
             {
@@ -197,13 +217,20 @@ namespace GreedLast
             }
 
             bool changedView = renderedLobby != lobby;
-            if (changedView)
+            float courseDistance = lobby ? 23.75f : Mathf.Max(0f, run.Distance);
+            bool resetRoute = changedView || courseDistance < previousCourseDistance;
+            if (resetRoute)
             {
                 route.Clear();
                 trackingTurn = false;
+                ResetFork();
             }
-            float distance = lobby ? 23.75f : Mathf.Max(0f, run.Distance);
-            bool routeChanged = UpdateRoute(run, distance);
+            bool forkChanged = UpdateFork(run, courseDistance, lobby);
+            float distance = courseDistance + forkDistanceOffset;
+            if (RouteChoiceVisible || RouteTraversalActive)
+                running = forkTravelDistance > renderedDistance;
+            previousCourseDistance = courseDistance;
+            bool routeChanged = UpdateRoute(run, distance) || forkChanged || resetRoute;
             bool resultSettled = resultBlend >= 1f;
             bool trapChanged = RefreshTraps(run, distance, changedView, resultSettled);
             if (resultSettled) responseProgress = 0f;
@@ -249,6 +276,7 @@ namespace GreedLast
             RunnerHeading = Mathf.DeltaAngle(0f, runner.Rotation.eulerAngles.y);
             Vector3 ahead = route.Sample(distance + 1.6f).Position;
             Quaternion view = Quaternion.LookRotation(ahead - eye);
+            camera.fieldOfView = RouteChoiceVisible ? 62f : 52f;
             Vector3 composeOffset = view * Vector3.left * (compositionBlend * Mathf.Min(1.3f, camera.aspect * 0.82f));
             camera.transform.localPosition = eye + Vector3.up * CameraHeight + composeOffset;
             camera.transform.localRotation = view * Quaternion.Euler(6.7f, 0f, -roll);
@@ -265,13 +293,6 @@ namespace GreedLast
 
         private bool UpdateRoute(GreedLastRunSnapshot run, float distance)
         {
-            bool reset = distance < renderedDistance;
-            if (reset)
-            {
-                route.Clear();
-                trackingTurn = false;
-            }
-
             bool isTurn = run.ActivePattern && GreedLastRunCore.IsRotationPattern(run.Pattern);
             bool sameTurn = isTurn && trackingTurn && turnPatternId == run.Pattern.PatternId;
             bool rewound = sameTurn && run.ElapsedSeconds + 0.05f < turnElapsed;
@@ -296,8 +317,90 @@ namespace GreedLast
             turnWasPaused = isTurn && run.Paused;
             turnPatternId = isTurn ? run.Pattern.PatternId : null;
             turnElapsed = run.ElapsedSeconds;
-            return reset || routeChanged;
+            return routeChanged;
         }
+
+        private void ResetFork()
+        {
+            forkModule = int.MinValue;
+            forkChapter = 0;
+            forkExit = -1;
+            forkDistanceOffset = 0f;
+            forkTravelDistance = 0f;
+            RouteChoiceVisible = RouteTraversalActive = false;
+            foreach (Transform sleeve in forkExitSleeves)
+                sleeve.gameObject.SetActive(false);
+        }
+
+        private bool UpdateFork(GreedLastRunSnapshot run, float courseDistance, bool lobby)
+        {
+            if (lobby) return false;
+            bool changed = false;
+            bool choosing = run.ChoiceActive && run.ChoiceKind == GreedLastChoiceKind.Node;
+            if (choosing && (forkModule == int.MinValue || forkChapter != run.ChapterIndex))
+            {
+                forkModule = Mathf.CeilToInt((courseDistance + forkDistanceOffset + 1f) / ModuleLength);
+                forkChapter = run.ChapterIndex;
+                forkExit = -1;
+                forkTravelDistance = courseDistance + forkDistanceOffset;
+                changed = true;
+            }
+            if (RouteChoiceVisible && !choosing && run.ChoiceActive && run.ChoiceKind == GreedLastChoiceKind.Gift)
+            {
+                forkExit = run.ActiveRouteProfile == "안정 루트" ? 0 : run.ActiveRouteProfile == "압박 루트" ? 2 : 1;
+                route.AddFork(forkModule * ModuleLength, ForkExitX(forkExit));
+                RouteTraversalActive = true;
+                changed = true;
+            }
+            RouteChoiceVisible = choosing;
+            if (choosing || RouteTraversalActive)
+            {
+                float forkStart = forkModule * ModuleLength;
+                float destination = choosing ? Mathf.Max(forkTravelDistance, forkStart - 1.5f) : forkStart + ModuleLength + 1.5f;
+                forkTravelDistance = Mathf.MoveTowards(forkTravelDistance, destination,
+                    ForkTravelSpeed * Mathf.Min(Time.unscaledDeltaTime, 0.1f));
+                forkDistanceOffset = forkTravelDistance - courseDistance;
+                if (!choosing && forkTravelDistance >= destination)
+                {
+                    RouteTraversalActive = false;
+                    changed = true;
+                }
+                UpdateForkPassages();
+            }
+            else if (forkExitSleeves[0].gameObject.activeSelf || forkExitSleeves[1].gameObject.activeSelf || forkExitSleeves[2].gameObject.activeSelf)
+            {
+                foreach (Transform sleeve in forkExitSleeves) sleeve.gameObject.SetActive(false);
+                changed = true;
+            }
+            return changed;
+        }
+
+        private void UpdateForkPassages()
+        {
+            float forkStart = forkModule * ModuleLength;
+            RunRoute.Pose entry = route.Sample(forkStart);
+            int connectedExit = forkExit >= 0 ? forkExit : 1;
+            for (int i = 0; i < forkExitSleeves.Length; i++)
+            {
+                Transform passage = forkExitSleeves[i];
+                passage.gameObject.SetActive(i != connectedExit);
+                passage.SetLocalPositionAndRotation(entry.Position + entry.Rotation
+                    * new Vector3(ForkExitX(i), 0f, ModuleLength), entry.Rotation);
+                SetStonePosition(passage, forkStart + ModuleLength);
+            }
+        }
+
+        internal bool TryGetForkExitViewport(int index, out Vector3 viewport)
+        {
+            viewport = Vector3.zero;
+            if (!RouteChoiceVisible || index < 0 || index >= forkExitSleeves.Length) return false;
+            RunRoute.Pose entry = route.Sample(forkModule * ModuleLength);
+            Vector3 sign = entry.Position + entry.Rotation * new Vector3(ForkExitX(index), 2.45f, ModuleLength);
+            viewport = camera.WorldToViewportPoint(stage.transform.TransformPoint(sign));
+            return viewport.z > 0f;
+        }
+
+        private static float ForkExitX(int index) => (index - 1) * ForkExitSpacing;
 
         private void PlaceModule(int index, int moduleIndex)
         {
@@ -309,6 +412,11 @@ namespace GreedLast
             module.SetLocalPositionAndRotation(origin.Position, origin.Rotation);
             SetStonePosition(module, distance);
             MeshFilter filter = module.GetComponent<MeshFilter>();
+            if (moduleIndex == forkModule)
+            {
+                filter.sharedMesh = forkMesh;
+                return;
+            }
             if (!route.HasBend(distance, distance + ModuleLength))
             {
                 filter.sharedMesh = moduleMesh;
@@ -460,7 +568,7 @@ namespace GreedLast
             {
                 if (patternId == null || !trap.Root.gameObject.activeSelf
                     || (patternId != trap.PatternId && patternId != trap.Template)) continue;
-                distance = trap.Distance;
+                distance = trap.Distance - forkDistanceOffset;
                 viewport = camera.WorldToViewportPoint(trap.Moving.TransformPoint(trap.FeaturePoint));
                 return true;
             }
@@ -572,6 +680,7 @@ namespace GreedLast
             UnityEngine.Object.Destroy(stone);
             if (fire != null) UnityEngine.Object.Destroy(fire);
             foreach (Mesh mesh in moduleMeshes) UnityEngine.Object.Destroy(mesh);
+            UnityEngine.Object.Destroy(forkMesh);
             UnityEngine.Object.Destroy(resonanceMesh);
             UnityEngine.Object.Destroy(warningMarkMesh);
             foreach (Mesh mesh in curvedMeshes)
@@ -599,6 +708,44 @@ namespace GreedLast
             target.Release();
             UnityEngine.Object.Destroy(target);
             target = null;
+        }
+
+        private static Mesh BuildForkRoom()
+        {
+            var mesh = new StoneGeometry();
+            Color32 stone = new Color32(161, 128, 103, 255);
+            Color32 trim = new Color32(182, 130, 76, 255);
+            Color32 inlay = new Color32(35, 84, 86, 255);
+            for (int row = 0; row < 8; row++)
+            {
+                float halfWidth = Mathf.Lerp(3.94f, ForkExitSpacing + 3.94f, (row + 1f) / ModuleLength);
+                float z = row + 0.5f;
+                mesh.Box(new Vector3(0f, -0.14f, z), new Vector3(halfWidth * 2f, 0.26f, 1.03f), stone);
+                mesh.Box(new Vector3(0f, 5.4f, z), new Vector3(halfWidth * 2f, 0.32f, 1.03f), Shade(stone, 0.66f));
+                for (int side = -1; side <= 1; side += 2)
+                    mesh.Box(new Vector3(side * halfWidth, 2.62f, z), new Vector3(0.36f, 5.35f, 1.04f), Shade(stone, 0.75f));
+                for (int i = 0; i < 3; i++)
+                {
+                    float p = Mathf.SmoothStep(0f, 1f, z / ModuleLength);
+                    float x = ForkExitX(i) * p;
+                    mesh.Box(new Vector3(x, 0.006f, z), new Vector3(1.30f, 0.018f, 0.86f), Shade(stone, 1.08f));
+                    mesh.Box(new Vector3(x, 0.021f, z), new Vector3(0.13f, 0.018f, 0.84f), inlay);
+                }
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                float x = ForkExitX(i);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    mesh.Box(new Vector3(x + side * 3.65f, 2.5f, 7.73f), new Vector3(0.67f, 5.0f, 0.88f), stone);
+                    mesh.Box(new Vector3(x + side * 3.65f, 1.75f, 7.24f), new Vector3(0.32f, 1.75f, 0.15f), inlay);
+                }
+                mesh.Box(new Vector3(x, 4.85f, 7.77f), new Vector3(7.85f, 0.77f, 0.88f), trim);
+                mesh.Box(new Vector3(x, 0.013f, 7.8f), new Vector3(6.55f, 0.045f, 0.38f), trim);
+            }
+            Mesh room = mesh.Finish();
+            room.name = "Greed fork room";
+            return room;
         }
 
         private static Mesh BuildModule(bool hasFire, int bay)
@@ -1502,22 +1649,32 @@ namespace GreedLast
             private readonly struct Bend
             {
                 internal readonly float Start, Degrees;
+                private readonly float length, lateralShift;
                 internal readonly Pose Entry;
-                internal float End => Start + BendLength;
+                internal float End => Start + length;
 
-                internal Bend(float start, float degrees, Pose entry)
+                internal Bend(float start, float degrees, Pose entry, float length = BendLength, float lateralShift = 0f)
                 {
                     Start = start;
                     Degrees = degrees;
                     Entry = entry;
+                    this.length = length;
+                    this.lateralShift = lateralShift;
                 }
 
                 internal Pose Sample(float distance)
                 {
                     if (distance <= Start) return Advance(Entry, distance - Start);
-                    float progress = Mathf.Clamp01((distance - Start) / BendLength);
+                    float progress = Mathf.Clamp01((distance - Start) / length);
+                    if (Degrees == 0f)
+                    {
+                        float shift = Mathf.SmoothStep(0f, lateralShift, progress);
+                        float yaw = Mathf.Atan(lateralShift * 6f * progress * (1f - progress) / length) * Mathf.Rad2Deg;
+                        return new Pose(Entry.Position + Entry.Rotation * new Vector3(shift, 0f, distance - Start),
+                            Entry.Rotation * Quaternion.Euler(0f, yaw, 0f));
+                    }
                     float radians = Degrees * progress * Mathf.Deg2Rad;
-                    float radius = BendLength / (Degrees * Mathf.Deg2Rad);
+                    float radius = length / (Degrees * Mathf.Deg2Rad);
                     Vector3 offset = new Vector3((1f - Mathf.Cos(radians)) * radius, 0f, Mathf.Sin(radians) * radius);
                     var pose = new Pose(Entry.Position + Entry.Rotation * offset,
                         Entry.Rotation * Quaternion.Euler(0f, Degrees * progress, 0f));
@@ -1532,10 +1689,16 @@ namespace GreedLast
                 bends.Add(new Bend(start, direction * BendDegrees, Sample(start)));
             }
 
+            internal void AddFork(float start, float lateralShift)
+            {
+                if (lateralShift != 0f)
+                    bends.Add(new Bend(start, 0f, Sample(start), ModuleLength, lateralShift));
+            }
+
             internal bool MoveUpcomingBend(float distance, float contact, float direction)
             {
                 int last = bends.Count - 1;
-                if (last < 0 || distance > bends[last].Start) return false;
+                if (last < 0 || bends[last].Degrees == 0f || distance > bends[last].Start) return false;
                 bends.RemoveAt(last);
                 AddBend(contact, direction);
                 return true;

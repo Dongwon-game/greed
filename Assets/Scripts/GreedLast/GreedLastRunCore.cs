@@ -328,7 +328,7 @@ namespace GreedLast
             AuthoredChannel = channel;
             AvoidanceType = avoidanceType;
             TimingType = timingType;
-            Prompt = BuildThreatPrompt(prompt ?? string.Empty, Channel);
+            Prompt = BuildThreatPrompt(prompt ?? string.Empty, ResolveThreatChannel(channel, avoidanceType));
             TelegraphSeconds = telegraphSeconds;
             CoreSeconds = coreSeconds;
             SuccessWindowSeconds = successWindowSeconds;
@@ -339,9 +339,7 @@ namespace GreedLast
         public string PatternId { get; }
         // Keep the authored sequence and its variety rules while aligning vertical threats with the runner.
         internal GreedLastRunChannel AuthoredChannel { get; }
-        public GreedLastRunChannel Channel => AuthoredChannel != GreedLastRunChannel.None
-            && (AvoidanceType == GreedLastAvoidanceType.Jump || AvoidanceType == GreedLastAvoidanceType.Slide)
-            ? GreedLastRunChannel.Center : AuthoredChannel;
+        public GreedLastRunChannel Channel => ResolveThreatChannel(AuthoredChannel, AvoidanceType);
         public GreedLastRunChannel ResponseChannel
         {
             get
@@ -361,6 +359,11 @@ namespace GreedLast
         public float GoodWindowSeconds { get; }
         public float HitSeconds { get; }
         public GreedLastAvoidanceType AvoidanceType { get; }
+
+        private static GreedLastRunChannel ResolveThreatChannel(GreedLastRunChannel channel, GreedLastAvoidanceType avoidance)
+            => channel != GreedLastRunChannel.None
+                && (avoidance == GreedLastAvoidanceType.Jump || avoidance == GreedLastAvoidanceType.Slide)
+                ? GreedLastRunChannel.Center : channel;
 
         private static string BuildThreatPrompt(string prompt, GreedLastRunChannel channel)
         {
