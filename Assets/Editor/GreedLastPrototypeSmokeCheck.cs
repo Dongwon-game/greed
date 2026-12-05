@@ -11166,9 +11166,13 @@ namespace GreedLast.Editor
             SetRuntimeUiField(ui, "devCleanViewEnabled", true);
             ui.RenderRun(run);
             update.Invoke(ui, null);
-            Require(lanes[0].rectTransform.sizeDelta.x == 195f && labels[0].rectTransform.anchorMin.y > 1f
-                && labels[0].text.Split('\n').Length == 2 && !labels[0].text.Contains("충전", StringComparison.Ordinal),
-                "Clean gameplay must restore the input area and move concise input labels above the artwork.");
+            int activeLane = (int)run.Pattern.ResponseChannel - 1;
+            Require(lanes[activeLane].rectTransform.sizeDelta.x == 195f
+                && labels[activeLane].rectTransform.anchorMin.y > 1f
+                && labels[activeLane].text.Split('\n').Length == 2
+                && !labels[activeLane].text.Contains("충전", StringComparison.Ordinal)
+                && labels.Where((label, i) => i != activeLane).All(label => string.IsNullOrEmpty(label.text)),
+                "Clean gameplay must restore the input area and show only the action channel above the flat preview.");
             Require(pauseButton.gameObject.activeInHierarchy && pauseButton.IsInteractable(),
                 "The pause shortcut must be actionable again when live gameplay resumes.");
             RectTransform avatar = GetRuntimeUiField<GameObject>(ui, "runnerAvatarRoot").GetComponent<RectTransform>();
