@@ -461,7 +461,7 @@ try {
             throw 'The right wall blade must sweep inward towards the runner across multiple live frames.'
         }
         $running = @($practiceSamples | Where-Object { $_.runnerInScene -and $_.distance -gt 0.05 })
-        if ($running.Count -lt 40 -or !($running | Where-Object { $_.successes -eq 1 -and $_.runnerPosition.y -gt 0.45 -and $_.runnerPosition.x -gt 0.10 }) -or
+        if ($running.Count -lt 40 -or !($running | Where-Object { $_.successes -eq 1 -and $_.runnerPosition.y -gt 0.45 -and [Math]::Abs($_.runnerPosition.x) -lt 0.03 }) -or
             !($running | Where-Object { $_.successes -eq 2 -and $_.runnerHipHeight -lt 0.56 -and [Math]::Abs($_.runnerPosition.x) -lt 0.03 }) -or
             !($running | Where-Object { $_.successes -eq 3 -and $_.runnerPosition.x -lt -0.13 -and !$_.practiceResultVisible }) -or
             !$practiceSamples[-1].practiceResultVisible) {
