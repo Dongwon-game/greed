@@ -543,8 +543,8 @@ namespace GreedLast.Editor
             core.RestartPractice(clock);
             core.Tick(clock += 2f);
             if (!run.ActivePattern) core.RequestNextPattern(clock += 2f);
-            Require(run.ActivePattern && run.Pattern.ResponseChannel == GreedLastRunChannel.Right,
-                "The first practice obstacle must ask the runner to jump right.");
+            Require(run.ActivePattern && run.Pattern.ResponseChannel == GreedLastRunChannel.Center,
+                "The first practice obstacle must ask the runner to jump from the center input.");
 
             const BindingFlags methods = BindingFlags.Instance | BindingFlags.NonPublic;
             var sample = typeof(GreedLastRuntimeUi).GetMethod("SampleRunnerBodyMotion", methods);
@@ -562,9 +562,11 @@ namespace GreedLast.Editor
             }
 
             Press(GreedLastRunChannel.Right);
-            RequireAction("Jump", 1f);
+            RequireAction("Twist", 1f);
+            Press(GreedLastRunChannel.Center);
+            RequireAction("Jump", 0f);
             clock += run.Pattern.CoreSeconds - core.InputTimingOffsetSeconds;
-            core.HandleInput(GreedLastRunChannel.Right, clock);
+            core.HandleInput(GreedLastRunChannel.Center, clock);
             Require(run.LastResult == GreedLastJudgementResult.Success && !run.ActivePattern,
                 "An exact first trap must settle before the between-traps action check.");
 

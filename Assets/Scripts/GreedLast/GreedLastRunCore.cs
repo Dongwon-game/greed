@@ -360,7 +360,7 @@ namespace GreedLast
         public float HitSeconds { get; }
         public GreedLastAvoidanceType AvoidanceType { get; }
 
-        private static GreedLastRunChannel ResolveThreatChannel(GreedLastRunChannel channel, GreedLastAvoidanceType avoidance)
+        internal static GreedLastRunChannel ResolveThreatChannel(GreedLastRunChannel channel, GreedLastAvoidanceType avoidance)
             => channel != GreedLastRunChannel.None
                 && (avoidance == GreedLastAvoidanceType.Jump || avoidance == GreedLastAvoidanceType.Slide)
                 ? GreedLastRunChannel.Center : channel;
@@ -6092,7 +6092,7 @@ namespace GreedLast
                 string avoidanceCue = string.IsNullOrEmpty(action)
                     ? string.Empty
                     : string.IsNullOrEmpty(hazard) ? action : hazard + "→" + action;
-                string item = FormatChannel(recentPatternChannels[i])
+                string item = FormatChannel(GreedLastPatternModel.ResolveThreatChannel(recentPatternChannels[i], recentPatternAvoidanceTypes[i]))
                     + FormatTimingTypeShort(recentPatternTimingTypes[i])
                     + (string.IsNullOrEmpty(avoidanceCue) ? string.Empty : "·" + avoidanceCue);
                 text = string.IsNullOrEmpty(text)
