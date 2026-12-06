@@ -10,15 +10,15 @@
 
 [12월 3일 PC 확인 기록](Docs/GreedLast_Prototype_CheckHistory.md#2026-12-03-pc-탈출-결과)에 새 입구에서 일반 런을 시작해 탈출 결과, 조합 저장, 무한 런으로 이어지는 확인 결과를 정리했다. [움직임 미리보기](Docs/GreedLast_Prototype_MotionPreview.md)에는 앞선 출발·정지·재개 자료를 보존한다.
 
-Windows 주행 화면의 **이집트풍 3D 인간 주자**는 피라미드 통로 안에서 함정과 함께 렌더링된다. 달리기 중 발을 딛는 위치와 점프·숙이기·비틀기는 달리는 거리와 기존 판정에 맞춰 움직인다. [3D 주자와 자산 출처](Docs/ArtDrafts/PyramidRunner-3D.md)
+Windows 주행 화면의 **이집트풍 3D 인간 주자**는 갈라진 태양과 밝은 길을 따라 달린다. 바닥 가시는 솟고, 석판은 위에서 내려오고, 칼날은 벽 장치에서 옆으로 뻗는다. 발 디딤과 세 회피 자세는 주행 거리와 입력에 맞춰 움직인다. [색면 포스터풍 3D](Docs/ArtDrafts/GreedPosterArt-20261206.md) · [3D 주자 자산 출처](Docs/ArtDrafts/PyramidRunner-3D.md)
 
 Windows의 주행 음악은 하프·갈대 피리·가죽북을 합성한 120 BPM 원곡이다. 위험이 보일 때 방향별 예고음이 울리고, 함정의 입력 중심에는 정박·클러치·엇박별 악기 소리가 난다. 일시정지 메뉴의 **음악** 버튼은 반주 크기를 65% → 35% → 0% → 100% 순서로 바꾼다. **소리** 버튼은 함정·판정 효과음 크기를 조절한다. 원곡과 악기 클립은 `node tools/bake-greed-run-audio.mjs`로 재생성할 수 있다.
 
 <img src="Assets/Resources/GreedLast/PrototypeEgyptianRunner.png" alt="이집트풍 인간 주자의 기본 달리기 자원" width="220">
 
-위 이미지는 초기 2D 캐릭터 자원이다. 아래는 11월 8일 움직임 시계 수정 후보의 내부 카메라 한 프레임이다. 누적 시간 뒤 주행 고정과 속도 전환 역행의 수정·검증 범위, 로컬 체험 후보는 [움직임 기록](Docs/Motion-Clock-20261108.md)을 따른다. [10월 30일 미리보기](Docs/ArtDrafts/EgyptianRunnerPreview-20261030.md)와 [10월 21일 연습 화면](Docs/Images/GreedLast-Prototype-20261021.png)은 과거 기록으로 보존한다.
+위 이미지는 초기 2D 캐릭터 자원이다. 아래는 12월 6일 Windows 격리 실행에서 주자와 왼쪽 칼날을 실제로 그린 장면이다. 앞선 주행 화면과 카메라 검사는 [움직임 미리보기](Docs/GreedLast_Prototype_MotionPreview.md)에 보존한다.
 
-![움직임 시계 수정 후보의 왼쪽 비틀기 함정 — 내부 카메라 한 프레임](Docs/Images/GreedLast-Run-20261108.png)
+![색면 포스터풍 Windows 주행의 왼쪽 칼날과 오른쪽 회피 안내](Docs/Images/GreedLast-PosterWorld-20261206.png)
 
 ## 시작
 
