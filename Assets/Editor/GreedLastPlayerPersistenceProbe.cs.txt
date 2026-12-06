@@ -183,18 +183,18 @@ namespace GreedLast.PlayerChecks
         {
             public string name, pattern, channel, graphicsDevice;
             public string utc;
-            public string actionCue, timingGuide, judgementFeedback, comboBadge, progressText, titleText, primaryResultLabel;
+            public string actionCue, pcTimingCue, timingGuide, judgementFeedback, comboBadge, progressText, titleText, primaryResultLabel;
             public int width, height, sampledColors, health, misses, feedbackFlashAlpha, comboBadgeLines, primaryResultFontSize, primaryResultFontCap;
             public float distance, elapsed, coreDeltaSeconds, markerX, markerY, judgementY;
             public float corridorRoll, progressRoll, judgementRoll, pauseRoll;
             public float comboToPausePixels, comboTextToPipsPixels;
             public float progressToTitlePixels, progressToLanePixels;
-            public float choicePromptHeightPixels, choicePromptToCardPixels;
+            public float choicePromptHeightPixels, choicePromptToCardPixels, pcCueGapPixels;
             public int forkExitCount;
             public float sandTrapDistance, sandTrapViewportY;
             public float worldTrapDistance;
             public Vector3 worldTrapViewport;
-            public int exitSlotAlpha, judgementAlpha, actionCueLines;
+            public int exitSlotAlpha, judgementAlpha, actionCueLines, pcTimingCueLines;
             public bool paused, opening, resuming, motionComfortEnabled, sandTrapVisible, worldTrapVisible, previousPillarVisible;
             public bool trapTelegraphVisible;
             public bool timingBoardVisible, rewardPipsVisible;
@@ -2699,18 +2699,37 @@ namespace GreedLast.PlayerChecks
                 bool motionComfortEnabled = Read<bool>(ui, "motionComfortEnabled");
                 Text actionLabel = Read<Text>(ui, "activeActionCueText");
                 string actionCue = VisibleText(actionLabel);
+                Text pcTimingLabel = Read<Text>(ui, "pcTimingCueText");
+                string pcTimingCue = VisibleText(pcTimingLabel);
                 string timingGuide = VisibleText(Read<Text>(ui, "timingGuideText"));
-                if (name == "finish-escape")
+                GameObject cuePlate = Read<GameObject>(ui, "pcActionCuePlate");
+                Require(cuePlate.activeInHierarchy == (pcTimingCue.Length > 0),
+                    "The PC action plate and its timing cue must appear and disappear together: " + name);
+                float pcCueGapPixels = 0f;
+                if (cuePlate.activeInHierarchy)
                 {
                     Outline outline = actionLabel.GetComponent<Outline>();
-                    RectTransform cue = actionLabel.rectTransform;
-                    float cueY = ScreenY(camera, cue, cue.rect.center.y) / target.height;
-                    Require(actionCue.StartsWith("↓ · 숙이기 · ", StringComparison.Ordinal)
-                        && actionLabel.cachedTextGenerator.lineCount == 1 && actionLabel.fontSize >= 42
-                        && ((Color32)actionLabel.color).a >= 232 && outline != null && ((Color32)outline.effectColor).a >= 230
-                        && cueY >= 0.46f && cueY <= 0.54f,
-                        "The live Windows escape cue must read on one outlined line above the runner: " + actionCue
-                            + " y=" + cueY);
+                    Rect plateBounds = ScreenBounds(camera, (RectTransform)cuePlate.transform);
+                    Rect actionBounds = ScreenGlyphBounds(camera, actionLabel);
+                    Rect timingBounds = ScreenGlyphBounds(camera, pcTimingLabel);
+                    pcCueGapPixels = actionBounds.yMin - timingBounds.yMax;
+                    Button pauseButton = Read<Button>(ui, "pauseButton");
+                    Require(actionCue.Length > 0 && timingGuide.Length == 0
+                        && actionLabel.cachedTextGenerator.lineCount == 1 && pcTimingLabel.cachedTextGenerator.lineCount == 1
+                        && actionLabel.cachedTextGenerator.fontSizeUsedForBestFit >= 40
+                        && pcTimingLabel.cachedTextGenerator.fontSizeUsedForBestFit >= 28
+                        && ((Color32)actionLabel.color).a >= 232 && ((Color32)pcTimingLabel.color).a >= 232
+                        && ((Color32)cuePlate.GetComponent<Image>().color).a >= 232
+                        && outline != null && ((Color32)outline.effectColor).a >= 230
+                        && !actionLabel.raycastTarget && !pcTimingLabel.raycastTarget,
+                        "The PC action and beat must both render as legible, single-line cues: " + name);
+                    Require(plateBounds.xMin >= target.width * 0.67f && plateBounds.xMax <= target.width - 4f
+                        && plateBounds.center.y >= target.height * 0.61f && plateBounds.yMax <= target.height - 4f
+                        && plateBounds.Contains(actionBounds.min) && plateBounds.Contains(actionBounds.max)
+                        && plateBounds.Contains(timingBounds.min) && plateBounds.Contains(timingBounds.max)
+                        && pcCueGapPixels >= 1f
+                        && (!pauseButton.isActiveAndEnabled || !plateBounds.Overlaps(ScreenBounds(camera, (RectTransform)pauseButton.transform))),
+                        $"The PC action plate must stay at the upper right, with separated lines and a clear pause button: {name}, gap={pcCueGapPixels:F1} px.");
                 }
                 string judgementFeedback = VisibleText(Read<Text>(ui, "judgementFeedbackText"));
                 int feedbackFlashAlpha = ((Color32)Read<Image>(ui, "feedbackFlash").color).a;
@@ -2791,7 +2810,8 @@ namespace GreedLast.PlayerChecks
                     width = texture.width, height = texture.height,
                     sampledColors = colors.Count, graphicsDevice = SystemInfo.graphicsDeviceType.ToString(),
                     actionCue = actionCue, actionCueLines = actionCue.Length == 0 ? 0 : actionLabel.cachedTextGenerator.lineCount,
-                    timingGuide = timingGuide, judgementFeedback = judgementFeedback,
+                    pcTimingCue = pcTimingCue, pcTimingCueLines = pcTimingCue.Length == 0 ? 0 : pcTimingLabel.cachedTextGenerator.lineCount,
+                    pcCueGapPixels = pcCueGapPixels, timingGuide = timingGuide, judgementFeedback = judgementFeedback,
                     titleText = VisibleText(stageTitle), primaryResultLabel = primaryResultLabel,
                     primaryResultFontSize = primaryResultFontSize, primaryResultFontCap = primaryResultFontCap,
                     progressText = VisibleText(progress), progressToTitlePixels = progressToTitlePixels,
@@ -2888,6 +2908,35 @@ namespace GreedLast.PlayerChecks
 
         private static float ScreenY(Camera camera, RectTransform element, float localY)
             => RectTransformUtility.WorldToScreenPoint(camera, element.TransformPoint(0f, localY, 0f)).y;
+
+        private static Rect ScreenBounds(Camera camera, RectTransform element)
+        {
+            Vector2 lower = RectTransformUtility.WorldToScreenPoint(camera, element.TransformPoint(element.rect.min));
+            Vector2 upper = RectTransformUtility.WorldToScreenPoint(camera, element.TransformPoint(element.rect.max));
+            return Rect.MinMaxRect(lower.x, lower.y, upper.x, upper.y);
+        }
+
+        private static Rect ScreenGlyphBounds(Camera camera, Text label)
+        {
+            RectTransform rect = label.rectTransform;
+            TextGenerator generator = label.cachedTextGenerator;
+            Require(generator.Populate(label.text, label.GetGenerationSettings(rect.rect.size)),
+                "The PC cue text must generate glyphs: " + label.name);
+            IList<UIVertex> vertices = generator.verts;
+            Require(vertices.Count > 4 && generator.characterCountVisible >= label.text.Length,
+                "The PC cue text must render without truncation: " + label.text);
+            Vector2 lower = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            Vector2 upper = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+            // UI Text emits a trailing empty quad that is outside the rendered lettering.
+            for (int i = 0; i < vertices.Count - 4; i++)
+            {
+                Vector3 world = rect.TransformPoint(vertices[i].position / label.pixelsPerUnit);
+                Vector2 screen = RectTransformUtility.WorldToScreenPoint(camera, world);
+                lower = Vector2.Min(lower, screen);
+                upper = Vector2.Max(upper, screen);
+            }
+            return Rect.MinMaxRect(lower.x, lower.y, upper.x, upper.y);
+        }
 
         private IEnumerator PrepareInfinite(GreedLastRunChannel gift = GreedLastRunChannel.Center,
             GreedLastRunChannel relic = GreedLastRunChannel.Center, List<Frame> frames = null)

@@ -16177,15 +16177,22 @@ namespace GreedLast
         private const string MotionComfortEnabledPrefsKey = "GreedLast.RuntimeUi.MotionComfortEnabled";
         private static Font prototypeRegularFont;
         private static Font prototypeBoldFont;
-        private static readonly Color32 ButtonNormalColor = new Color32(205, 166, 70, 255);
-        private static readonly Color32 ButtonHighlightedColor = new Color32(238, 204, 114, 255);
-        private static readonly Color32 ButtonPressedColor = new Color32(165, 124, 48, 255);
-        private static readonly Color32 ButtonDisabledColor = new Color32(66, 71, 72, 180);
-        private static readonly Color32 ButtonConfirmColor = new Color32(238, 204, 114, 255);
-        private static readonly Color32 ButtonConfirmPressedColor = new Color32(185, 132, 42, 255);
-        private static readonly Color32 ButtonDangerColor = new Color32(207, 87, 65, 255);
-        private static readonly Color32 ButtonDangerHighlightedColor = new Color32(240, 126, 91, 255);
-        private static readonly Color32 ButtonDangerPressedColor = new Color32(148, 54, 44, 255);
+        private static readonly Color32 PosterInk = new Color32(40, 22, 42, 255);
+        private static readonly Color32 PosterPanel = new Color32(48, 25, 50, 246);
+        private static readonly Color32 PosterCard = new Color32(64, 34, 66, 252);
+        private static readonly Color32 PosterIvory = new Color32(255, 239, 199, 255);
+        private static readonly Color32 PosterMutedIvory = new Color32(234, 211, 186, 255);
+        private static readonly Color32 PosterGold = new Color32(255, 203, 89, 255);
+        private static readonly Color32 PosterQuietRule = new Color32(153, 111, 147, 255);
+        private static readonly Color32 ButtonNormalColor = new Color32(246, 225, 190, 255);
+        private static readonly Color32 ButtonHighlightedColor = new Color32(255, 238, 193, 255);
+        private static readonly Color32 ButtonPressedColor = new Color32(226, 191, 152, 255);
+        private static readonly Color32 ButtonDisabledColor = new Color32(171, 143, 163, 255);
+        private static readonly Color32 ButtonConfirmColor = PosterGold;
+        private static readonly Color32 ButtonConfirmPressedColor = new Color32(236, 167, 62, 255);
+        private static readonly Color32 ButtonDangerColor = new Color32(219, 159, 170, 255);
+        private static readonly Color32 ButtonDangerHighlightedColor = new Color32(247, 192, 193, 255);
+        private static readonly Color32 ButtonDangerPressedColor = new Color32(194, 132, 151, 255);
         private static readonly Color32 PrototypePyramidShadowColor = new Color32(5, 12, 14, 255);
         private static readonly Color32 PrototypePyramidStoneColor = new Color32(37, 51, 53, 255);
         private static readonly Color32 PrototypeGoldColor = new Color32(224, 177, 74, 255);
@@ -16274,6 +16281,7 @@ namespace GreedLast
         private int lastSafeAreaScreenWidth = -1;
         private int lastSafeAreaScreenHeight = -1;
         private GameObject lanePreviewRoot;
+        private Image[] laneCardAccents;
         private Text titleText;
         private Text subtitleText;
         private Text detailText;
@@ -16446,6 +16454,8 @@ namespace GreedLast
         private Image resolvedJudgementWake;
         private Image[] healthDangerEdges;
         private Text activeActionCueText;
+        private GameObject pcActionCuePlate;
+        private Text pcTimingCueText;
         private Text timingGuideText;
         private Text judgementFeedbackText;
         private Text stageTransitionText;
@@ -17068,6 +17078,8 @@ namespace GreedLast
             if (!saveSlotModeActive)
             {
                 bool choiceVisible = hasRunSnapshot && latestRunSnapshot.ChoiceActive;
+                bool pcChoiceCards = choiceVisible && UsePcRunChoiceCards(latestRunSnapshot);
+                bool pcPreparationCards = pcPreparationPanel != null && pcPreparationPanel.activeSelf;
                 // An earlier choice or judgement must not wash out the next PC card.
                 bool showLaneInputFeedback = !choiceVisible || Application.isMobilePlatform;
                 int activeRunTargetIndex = hasRunSnapshot ? BuildActiveRunTargetLaneIndex(latestRunSnapshot) : -1;
@@ -17079,9 +17091,11 @@ namespace GreedLast
                     float lanePulse = Mathf.Repeat(beatPhase + i * 0.2f, 1f);
                     Color32 baseColor = growthBoardModeActive
                         ? BuildGrowthLaneColumnColor(i, lanePulse)
-                        : choiceVisible
-                            ? BuildChoiceLaneColumnColor(latestRunSnapshot, i, lanePulse)
-                            : BuildRunLaneBaseColor(i, lanePulse);
+                        : pcChoiceCards || pcPreparationCards
+                            ? PosterCard
+                            : choiceVisible
+                                ? BuildChoiceLaneColumnColor(latestRunSnapshot, i, lanePulse)
+                                : BuildRunLaneBaseColor(i, lanePulse);
                     GreedLastRunChannel laneChannel = (GreedLastRunChannel)(i + 1);
                     float trapEntryPulse = 0f;
                     if (!growthBoardModeActive
@@ -17178,7 +17192,7 @@ namespace GreedLast
                         + BuildLaneWrongHoldScaleLift(wrongHoldWarning));
                     if (laneLabelTexts != null && i < laneLabelTexts.Length && laneLabelTexts[i] != null && runModeActive)
                     {
-                        Color32 labelColor = choiceVisible
+                        Color32 labelColor = pcChoiceCards ? PosterIvory : choiceVisible
                             ? BuildChoiceLaneTextColor(latestRunSnapshot, i)
                             : Color32.Lerp(
                                 BuildRunLaneLabelColor(i, activeRunTargetIndex, latestRunSnapshot),
@@ -17783,17 +17797,18 @@ namespace GreedLast
             brand.resizeTextForBestFit = true;
             brand.resizeTextMinSize = 42;
             brand.resizeTextMaxSize = 105;
-            brand.color = new Color32(252, 228, 176, 255);
+            brand.color = PosterIvory;
             SetPcLobbyRow(brand.rectTransform, 0.08f, 0.92f, 0.86f, 154f);
             Text place = CreateText(panel, "Place", "피라미드 입구", 45, TextAnchor.MiddleLeft, FontStyle.Normal);
-            place.color = new Color32(231, 233, 217, 255);
+            place.color = PosterGold;
             SetPcLobbyRow(place.rectTransform, 0.08f, 0.92f, 0.765f, 66f);
             var divider = CreateRect("Divider", panel, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).AddComponent<Image>();
-            divider.color = new Color32(194, 156, 92, 180);
+            divider.color = PosterQuietRule;
             divider.raycastTarget = false;
             SetPcLobbyRow(divider.rectTransform, 0.08f, 0.92f, 0.704f, 3f);
             pcLobbyUnlockHint = CreateText(panel, "UnlockHint", string.Empty, 42, TextAnchor.MiddleLeft, FontStyle.Normal);
-            pcLobbyUnlockHint.color = new Color32(229, 222, 202, 255);
+            pcLobbyUnlockHint.color = PosterMutedIvory;
+            FitPcPanelText(pcLobbyUnlockHint, 32);
             SetPcLobbyRow(pcLobbyUnlockHint.rectTransform, 0.08f, 0.92f, 0.205f, 114f);
             pcLobbyPanel.SetActive(false);
         }
@@ -17803,14 +17818,20 @@ namespace GreedLast
             pcRunResultPanel = CreatePcScenePanel(parent, "PcRunResultPanel");
             Transform panel = pcRunResultPanel.transform;
             pcRunResultTitle = CreateText(panel, "ClearTitle", string.Empty, 96, TextAnchor.MiddleLeft, FontStyle.Bold);
-            pcRunResultTitle.color = new Color32(252, 228, 176, 255);
+            pcRunResultTitle.color = PosterIvory;
+            FitPcPanelText(pcRunResultTitle, 54);
             SetPcLobbyRow(pcRunResultTitle.rectTransform, 0.08f, 0.59f, 0.86f, 144f);
             pcRunResultScore = CreateText(panel, "ClearScore", string.Empty, 94, TextAnchor.MiddleLeft, FontStyle.Bold);
+            pcRunResultScore.color = PosterGold;
+            FitPcPanelText(pcRunResultScore, 54);
             SetPcLobbyRow(pcRunResultScore.rectTransform, 0.08f, 0.92f, 0.705f, 134f);
-            pcRunResultSummary = CreateText(panel, "ClearSummary", string.Empty, 49, TextAnchor.UpperLeft, FontStyle.Normal);
-            SetPcLobbyRow(pcRunResultSummary.rectTransform, 0.08f, 0.92f, 0.54f, 235f);
+            pcRunResultSummary = CreateText(panel, "ClearSummary", string.Empty, 44, TextAnchor.UpperLeft, FontStyle.Normal);
+            pcRunResultSummary.color = PosterIvory;
+            FitPcPanelText(pcRunResultSummary, 36);
+            SetPcLobbyRow(pcRunResultSummary.rectTransform, 0.08f, 0.92f, 0.542f, 258f);
             pcRunResultHint = CreateText(panel, "ClearSaveHint", string.Empty, 42, TextAnchor.MiddleLeft, FontStyle.Normal);
-            pcRunResultHint.color = new Color32(229, 222, 202, 255);
+            pcRunResultHint.color = PosterMutedIvory;
+            FitPcPanelText(pcRunResultHint, 32);
             SetPcLobbyRow(pcRunResultHint.rectTransform, 0.08f, 0.92f, 0.345f, 122f);
 
             pcRunReviewButton = CreateButton(panel, "RunReviewButton", "상세 복기 (Tab)");
@@ -17823,7 +17844,7 @@ namespace GreedLast
             reviewRect.anchorMin = new Vector2(0.52f, 0.2f);
             reviewRect.anchorMax = new Vector2(0.945f, 0.93f);
             Text reviewTitle = CreateText(reviewRect, "ReviewTitle", "상세 복기", 68, TextAnchor.MiddleLeft, FontStyle.Bold);
-            reviewTitle.color = new Color32(252, 228, 176, 255);
+            reviewTitle.color = PosterGold;
             SetPcLobbyRow(reviewTitle.rectTransform, 0.08f, 0.92f, 0.865f, 118f);
             pcRunReviewBody = CreateText(reviewRect, "ReviewBody", string.Empty, 48, TextAnchor.UpperLeft, FontStyle.Normal);
             pcRunReviewBody.rectTransform.anchorMin = new Vector2(0.08f, 0.1f);
@@ -17848,7 +17869,7 @@ namespace GreedLast
             var left = (RectTransform)pcRecordBoardPanel.transform;
             left.anchorMax = new Vector2(0.36f, 0.93f);
             Text title = CreateText(left, "RecordTitle", "기록", 94, TextAnchor.MiddleLeft, FontStyle.Bold);
-            title.color = new Color32(252, 228, 176, 255);
+            title.color = PosterGold;
             SetPcLobbyRow(title.rectTransform, 0.10f, 0.90f, 0.87f, 130f);
 
             string[] pageNames = { "요약", "일반 런", "무한 런", "무한 랭킹" };
@@ -17885,7 +17906,7 @@ namespace GreedLast
             pcRecordPage = BuildPcRecordPage?.Invoke(page) ?? (detailText.text, string.Empty, string.Empty);
             pcRecordReviewOpen = false;
             for (int i = 0; i < pcRecordTabs.Length; i++)
-                SetButtonTone(pcRecordTabs[i], i == page ? ButtonConfirmColor : new Color32(218, 202, 168, 255),
+                SetButtonTone(pcRecordTabs[i], i == page ? ButtonConfirmColor : ButtonNormalColor,
                     ButtonHighlightedColor, ButtonPressedColor);
 
             pcRecordReviewButton.gameObject.SetActive(!string.IsNullOrEmpty(pcRecordPage.Review));
@@ -17952,14 +17973,14 @@ namespace GreedLast
             rect.anchorMin = new Vector2(0.115f, 0.51f);
             rect.anchorMax = new Vector2(0.535f, 0.925f);
             Text title = CreateText(rect, "Title", "무한 런 준비", 80, TextAnchor.MiddleLeft, FontStyle.Bold);
-            title.color = new Color32(252, 228, 176, 255);
+            title.color = PosterGold;
             SetPcLobbyRow(title.rectTransform, 0.07f, 0.93f, 0.83f, 122f);
             pcPreparationSlot = CreateText(rect, "Slot", string.Empty, 46, TextAnchor.MiddleLeft, FontStyle.Bold);
             SetPcLobbyRow(pcPreparationSlot.rectTransform, 0.07f, 0.93f, 0.62f, 120f);
             pcPreparationStep = CreateText(rect, "Step", string.Empty, 54, TextAnchor.MiddleLeft, FontStyle.Bold);
             SetPcLobbyRow(pcPreparationStep.rectTransform, 0.07f, 0.93f, 0.395f, 100f);
             pcPreparationSelection = CreateText(rect, "Selection", string.Empty, 42, TextAnchor.MiddleLeft, FontStyle.Normal);
-            pcPreparationSelection.color = new Color32(229, 222, 202, 255);
+            pcPreparationSelection.color = PosterMutedIvory;
             SetPcLobbyRow(pcPreparationSelection.rectTransform, 0.07f, 0.93f, 0.155f, 152f);
             pcPreparationPanel.SetActive(false);
             pcPreparationDetailsButton = CreateButton(parent, "PreparationDetails", "상세 보기");
@@ -18002,15 +18023,19 @@ namespace GreedLast
             SetButtonTone(nextPatternButton, ready ? ButtonConfirmColor : ButtonNormalColor, ButtonHighlightedColor, ButtonConfirmPressedColor);
             SetButtonFontSize(saveLoadoutButton, 43);
             SetButtonFontSize(returnLobbyButton, 40);
+            SetLaneLabelMode(45, true);
             for (int i = 0; i < laneLabelTexts.Length; i++)
             {
                 string label = laneLabelTexts[i].text;
                 int lineBreak = label.IndexOf('\n');
                 if (lineBreak < 0) continue;
-                string key = i == 0 ? "←" : i == 1 ? "↓" : "→";
-                laneLabelTexts[i].text = key + label.Substring(lineBreak);
+                string key = BuildProjectedTrapInputHint((GreedLastRunChannel)(i + 1));
+                laneLabelTexts[i].text = key + "  " + label.Substring(lineBreak + 1);
+                laneLabelTexts[i].color = PosterIvory;
+                FitPcPanelText(laneLabelTexts[i], 30);
+                laneCardAccents[i].enabled = true;
+                laneCardAccents[i].color = PosterQuietRule;
             }
-            SetLaneLabelMode(48, true);
         }
 
         private void ApplyPcPreparationDetail()
@@ -18030,7 +18055,7 @@ namespace GreedLast
             }
             SetButtonLabel(pcPreparationDetailsButton, pcPreparationShowDetails ? "요약 보기" : "상세 보기");
             SetButtonFontSize(pcPreparationDetailsButton, 40);
-            SetButtonTone(pcPreparationDetailsButton, new Color32(218, 202, 168, 255), ButtonHighlightedColor, ButtonPressedColor);
+            SetButtonTone(pcPreparationDetailsButton, ButtonNormalColor, ButtonHighlightedColor, ButtonPressedColor);
         }
 
         private static GameObject CreatePcScenePanel(Transform parent, string name)
@@ -18038,8 +18063,12 @@ namespace GreedLast
             GameObject panel = CreateRect(name, parent, new Vector2(0.055f, 0.095f),
                 new Vector2(0.48f, 0.93f), new Vector2(0.5f, 0.5f), Vector2.zero);
             Image plate = panel.AddComponent<Image>();
-            plate.color = new Color32(16, 24, 26, 236);
+            plate.color = PosterPanel;
             plate.raycastTarget = false;
+            var topRule = CreateRect("TopRule", panel.transform, new Vector2(0f, 1f), Vector2.one,
+                new Vector2(0.5f, 1f), new Vector2(0f, 7f)).AddComponent<Image>();
+            topRule.color = PosterGold;
+            topRule.raycastTarget = false;
             return panel;
         }
 
@@ -18081,7 +18110,7 @@ namespace GreedLast
             SetButtonFontSize(infiniteRecordButton, 40);
             SetButtonFontSize(lobbyQuitButton, 38);
 
-            SetButtonTone(practiceRunButton, new Color32(218, 202, 168, 255), ButtonHighlightedColor, ButtonPressedColor);
+            SetButtonTone(practiceRunButton, ButtonNormalColor, ButtonHighlightedColor, ButtonPressedColor);
             if (candidate)
                 SetButtonTone(saveLoadoutButton, ButtonConfirmColor, ButtonHighlightedColor, ButtonConfirmPressedColor);
             else if (!onboardingComplete)
@@ -18107,6 +18136,14 @@ namespace GreedLast
             label.alignment = alignment;
             label.rectTransform.offsetMin = new Vector2(inset, 0f);
             label.rectTransform.offsetMax = new Vector2(-inset, 0f);
+        }
+
+        private static void FitPcPanelText(Text label, int minSize)
+        {
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = minSize;
+            label.resizeTextMaxSize = label.fontSize;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
         }
 
         private static void SetPcLobbyRow(Transform item, float left, float right, float y, float height)
@@ -18289,6 +18326,8 @@ namespace GreedLast
             }
             ApplyStoppedRunPresentation(snapshot);
             ApplyDevCleanView();
+            if (UsePcRunChoiceCards(snapshot))
+                SetPcLobbyRow(returnLobbyButton.transform, 0.818f, 0.963f, 0.102f, 84f);
             ApplyPcRunResult(snapshot, normalClearReady);
         }
 
@@ -18359,7 +18398,7 @@ namespace GreedLast
                 SetPcPanelButtonLabelLayout(nextPatternButton, 54, TextAnchor.MiddleLeft, 42f);
             }
             SetPcPanelButtonLabelLayout(returnLobbyButton, 43, TextAnchor.MiddleLeft, 42f);
-            SetButtonTone(returnLobbyButton, new Color32(218, 202, 168, 255), ButtonHighlightedColor, ButtonPressedColor);
+            SetButtonTone(returnLobbyButton, ButtonNormalColor, ButtonHighlightedColor, ButtonPressedColor);
         }
 
         private void UpdateRunDebugButtonLabels(GreedLastRunSnapshot snapshot)
@@ -18568,10 +18607,10 @@ namespace GreedLast
             menuDetailScroll.viewport = viewport.GetComponent<RectTransform>();
             GameObject track = CreateRect("Scrollbar", scrollObject.transform, new Vector2(1f, 0f), Vector2.one,
                 new Vector2(1f, 0.5f), new Vector2(14f, 0f));
-            track.AddComponent<Image>().color = new Color32(58, 73, 76, 130);
+            track.AddComponent<Image>().color = PosterQuietRule;
             GameObject handle = CreateRect("Handle", track.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             Image handleImage = handle.AddComponent<Image>();
-            handleImage.color = new Color32(171, 203, 195, 240);
+            handleImage.color = PosterIvory;
             Scrollbar scrollbar = track.AddComponent<GreedLastMenuScrollbar>();
             scrollbar.handleRect = handle.GetComponent<RectTransform>();
             scrollbar.targetGraphic = handleImage;
@@ -18599,9 +18638,9 @@ namespace GreedLast
             lanes.offsetMin = lanes.offsetMax = Vector2.zero;
             for (int i = 0; i < laneImages.Length; i++)
             {
-                laneImages[i].rectTransform.sizeDelta = new Vector2(195f, 520f);
-                laneHitButtons[i].GetComponent<RectTransform>().sizeDelta = new Vector2(230f, 580f);
+                SetLaneCardBounds(i, false, new Vector2(195f, 520f), new Vector2(230f, 580f));
                 SetLaneLabelRect(laneLabelTexts[i], false);
+                laneCardAccents[i].enabled = false;
             }
         }
 
@@ -18659,13 +18698,13 @@ namespace GreedLast
             if (pcPreparing)
             {
                 SetPcLobbyRow(menuDetailScroll.transform, 0.555f, 0.895f, 0.746f, 688f);
-                menuDetailScroll.viewport.GetComponent<Image>().color = new Color32(16, 24, 26, 228);
+                menuDetailScroll.viewport.GetComponent<Image>().color = PosterPanel;
                 pcPreparationFullDetail = detailText.text;
             }
             else if (pcNotice)
             {
                 SetPcLobbyRow(menuDetailScroll.transform, 0.55f, 0.95f, 0.815f, 238f);
-                menuDetailScroll.viewport.GetComponent<Image>().color = new Color32(16, 24, 26, 220);
+                menuDetailScroll.viewport.GetComponent<Image>().color = PosterPanel;
             }
             else if (pcRecord)
             {
@@ -18674,7 +18713,12 @@ namespace GreedLast
                 rect.anchorMax = new Vector2(0.945f, 0.915f);
                 rect.offsetMin = new Vector2(64f, 12f);
                 rect.offsetMax = new Vector2(-32f, -44f);
-                menuDetailScroll.viewport.GetComponent<Image>().color = new Color32(16, 24, 26, 228);
+                menuDetailScroll.viewport.GetComponent<Image>().color = PosterPanel;
+            }
+            else if (slots && pcLobbyPanel != null)
+            {
+                SetPcLobbyRow(menuDetailScroll.transform, 0.17f, 0.83f, 0.621f, 446f);
+                menuDetailScroll.viewport.GetComponent<Image>().color = PosterPanel;
             }
             else
                 SetAnchored(menuDetailScroll.GetComponent<RectTransform>(), 0.5f, choices || lobbyNotice ? 0.62f : 0.55f,
@@ -28204,7 +28248,7 @@ namespace GreedLast
             rootPanelRect = rootPanel.GetComponent<RectTransform>();
             ApplySafeArea(force: true);
             rootBackground = rootPanel.AddComponent<Image>();
-            rootBackground.color = new Color32(11, 16, 18, 255);
+            rootBackground.color = PosterInk;
 
             CreatePrototypeEntranceBackdrop(rootPanel.transform);
             CreatePrototypeRunCorridorBackdrop(rootPanel.transform);
@@ -28337,7 +28381,7 @@ namespace GreedLast
             SetAnchored(saveSlotRenameButton.GetComponent<RectTransform>(), 0.895f, 0.407f, 250f, 66f);
             SetAnchored(saveSlotDeleteButton.GetComponent<RectTransform>(), 0.895f, 0.339f, 250f, 66f);
             bool mobilePauseButton = Application.isMobilePlatform;
-            SetAnchored(pauseButton.GetComponent<RectTransform>(), 0.91f, 0.735f,
+            SetAnchored(pauseButton.GetComponent<RectTransform>(), 0.91f, IsWindowsDesktop ? 0.864f : 0.735f,
                 mobilePauseButton ? 180f : 220f, mobilePauseButton ? 54f : 64f);
             SetAnchored(devInvincibleButton.GetComponent<RectTransform>(), 0.91f, 0.69f, 180f, 54f);
             SetAnchored(infiniteTestStopButton.GetComponent<RectTransform>(), 0.91f, 0.645f, 180f, 54f);
@@ -28464,7 +28508,7 @@ namespace GreedLast
 
             GameObject panel = CreateRect("PauseMenuPanel", pauseMenuOverlay.transform, new Vector2(0.5f, 0.50f), new Vector2(0.5f, 0.50f), new Vector2(0.5f, 0.5f), new Vector2(1040f, 1580f));
             pauseMenuPanel = panel.AddComponent<Image>();
-            pauseMenuPanel.color = new Color32(18, 27, 30, 236);
+            pauseMenuPanel.color = PosterPanel;
             pauseMenuPanel.raycastTarget = false;
 
             Image panelGlow = CreateRect("PauseMenuPanelGlow", panel.transform, new Vector2(0.05f, 0.04f), new Vector2(0.95f, 0.96f), Vector2.zero, Vector2.zero).AddComponent<Image>();
@@ -29422,6 +29466,7 @@ namespace GreedLast
             CreateLobbyRunPortal(laneRoot.transform);
 
             laneImages = new Image[3];
+            laneCardAccents = new Image[3];
             laneInputRipples = new Image[3];
             laneTargetGlows = new Image[3];
             laneJudgementTagTexts = new Text[3];
@@ -29466,6 +29511,12 @@ namespace GreedLast
                 laneButton.colors = laneColors;
                 AddLanePointerDown(lane, laneButton, capturedIndex);
                 laneButtons[i] = laneButton;
+
+                var cardAccent = CreateRect("CardAccent", lane.transform, new Vector2(0f, 1f), Vector2.one,
+                    new Vector2(0.5f, 1f), new Vector2(0f, 7f)).AddComponent<Image>();
+                cardAccent.raycastTarget = false;
+                cardAccent.enabled = false;
+                laneCardAccents[i] = cardAccent;
 
                 GameObject ripple = CreateRect("LaneInputRipple_" + i, lane.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
                 Image rippleImage = ripple.AddComponent<Image>();
@@ -29706,6 +29757,18 @@ namespace GreedLast
 
             CreateRunnerAvatar(laneRoot.transform);
 
+            if (IsWindowsDesktop)
+            {
+                pcActionCuePlate = CreatePcScenePanel(parent, "PcActionCuePlate");
+                SetPcLobbyRow(pcActionCuePlate.transform, 0.709f, 0.949f, 0.725f, 188f);
+                pcTimingCueText = CreateText(pcActionCuePlate.transform, "PcTimingCue", string.Empty, 39,
+                    TextAnchor.MiddleLeft, FontStyle.Bold);
+                SetPcLobbyRow(pcTimingCueText.rectTransform, 0.10f, 0.92f, 0.24f, 66f);
+                FitPcPanelText(pcTimingCueText, 28);
+                pcTimingCueText.raycastTarget = false;
+                pcActionCuePlate.SetActive(false);
+            }
+
             activeActionCueText = CreateText(parent, "ActiveActionCue", string.Empty, 40, TextAnchor.MiddleCenter, FontStyle.Bold);
             SetAnchored(activeActionCueText.rectTransform, 0.5f, 0.425f, 1000f, 132f);
             activeActionCueText.color = new Color32(255, 238, 181, 0);
@@ -29719,7 +29782,7 @@ namespace GreedLast
             if (IsWindowsDesktop)
             {
                 var outline = activeActionCueText.gameObject.AddComponent<Outline>();
-                outline.effectColor = new Color32(5, 12, 14, 235);
+                outline.effectColor = WithAlpha(PosterInk, 235);
                 outline.effectDistance = new Vector2(3f, -3f);
                 AddRunGuideShadow(timingGuideText);
             }
@@ -30252,7 +30315,7 @@ namespace GreedLast
             button.colors = colors;
 
             Text text = CreateText(buttonObject.transform, "Label", label, 33, TextAnchor.MiddleCenter, FontStyle.Bold);
-            text.color = new Color32(12, 16, 17, 255);
+            text.color = PosterInk;
             text.resizeTextForBestFit = true;
             text.resizeTextMinSize = 18;
             text.resizeTextMaxSize = 33;
@@ -30282,7 +30345,7 @@ namespace GreedLast
             text.alignment = alignment;
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Overflow;
-            text.color = new Color32(237, 239, 231, 255);
+            text.color = PosterIvory;
             return text;
         }
 
@@ -32553,7 +32616,7 @@ namespace GreedLast
 
             Color32 target = runModeActive && hasRunSnapshot
                 ? BuildRunAtmosphereBackground(latestRunSnapshot)
-                : new Color32(11, 16, 18, 255);
+                : PosterInk;
             rootBackground.color = Color.Lerp(
                 rootBackground.color,
                 target,
@@ -32746,18 +32809,22 @@ namespace GreedLast
                 GameObject exit = CreateRect("Exit " + (i + 1), pcForkChoices.transform,
                     Vector2.zero, Vector2.zero, Vector2.one * 0.5f, new Vector2(326f, 232f));
                 exit.AddComponent<Image>().color = Color.clear;
+                Image signPlate = CreateRect("Plate", exit.transform, new Vector2(0.5f, 0.5f),
+                    new Vector2(0.5f, 0.5f), Vector2.one * 0.5f, new Vector2(287f, 91f)).AddComponent<Image>();
+                signPlate.color = PosterPanel;
+                signPlate.raycastTarget = false;
                 Button button = exit.AddComponent<Button>();
                 button.transition = Selectable.Transition.None;
                 AddLanePointerDown(exit, button, i);
                 pcForkButtons[i] = button;
                 Text sign = CreateText(exit.transform, "Route sign", string.Empty, 45, TextAnchor.MiddleCenter, FontStyle.Bold);
-                sign.color = new Color32(255, 239, 190, 255);
+                sign.color = PosterIvory;
                 sign.raycastTarget = false;
                 sign.rectTransform.anchorMin = Vector2.zero;
                 sign.rectTransform.anchorMax = Vector2.one;
                 sign.rectTransform.offsetMin = sign.rectTransform.offsetMax = Vector2.zero;
                 var shadow = sign.gameObject.AddComponent<Shadow>();
-                shadow.effectColor = new Color32(22, 20, 18, 235);
+                shadow.effectColor = WithAlpha(PosterInk, 235);
                 shadow.effectDistance = new Vector2(2f, -3f);
                 pcForkLabels[i] = sign;
             }
@@ -32815,7 +32882,7 @@ namespace GreedLast
             {
                 runCorridor.RenderLobby(Screen.width, Screen.height);
                 pcLobbyBackdrop.texture = runCorridor.Texture;
-                pcLobbyBackdrop.color = preparing ? new Color(0.52f, 0.52f, 0.52f, 1f) : Color.white;
+                pcLobbyBackdrop.color = preparing ? new Color(0.78f, 0.76f, 0.80f, 1f) : Color.white;
             }
             if (prototypeRunCorridorBackdrop == null || prototypeRunCorridorBackdropCanvasGroup == null)
             {
@@ -32906,7 +32973,7 @@ namespace GreedLast
                 runCorridorImage.texture = runCorridor.Texture;
                 float brightness = result ? Mathf.Lerp(1f, 0.88f, resultBlend)
                     : latestRunSnapshot.Paused || (latestRunSnapshot.Stopped && !IsPracticeFinishMotionVisible())
-                    ? 0.62f : latestRunSnapshot.ChoiceActive ? 0.76f : 1f;
+                    ? 0.62f : 1f;
                 runCorridorImage.color = new Color(brightness, brightness, brightness, 1f);
                 SetRunCorridorVisible(true);
             }
@@ -32934,8 +33001,9 @@ namespace GreedLast
             if (runnerPresentationRoot == null) return;
             if (runnerIllustration != null)
                 runnerIllustration.enabled = !visible || !runCorridor.HasRunnerModel;
-            runDepthDecoration.alpha = visible ? 0f : 1f;
-            runSceneryDecoration.alpha = visible ? 0f : 1f;
+            bool menu = pcLobbyPanel != null && !runModeActive;
+            runDepthDecoration.alpha = visible || menu ? 0f : 1f;
+            runSceneryDecoration.alpha = visible || menu ? 0f : 1f;
 
             Vector2 runnerOffset = Vector2.zero;
             if (visible)
@@ -38878,7 +38946,13 @@ namespace GreedLast
 
             bool compact = !DevToolsEnabled || devCleanViewEnabled;
             bool projectedTrap = IsProjectedWorldTrap(snapshot);
-            bool desktopWorldCue = projectedTrap && IsWindowsDesktop;
+            if (projectedTrap && pcActionCuePlate != null)
+            {
+                UpdatePcActionCue(snapshot, coreNear);
+                return;
+            }
+
+            if (pcActionCuePlate != null) pcActionCuePlate.SetActive(false);
             string cue = projectedTrap
                 ? BuildProjectedTrapInputHint(snapshot.Pattern.ResponseChannel) + " · " + BuildActiveActionResponseLabel(snapshot.Pattern)
                     + " · " + BuildProjectedTimingGuide(snapshot)
@@ -38916,15 +38990,19 @@ namespace GreedLast
             }
 
             activeActionCueText.text = cue;
-            activeActionCueText.fontSize = desktopWorldCue ? 42
-                : projectedTrap ? 33 : compact ? 38 : BuildActiveActionCueFontSize(cue, coreNear, exactPulse);
+            activeActionCueText.alignment = TextAnchor.MiddleCenter;
+            activeActionCueText.verticalOverflow = VerticalWrapMode.Overflow;
+            activeActionCueText.resizeTextForBestFit = false;
+            SetAnchored(activeActionCueText.rectTransform, 0.5f, 0.425f, 1000f, 132f);
+            activeActionCueText.fontSize = projectedTrap ? 33
+                : compact ? 38 : BuildActiveActionCueFontSize(cue, coreNear, exactPulse);
             int cueAlpha = Mathf.Clamp(
                 BuildActiveActionCueAlpha(coreNear, readinessPulse)
                     + BuildActiveActionCueDownbeatAlphaLift(downbeatPulse),
                 0,
                 255);
             cueAlpha = Mathf.Clamp(cueAlpha + BuildBeatCueUrgencyAlphaLift(beatCueUrgency), 0, 255);
-            if (compact && !Application.isMobilePlatform) cueAlpha = Mathf.Max(cueAlpha, desktopWorldCue ? 232 : 205);
+            if (compact && !Application.isMobilePlatform) cueAlpha = Mathf.Max(cueAlpha, 205);
             activeActionCueText.color = WithAlpha(color, cueAlpha);
             float pulseScale =
                 BuildActiveActionCueScale(coreNear, exactPulse, readinessPulse)
@@ -38933,7 +39011,22 @@ namespace GreedLast
             activeActionCueText.rectTransform.localScale = Vector3.one * (projectedTrap ? Mathf.Min(1.06f, pulseScale) : pulseScale);
             activeActionCueText.rectTransform.anchoredPosition = new Vector2(
                 projectedTrap ? 0f : BuildActiveActionCueOffsetX(snapshot.Pattern.Channel, coreNear, exactPulse),
-                desktopWorldCue ? 104f : 0f);
+                0f);
+        }
+
+        private void UpdatePcActionCue(GreedLastRunSnapshot snapshot, float coreNear)
+        {
+            pcActionCuePlate.SetActive(true);
+            activeActionCueText.text = BuildProjectedTrapInputHint(snapshot.Pattern.ResponseChannel)
+                + " · " + BuildActiveActionResponseLabel(snapshot.Pattern);
+            activeActionCueText.fontSize = 55;
+            activeActionCueText.alignment = TextAnchor.MiddleLeft;
+            activeActionCueText.color = PosterIvory;
+            activeActionCueText.rectTransform.localScale = Vector3.one;
+            SetPcLobbyRow(activeActionCueText.rectTransform, 0.733f, 0.931f, 0.743f, 86f);
+            FitPcPanelText(activeActionCueText, 40);
+            pcTimingCueText.text = BuildProjectedTimingGuide(snapshot);
+            pcTimingCueText.color = Color32.Lerp(PosterMutedIvory, PosterGold, Mathf.Max(coreNear, BuildExactTimingPulse()));
         }
 
         private static bool ShouldShowActiveActionCue(GreedLastRunSnapshot snapshot)
@@ -38976,6 +39069,7 @@ namespace GreedLast
             activeActionCueText.color = new Color32(255, 238, 181, 0);
             activeActionCueText.rectTransform.localScale = Vector3.one;
             activeActionCueText.rectTransform.anchoredPosition = Vector2.zero;
+            if (pcActionCuePlate != null) pcActionCuePlate.SetActive(false);
         }
 
         private static float BuildTimingGuideExactLock(float coreNear, float exactPulse)
@@ -49336,7 +49430,7 @@ namespace GreedLast
                 _ => "정박"
             };
             string beat = BuildCompactTimingGuideBeat(snapshot);
-            return type + " · " + (beat == "정박" ? "지금" : beat);
+            return string.IsNullOrEmpty(beat) ? type : type + " · " + (beat == "정박" ? "지금" : beat);
         }
 
         private static string BuildCompactTimingGuideLabelFromBeat(string beat, int windowMs)
@@ -50316,21 +50410,29 @@ namespace GreedLast
             }
 
             bool cleanHeader = (!DevToolsEnabled || devCleanViewEnabled) && !snapshot.ChoiceActive;
+            bool pcCards = UsePcRunChoiceCards(snapshot);
             for (int i = 0; i < laneImages.Length; i++)
             {
-                laneImages[i].rectTransform.sizeDelta = snapshot.ChoiceActive
-                    ? new Vector2(440f, 410f) : new Vector2(195f, 520f);
-                laneHitButtons[i].GetComponent<RectTransform>().sizeDelta = snapshot.ChoiceActive
-                    ? new Vector2(460f, 430f) : new Vector2(230f, 580f);
+                SetLaneCardBounds(i, pcCards,
+                    snapshot.ChoiceActive ? new Vector2(440f, 410f) : new Vector2(195f, 520f),
+                    snapshot.ChoiceActive ? new Vector2(460f, 430f) : new Vector2(230f, 580f));
                 SetLaneLabelRect(laneLabelTexts[i], cleanHeader);
+                laneCardAccents[i].enabled = pcCards;
             }
 
             if (snapshot.ChoiceActive)
             {
-                SetLaneLabelMode(38, true);
-                laneLabelTexts[0].text = BuildChoiceLaneLabel(snapshot, snapshot.ChoiceLeft);
-                laneLabelTexts[1].text = BuildChoiceLaneLabel(snapshot, snapshot.ChoiceCenter);
-                laneLabelTexts[2].text = BuildChoiceLaneLabel(snapshot, snapshot.ChoiceRight);
+                SetLaneLabelMode(pcCards ? 39 : 38, true);
+                for (int i = 0; i < laneLabelTexts.Length; i++)
+                {
+                    string name = GetChoiceNameForLane(snapshot, i);
+                    Text label = laneLabelTexts[i];
+                    label.text = pcCards ? BuildPcChoiceCardLabel(snapshot, i, name)
+                        : BuildChoiceLaneLabel(snapshot, name);
+                    if (!pcCards) continue;
+                    FitPcPanelText(label, 25);
+                    laneCardAccents[i].color = IsRecommendedChoice(snapshot, name) ? PosterGold : PosterQuietRule;
+                }
                 return;
             }
 
@@ -50380,6 +50482,32 @@ namespace GreedLast
             SetRunLaneLabelColors(targetIndex, snapshot);
         }
 
+        private bool UsePcRunChoiceCards(GreedLastRunSnapshot snapshot)
+            => pcForkChoices != null && UsePlayerRunControls && snapshot.ChoiceActive;
+
+        private void SetLaneCardBounds(int index, bool compact, Vector2 cardSize, Vector2 hitSize)
+        {
+            float x = 0.2f + index * 0.3f;
+            RectTransform card = laneImages[index].rectTransform;
+            var hit = (RectTransform)laneHitButtons[index].transform;
+            // The lane root starts at 44% of the viewport. The card row sits below it at 10%.
+            Vector2 min = compact ? new Vector2(x - 0.126f, -1.12f) : new Vector2(x, 0.5f);
+            Vector2 max = compact ? new Vector2(x + 0.126f, -1.12f) : min;
+            card.anchorMin = hit.anchorMin = min;
+            card.anchorMax = hit.anchorMax = max;
+            card.sizeDelta = compact ? new Vector2(0f, 190f) : cardSize;
+            hit.sizeDelta = compact ? card.sizeDelta : hitSize;
+        }
+
+        private static string BuildPcChoiceCardLabel(GreedLastRunSnapshot snapshot, int index, string name)
+        {
+            string key = BuildProjectedTrapInputHint((GreedLastRunChannel)(index + 1));
+            string heading = key + "  " + name;
+            if (IsRecommendedChoice(snapshot, name)) heading += "  · 추천";
+            string effect = BuildChoiceLaneHint(snapshot, name).Replace("/", " · ");
+            return "<size=45>" + heading + "</size>\n" + effect;
+        }
+
         private static string BuildRunLaneBaseLabel(int laneIndex, bool compact)
         {
             return BuildRunLaneBaseLabelForMode(laneIndex, compact,
@@ -50415,6 +50543,7 @@ namespace GreedLast
         private static void SetLaneLabelRect(Text label, bool header)
         {
             RectTransform rect = label.rectTransform;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
             rect.pivot = new Vector2(0.5f, 0.5f);
             if (header)
             {
@@ -51177,15 +51306,25 @@ namespace GreedLast
                 laneLabelTexts[i].text = selected
                     ? "선택\n" + slotHeading + "\n" + displaySlotState + actionSuffix
                     : slotHeading + "\n" + displaySlotState + actionSuffix;
-                laneLabelTexts[i].color = BuildSaveSlotLaneLabelColor(
-                    slotChoiceRequired,
-                    selected,
-                    showUsability,
-                    canSaveCandidate,
-                    usable,
-                    occupied,
-                    lastUse,
-                    recommended);
+                bool pcSlots = pcLobbyPanel != null;
+                if (pcSlots)
+                {
+                    laneLabelTexts[i].color = selected ? PosterIvory : PosterMutedIvory;
+                    laneCardAccents[i].enabled = true;
+                    laneCardAccents[i].color = selected || recommended ? PosterGold : PosterQuietRule;
+                }
+                else
+                {
+                    laneLabelTexts[i].color = BuildSaveSlotLaneLabelColor(
+                        slotChoiceRequired,
+                        selected,
+                        showUsability,
+                        canSaveCandidate,
+                        usable,
+                        occupied,
+                        lastUse,
+                        recommended);
+                }
                 UpdateSaveSlotUsePips(
                     i,
                     slotState,
@@ -51200,7 +51339,11 @@ namespace GreedLast
 
                 if (laneImages != null && i < laneImages.Length && laneImages[i] != null)
                 {
-                    if (showUsability)
+                    if (pcSlots)
+                    {
+                        laneImages[i].color = selected ? PosterCard : PosterPanel;
+                    }
+                    else if (showUsability)
                     {
                         laneImages[i].color = selected
                             ? usable ? new Color32(154, 112, 48, 255) : new Color32(108, 54, 48, 255)

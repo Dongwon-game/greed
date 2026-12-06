@@ -499,6 +499,7 @@ try {
         if ($goodFeedback.judgementFeedback -cnotmatch '^Good · .*점' -or
             $exactFeedback.judgementFeedback -cnotmatch '^정확 · .*점' -or
             $goodFeedback.actionCue -or $exactFeedback.actionCue -or
+            $goodFeedback.pcTimingCue -or $exactFeedback.pcTimingCue -or
             $goodFeedback.timingGuide -or $exactFeedback.timingGuide -or
             $goodFeedback.feedbackFlashAlpha -notin 1..60 -or $exactFeedback.feedbackFlashAlpha -notin 1..96 -or
             $goodFeedback.misses -ne 0 -or $exactFeedback.misses -ne 0) {
@@ -506,21 +507,21 @@ try {
         }
         $waitingFrame = $render.frames | Where-Object name -CEQ 'practice-between-traps'
         $nextTrapFrame = $render.frames | Where-Object name -CEQ 'practice-center'
-        if ($waitingFrame.pattern -or $waitingFrame.actionCue -or $waitingFrame.timingGuide -cne '다음 함정 대기' -or
+        if ($waitingFrame.pattern -or $waitingFrame.actionCue -or $waitingFrame.pcTimingCue -or $waitingFrame.timingGuide -cne '다음 함정 대기' -or
             $waitingFrame.timingBoardVisible -or $nextTrapFrame.channel -cne 'Center') {
             throw 'Between practice traps show the waiting hint without a timing board.'
         }
         $projectedBeat = ' · (지금|\d+박 전|다음 박|지금 박|지난 박|늦은 박|조금 늦음|보정 입력 대기|놓침|늦음 · Good 가능)$'
-        foreach ($practice in @(@{Name='trap'; Pattern='left_floor_perfect*'; Key='↓'; Timing='정박'},
-            @{Name='practice-center'; Pattern='center_gate_clutch*'; Key='↓'; Timing='클러치'},
-            @{Name='practice-right'; Pattern='right_blade_offbeat*'; Key='←'; Timing='엇박'})) {
+        foreach ($practice in @(@{Name='trap'; Pattern='left_floor_perfect*'; Action='↓ · 점프'; Timing='정박'},
+            @{Name='practice-center'; Pattern='center_gate_clutch*'; Action='↓ · 숙이기'; Timing='클러치'},
+            @{Name='practice-right'; Pattern='right_blade_offbeat*'; Action='← · 비틀기'; Timing='엇박'})) {
             $view = $render.frames | Where-Object name -CEQ $practice.Name
             if ($view.pattern -cnotlike $practice.Pattern -or !$view.worldTrapVisible -or $view.timingBoardVisible -or
-                !$view.actionCue -or !$view.actionCue.StartsWith($practice.Key + ' · ', [StringComparison]::Ordinal) -or
-                $view.actionCueLines -ne 1 -or $view.timingGuide -or $view.actionCue -cnotmatch (' · ' + $practice.Timing + $projectedBeat) -or
+                $view.actionCue -cne $practice.Action -or $view.actionCueLines -ne 1 -or $view.timingGuide -or
+                $view.pcTimingCueLines -ne 1 -or $view.pcTimingCue -cnotmatch ('^' + $practice.Timing + $projectedBeat) -or
                 [Math]::Abs($view.worldTrapDistance - $view.distance + $view.coreDeltaSeconds * 4.2) -gt 0.03 -or
                 $view.worldTrapViewport.z -le 0) {
-                throw ('The practice cue must identify a real obstacle at the gameplay judgement point: ' + $practice.Name)
+                throw ('Practice must show the matching action and a separate beat for the real obstacle: ' + $practice.Name)
             }
         }
         if (!$render.pausedSceneryObserved) { throw 'Pause, hold, resume countdown and resumed scenery evidence is required.' }
@@ -579,7 +580,9 @@ try {
                 SandTrapVisible=$_.sandTrapVisible; SandTrapDistance=$_.sandTrapDistance; SandTrapViewportY=$_.sandTrapViewportY;
                 WorldTrapVisible=$_.worldTrapVisible; WorldTrapDistance=$_.worldTrapDistance; WorldTrapViewport=$_.worldTrapViewport;
                 PreviousPillarVisible=$_.previousPillarVisible;
-                JudgementFeedback=$_.judgementFeedback; JudgementAlpha=$_.judgementAlpha; TimingGuide=$_.timingGuide;
+                ActionCue=$_.actionCue; ActionCueLines=$_.actionCueLines; PcTimingCue=$_.pcTimingCue;
+                PcTimingCueLines=$_.pcTimingCueLines; PcCueGapPixels=$_.pcCueGapPixels; TimingGuide=$_.timingGuide;
+                JudgementFeedback=$_.judgementFeedback; JudgementAlpha=$_.judgementAlpha;
                 FeedbackFlashAlpha=$_.feedbackFlashAlpha; PrimaryResultLabel=$_.primaryResultLabel;
                 PrimaryResultFontSize=$_.primaryResultFontSize; PrimaryResultFontCap=$_.primaryResultFontCap;
                 SHA256=(Get-FileHash -LiteralPath $imagePath -Algorithm SHA256).Hash}
@@ -756,6 +759,10 @@ try {
                 if ($_.name -eq 'finish-escape') {
                     if ($_.exitSlotAlpha -le 0) { throw 'The normal escape stage must retain its visible exit marker.' }
                     if ($_.titleText -cne '마지막 관문') { throw 'The PC escape title must identify the final gate.' }
+                    if ($_.actionCue -cne '↓ · 숙이기' -or $_.actionCueLines -ne 1 -or $_.pcTimingCueLines -ne 1 -or
+                        $_.pcTimingCue -cnotmatch ('^클러치' + $projectedBeat) -or $_.pcCueGapPixels -lt 1) {
+                        throw 'The final gate must show a distinct down-arrow dodge and its live clutch beat.'
+                    }
                     if ($_.comboBadge -cnotmatch '^콤보 \d+\s+연쇄' -or $_.comboBadgeLines -ne 1 -or
                         $_.comboToPausePixels -le 0 -or ($_.rewardPipsVisible -and $_.comboTextToPipsPixels -le 0)) {
                         throw 'The normal escape combo must fit on one line and clear nearby visible controls.'
@@ -766,6 +773,8 @@ try {
                     ExitSlotAlpha=$_.exitSlotAlpha; ComboBadge=$_.comboBadge; ComboBadgeLines=$_.comboBadgeLines;
                     ComboToPausePixels=$_.comboToPausePixels; ComboTextToPipsPixels=$_.comboTextToPipsPixels; RewardPipsVisible=$_.rewardPipsVisible;
                     TitleText=$_.titleText; ProgressText=$_.progressText; PrimaryResultLabel=$_.primaryResultLabel;
+                    ActionCue=$_.actionCue; ActionCueLines=$_.actionCueLines; PcTimingCue=$_.pcTimingCue;
+                    PcTimingCueLines=$_.pcTimingCueLines; PcCueGapPixels=$_.pcCueGapPixels;
                     PrimaryResultFontSize=$_.primaryResultFontSize; PrimaryResultFontCap=$_.primaryResultFontCap;
                     ProgressToTitlePixels=$_.progressToTitlePixels; ProgressToLanePixels=$_.progressToLanePixels;
                     ChoicePromptHeightPixels=$_.choicePromptHeightPixels; ChoicePromptToCardPixels=$_.choicePromptToCardPixels;
@@ -804,9 +813,9 @@ try {
                 @($result.frames[6..8] | Where-Object { $_.channel -cne 'Right' }).Count -ne 0) {
                 throw 'The infinite start must render left rotation, center and right rotation through exact input.'
             }
-            if (@($result.frames[0..2] | Where-Object { $_.actionCue -cnotmatch '^← · .*좌회전' }).Count -ne 0 -or
-                @($result.frames[3..5] | Where-Object { $_.actionCue -cnotmatch '^↓' }).Count -ne 0 -or
-                @($result.frames[6..8] | Where-Object { $_.actionCue -cnotmatch '^→ · .*우회전' }).Count -ne 0) {
+            if (@($result.frames[0..2] | Where-Object { $_.actionCue -cne '← · 좌회전' }).Count -ne 0 -or
+                @($result.frames[3..5] | Where-Object { $_.actionCue -cne '↓ · 숙이기' }).Count -ne 0 -or
+                @($result.frames[6..8] | Where-Object { $_.actionCue -cne '→ · 우회전' }).Count -ne 0) {
                 throw 'The displayed PC action hint must match each of the three approaches.'
             }
             if ($result.frames[1].corridorRoll -ge -0.05 -or $result.frames[2].corridorRoll -ge -0.05 -or
@@ -900,7 +909,8 @@ try {
                 }
                 if ($_.width -ne $frameWidth -or $_.height -ne $frameHeight -or
                     [string]::IsNullOrWhiteSpace($_.pattern) -or $_.paused -or $_.misses -ne 0 -or !$_.worldTrapVisible -or
-                    $_.timingBoardVisible -or $_.timingGuide -or $_.actionCueLines -ne 1 -or $_.actionCue -cnotmatch (' · ' + $timing + $projectedBeat) -or
+                    $_.timingBoardVisible -or $_.timingGuide -or $_.actionCueLines -ne 1 -or $_.pcTimingCueLines -ne 1 -or
+                    $_.pcTimingCue -cnotmatch ('^' + $timing + $projectedBeat) -or $_.pcCueGapPixels -lt 1 -or
                     ![string]::IsNullOrEmpty($_.judgementFeedback) -or $_.exitSlotAlpha -ne 0) {
                     throw ('Invalid live infinite trap frame: ' + $_.name)
                 }
@@ -915,7 +925,9 @@ try {
                     CorridorRoll=$_.corridorRoll; ProgressRoll=$_.progressRoll;
                     JudgementRoll=$_.judgementRoll; PauseRoll=$_.pauseRoll;
                     MotionComfortEnabled=$_.motionComfortEnabled;
-                    ActionCue=$_.actionCue; ActionCueLines=$_.actionCueLines; TimingGuide=$_.timingGuide; WorldTrapVisible=$_.worldTrapVisible;
+                    ActionCue=$_.actionCue; ActionCueLines=$_.actionCueLines; PcTimingCue=$_.pcTimingCue;
+                    PcTimingCueLines=$_.pcTimingCueLines; PcCueGapPixels=$_.pcCueGapPixels;
+                    TimingGuide=$_.timingGuide; WorldTrapVisible=$_.worldTrapVisible;
                     TrapTelegraphVisible=$_.trapTelegraphVisible;
                     ComboBadge=$_.comboBadge; ComboBadgeLines=$_.comboBadgeLines;
                     ComboToPausePixels=$_.comboToPausePixels; ComboTextToPipsPixels=$_.comboTextToPipsPixels;

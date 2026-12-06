@@ -9,6 +9,14 @@ namespace GreedLast
     {
         private const float StrideMeters = 2.18f;
         private const float GroundShare = 0.36f;
+        private static readonly Color32 Aubergine = new Color32(44, 23, 46, 255);
+        private static readonly Color32 Violet = new Color32(128, 43, 131, 255);
+        private static readonly Color32 VioletShadow = new Color32(75, 25, 87, 255);
+        private static readonly Color32 Ivory = new Color32(255, 233, 190, 255);
+        private static readonly Color32 LinenShadow = new Color32(193, 151, 130, 255);
+        private static readonly Color32 Terracotta = new Color32(192, 94, 57, 255);
+        private static readonly Vector3 SashAnchor = new Vector3(-0.16f, 0.97f, -0.17f);
+        private static readonly Vector3 SashFold = new Vector3(-0.42f, 0.84f, -0.47f);
 
         private readonly Transform root;
         private readonly Mesh mesh;
@@ -17,17 +25,14 @@ namespace GreedLast
         private readonly Mesh shadowMesh;
         private readonly Material shadowMaterial;
         private readonly Material castShadow;
-        private static readonly int RunnerCourse = Shader.PropertyToID("_RunnerCourse");
         private static readonly int ShadowTint = Shader.PropertyToID("_Color");
         private static readonly int ShadowGroundY = Shader.PropertyToID("_GroundY");
         private static readonly int ShadowSlope = Shader.PropertyToID("_LightSlope");
-        private static readonly int ShadowCenter = Shader.PropertyToID("_ShadowCenter");
         private static readonly int ShadowOpacity = Shader.PropertyToID("_Opacity");
         private readonly Transform hips, spine, head;
         private readonly Vector3 restHips;
         private readonly Leg leftLeg, rightLeg;
         private readonly Arm leftArm, rightArm;
-        private readonly Transform braidTop, braidMiddle, braidEnd;
         private readonly Transform sashTop, sashEnd;
 
         internal bool HasGroundShadow => shadow != null;
@@ -48,48 +53,35 @@ namespace GreedLast
             var joints = new Transform[data.joints.Length];
             var jointByName = new Dictionary<string, Transform>(data.joints.Length, StringComparer.Ordinal);
             var binds = new Matrix4x4[joints.Length];
+            var bindPositions = new Vector3[joints.Length];
+            var replacedJoints = new bool[joints.Length];
             for (int i = 0; i < joints.Length; i++)
             {
                 BindJoint joint = data.joints[i];
                 Transform bone = new GameObject(joint.name) { hideFlags = HideFlags.HideAndDontSave, layer = avatar.layer }.transform;
                 bone.SetParent(joint.parent < 0 ? root : joints[joint.parent], false);
-                Vector3 position = new Vector3(joint.x, joint.y, joint.z);
-                bone.localPosition = joint.parent < 0 ? position
-                    : position - new Vector3(data.joints[joint.parent].x, data.joints[joint.parent].y, data.joints[joint.parent].z);
+                Vector3 position = joint.name switch
+                {
+                    "greed_sash_top" => SashAnchor,
+                    "greed_sash_end" => SashFold,
+                    _ => new Vector3(joint.x, joint.y, joint.z)
+                };
+                bindPositions[i] = position;
+                bone.localPosition = joint.parent < 0 ? position : position - bindPositions[joint.parent];
                 joints[i] = bone;
                 jointByName.Add(joint.name, bone);
                 binds[i] = Matrix4x4.Translate(-position);
+                replacedJoints[i] = joint.name.StartsWith("greed_sash_", StringComparison.Ordinal)
+                    || joint.name.StartsWith("greed_braid_", StringComparison.Ordinal);
             }
 
-            int count = data.positions.Length / 3;
-            var vertices = new Vector3[count];
-            var colors = new Color32[count];
-            var weaveUv = new Vector2[count];
-            var weights = new BoneWeight[count];
-            bool hasMaterialTags = data.textiles != null && data.textiles.Length == count;
-            for (int i = 0; i < count; i++)
-            {
-                int xyz = i * 3, jointsAt = i * 4;
-                vertices[i] = new Vector3(data.positions[xyz], data.positions[xyz + 1], data.positions[xyz + 2]);
-                colors[i] = new Color32(data.colors[xyz], data.colors[xyz + 1], data.colors[xyz + 2],
-                    hasMaterialTags ? data.textiles[i] : (byte)0);
-                weaveUv[i] = new Vector2(vertices[i].x + vertices[i].z * 0.43f, vertices[i].y);
-                weights[i] = new BoneWeight
-                {
-                    boneIndex0 = data.influences[jointsAt], weight0 = data.strengths[jointsAt],
-                    boneIndex1 = data.influences[jointsAt + 1], weight1 = data.strengths[jointsAt + 1],
-                    boneIndex2 = data.influences[jointsAt + 2], weight2 = data.strengths[jointsAt + 2],
-                    boneIndex3 = data.influences[jointsAt + 3], weight3 = data.strengths[jointsAt + 3]
-                };
-            }
-            mesh = new Mesh { name = "Greed linen-clad runner", hideFlags = HideFlags.HideAndDontSave };
-            mesh.SetVertices(vertices);
-            mesh.SetColors(colors);
-            mesh.uv = weaveUv;
-            mesh.SetTriangles(data.triangles, 0);
-            mesh.bindposes = binds;
-            mesh.boneWeights = weights;
-            mesh.RecalculateNormals();
+            hips = jointByName["root"];
+            spine = jointByName["spine04"];
+            head = jointByName["head"];
+            jointByName.TryGetValue("greed_sash_top", out sashTop);
+            jointByName.TryGetValue("greed_sash_end", out sashEnd);
+            mesh = BuildPosterMesh(data, binds, replacedJoints, Array.IndexOf(joints, hips), Array.IndexOf(joints, head),
+                Array.IndexOf(joints, sashTop), Array.IndexOf(joints, sashEnd));
             material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             var skin = avatar.AddComponent<SkinnedMeshRenderer>();
             skin.sharedMesh = mesh;
@@ -118,19 +110,11 @@ namespace GreedLast
                 projectedSkin.receiveShadows = false;
             }
 
-            hips = jointByName["root"];
-            spine = jointByName["spine04"];
-            head = jointByName["head"];
             restHips = hips.localPosition;
             leftLeg = new Leg(root, jointByName["upperleg01.L"], jointByName["lowerleg01.L"], jointByName["foot.L"]);
             rightLeg = new Leg(root, jointByName["upperleg01.R"], jointByName["lowerleg01.R"], jointByName["foot.R"]);
             leftArm = new Arm(root, jointByName, ".L", 1f);
             rightArm = new Arm(root, jointByName, ".R", -1f);
-            jointByName.TryGetValue("greed_braid_top", out braidTop);
-            jointByName.TryGetValue("greed_braid_middle", out braidMiddle);
-            jointByName.TryGetValue("greed_braid_end", out braidEnd);
-            jointByName.TryGetValue("greed_sash_top", out sashTop);
-            jointByName.TryGetValue("greed_sash_end", out sashEnd);
 
             Shader shadowShader = Resources.Load<Shader>("GreedLast/RunnerGroundShadow");
             if (shadowShader != null && shadowShader.isSupported)
@@ -152,6 +136,115 @@ namespace GreedLast
             }
         }
 
+        private static Mesh BuildPosterMesh(RunnerAsset data, Matrix4x4[] bindPoses, bool[] replacedJoints,
+            int waist, int head, int sashTop, int sashEnd)
+        {
+            int count = data.positions.Length / 3;
+            var vertices = new List<Vector3>(count + 48);
+            var colors = new List<Color32>(count + 48);
+            var weights = new List<BoneWeight>(count + 48);
+            var triangles = new List<int>(data.triangles.Length);
+            var hidden = new bool[count];
+            bool hasMaterialTags = data.textiles != null && data.textiles.Length == count;
+            for (int i = 0; i < count; i++)
+            {
+                int xyz = i * 3, jointsAt = i * 4;
+                var point = new Vector3(data.positions[xyz], data.positions[xyz + 1], data.positions[xyz + 2]);
+                vertices.Add(point);
+                var bakedColor = new Color32(data.colors[xyz], data.colors[xyz + 1], data.colors[xyz + 2], 255);
+                colors.Add(hasMaterialTags ? PosterColor(bakedColor, data.textiles[i], point.y) : bakedColor);
+                weights.Add(new BoneWeight
+                {
+                    boneIndex0 = data.influences[jointsAt], weight0 = data.strengths[jointsAt],
+                    boneIndex1 = data.influences[jointsAt + 1], weight1 = data.strengths[jointsAt + 1],
+                    boneIndex2 = data.influences[jointsAt + 2], weight2 = data.strengths[jointsAt + 2],
+                    boneIndex3 = data.influences[jointsAt + 3], weight3 = data.strengths[jointsAt + 3]
+                });
+                for (int influence = jointsAt; influence < jointsAt + 4; influence++)
+                    hidden[i] |= data.strengths[influence] > 0f && replacedJoints[data.influences[influence]];
+            }
+            for (int i = 0; i < data.triangles.Length; i += 3)
+            {
+                int a = data.triangles[i], b = data.triangles[i + 1], c = data.triangles[i + 2];
+                if (hidden[a] || hidden[b] || hidden[c]) continue;
+                triangles.Add(a);
+                triangles.Add(b);
+                triangles.Add(c);
+            }
+
+            void AddPanel(Color32 color, Vector3 a, int jointA, Vector3 b, int jointB, Vector3 c, int jointC)
+            {
+                triangles.Add(vertices.Count);
+                triangles.Add(vertices.Count + 1);
+                triangles.Add(vertices.Count + 2);
+                vertices.Add(a);
+                vertices.Add(b);
+                vertices.Add(c);
+                for (int i = 0; i < 3; i++) colors.Add(color);
+                weights.Add(new BoneWeight { boneIndex0 = jointA, weight0 = 1f });
+                weights.Add(new BoneWeight { boneIndex0 = jointB, weight0 = 1f });
+                weights.Add(new BoneWeight { boneIndex0 = jointC, weight0 = 1f });
+            }
+
+            void AddHairLock(Vector3 a, Vector3 b, Vector3 ridge, Vector3 tip)
+            {
+                AddPanel(Aubergine, a, head, ridge, head, tip, head);
+                AddPanel(Aubergine, ridge, head, b, head, tip, head);
+                AddPanel(Aubergine, a, head, tip, head, b, head);
+            }
+
+            // The swept locks sit on the scalp, making the head readable from a moving rear camera.
+            AddHairLock(new Vector3(-0.041f, 1.648f, 0.030f), new Vector3(0.026f, 1.642f, -0.024f),
+                new Vector3(-0.050f, 1.684f, -0.049f), new Vector3(-0.139f, 1.682f, -0.128f));
+            AddHairLock(new Vector3(-0.060f, 1.611f, 0.010f), new Vector3(0.013f, 1.598f, -0.059f),
+                new Vector3(-0.076f, 1.640f, -0.086f), new Vector3(-0.161f, 1.618f, -0.153f));
+            AddHairLock(new Vector3(-0.069f, 1.562f, -0.013f), new Vector3(-0.004f, 1.547f, -0.068f),
+                new Vector3(-0.075f, 1.593f, -0.087f), new Vector3(-0.142f, 1.552f, -0.131f));
+
+            if (sashTop >= 0 && sashEnd >= 0)
+            {
+                // Keep the belt edge pinned while a ridge and two points trail the hips.
+                var upper = SashAnchor + new Vector3(0.034f, 0.028f, 0.010f);
+                var lower = SashAnchor + new Vector3(-0.040f, -0.040f, 0.015f);
+                var foldUpper = SashFold + new Vector3(0.025f, 0.094f, 0.012f);
+                var foldLower = SashFold + new Vector3(-0.031f, -0.068f, 0.018f);
+                var upperPoint = new Vector3(-0.819f, 0.764f, -0.834f);
+                var lowerPoint = new Vector3(-0.757f, 0.539f, -0.911f);
+                var notch = new Vector3(-0.677f, 0.685f, -0.785f);
+                AddPanel(Violet, upper, waist, foldUpper, sashTop, SashFold, sashTop);
+                AddPanel(VioletShadow, upper, waist, SashFold, sashTop, lower, waist);
+                AddPanel(VioletShadow, lower, waist, SashFold, sashTop, foldLower, sashTop);
+                AddPanel(Violet, foldUpper, sashTop, upperPoint, sashEnd, SashFold, sashTop);
+                AddPanel(Violet, SashFold, sashTop, upperPoint, sashEnd, notch, sashEnd);
+                AddPanel(VioletShadow, SashFold, sashTop, notch, sashEnd, lowerPoint, sashEnd);
+                AddPanel(VioletShadow, SashFold, sashTop, lowerPoint, sashEnd, foldLower, sashTop);
+            }
+
+            var mesh = new Mesh { name = "Greed poster runner", hideFlags = HideFlags.HideAndDontSave };
+            mesh.SetVertices(vertices);
+            mesh.SetColors(colors);
+            mesh.SetTriangles(triangles, 0);
+            mesh.bindposes = bindPoses;
+            mesh.boneWeights = weights.ToArray();
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
+        private static Color32 PosterColor(Color32 baked, byte textile, float height)
+        {
+            // The baked material tags separate skin, sandals, hair, wrist guards and cloth.
+            switch (textile)
+            {
+                case 0: return Terracotta;
+                case 40:
+                case 88: return Aubergine;
+                case 156: return Ivory;
+            }
+            if (baked.g < 102) return Aubergine;
+            if (height < 0.94f && baked.r > 1.20f * baked.g) return Aubergine;
+            return Color32.Lerp(LinenShadow, Ivory, Mathf.InverseLerp(115f, 182f, baked.g));
+        }
+
         internal void Pose(Vector3 position, Quaternion heading, float distance, bool running,
             GreedLastAvoidanceType response, float responseProgress, float responseDirection, bool missed)
         {
@@ -169,7 +262,6 @@ namespace GreedLast
             float sideStep = twist * 0.27f + responseDirection * (jump * 0.18f + slide * 0.16f);
             Vector3 ground = position + heading * (Vector3.right * sideStep);
             root.SetLocalPositionAndRotation(ground + Vector3.up * height, heading);
-            material.SetVector(RunnerCourse, new Vector4(sideStep, height, distance, 0f));
 
             float stride = running ? 1f - Mathf.Max(jump, slide) : 0f;
             float swing = Mathf.Cos((phase - 0.025f) * Mathf.PI * 2f) * stride;
@@ -188,36 +280,28 @@ namespace GreedLast
             rightArm.Pose(swing, stride, jump, slide, twist, stumble, leads: rightLeads);
             leftLeg.Pose(phase, running, jump, slide, twist, rear: rightLeads);
             rightLeg.Pose(Mathf.Repeat(phase + 0.5f, 1f), running, jump, slide, twist, rear: !rightLeads);
-            if (braidTop != null && braidMiddle != null && braidEnd != null)
-            {
-                braidTop.localRotation = Quaternion.Euler(stride * 7f + jump * 11f - slide * 23f, 0f, -twist * 11f + swing * 5f);
-                braidMiddle.localRotation = Quaternion.Euler(stride * 4f - slide * 11f, 0f,
-                    stride * Mathf.Sin(phase * 2f * Mathf.PI - 0.5f) * 8f - twist * 8f);
-                braidEnd.localRotation = Quaternion.Euler(jump * 7f, 0f, stride * Mathf.Sin(phase * 2f * Mathf.PI - 0.87f) * 9f);
-            }
             if (sashTop != null && sashEnd != null)
             {
                 // The loose fabric trails the hips and reaches its widest bend after the step.
                 float follow = Mathf.Sin(phase * 2f * Mathf.PI - 0.8f) * stride;
-                sashTop.localRotation = Quaternion.Euler(12f * stride + follow * 10f + jump * 13f + slide * 18f,
+                sashTop.localRotation = Quaternion.Euler(-6f * stride + follow * 8f + jump * 13f + slide * 12f,
                     twist * 15f + follow * 5f, -follow * 9f - twist * 9f);
-                sashEnd.localRotation = Quaternion.Euler(9f * stride + jump * 14f - follow * 11f,
+                sashEnd.localRotation = Quaternion.Euler(4f * stride + jump * 14f - follow * 11f,
                     -twist * 12f - follow * 7f, follow * 12f);
             }
             if (castShadow != null)
             {
-                Vector3 lightSlope = heading * new Vector3(-0.40f, 0f, -0.49f);
+                Vector3 lightSlope = heading * new Vector3(0.67f, 0f, -0.30f);
                 castShadow.SetVector(ShadowSlope, lightSlope);
-                castShadow.SetVector(ShadowCenter, root.position + lightSlope * 0.75f);
-                castShadow.SetFloat(ShadowOpacity, 0.33f - height * 0.13f);
+                castShadow.SetFloat(ShadowOpacity, 0.82f - height * 0.18f);
             }
 
             if (shadow != null)
             {
                 shadow.SetLocalPositionAndRotation(ground + heading * new Vector3(0.03f, 0.012f, -0.05f + slide * 0.13f), heading);
                 shadow.localScale = new Vector3(0.79f + height * 0.54f, 1f, 1.22f + height * 0.59f + slide * 0.34f);
-                float contact = castShadow == null ? 0.58f : 0.38f;
-                shadowMaterial.SetColor(ShadowTint, new Color(0.066f, 0.048f, 0.038f, Mathf.Max(0f, contact - height * 0.42f)));
+                float contact = castShadow == null ? 0.58f : 0.28f;
+                shadowMaterial.SetColor(ShadowTint, new Color(0.24f, 0.10f, 0.22f, Mathf.Max(0f, contact - height * 0.42f)));
             }
         }
 
