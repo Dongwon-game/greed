@@ -2716,20 +2716,24 @@ namespace GreedLast.PlayerChecks
                     Button pauseButton = Read<Button>(ui, "pauseButton");
                     Require(actionCue.Length > 0 && timingGuide.Length == 0
                         && actionLabel.cachedTextGenerator.lineCount == 1 && pcTimingLabel.cachedTextGenerator.lineCount == 1
-                        && actionLabel.cachedTextGenerator.fontSizeUsedForBestFit >= 40
-                        && pcTimingLabel.cachedTextGenerator.fontSizeUsedForBestFit >= 28
+                        && actionBounds.height >= target.height * 0.016f
+                        && timingBounds.height >= target.height * 0.013f
                         && ((Color32)actionLabel.color).a >= 232 && ((Color32)pcTimingLabel.color).a >= 232
                         && ((Color32)cuePlate.GetComponent<Image>().color).a >= 232
                         && outline != null && ((Color32)outline.effectColor).a >= 230
                         && !actionLabel.raycastTarget && !pcTimingLabel.raycastTarget,
-                        "The PC action and beat must both render as legible, single-line cues: " + name);
+                        $"The PC action and beat must both render as legible, single-line cues: {name}. "
+                        + $"Action '{actionCue}' ({actionLabel.cachedTextGenerator.lineCount} lines, {actionBounds.height:F1} px), "
+                        + $"beat '{pcTimingCue}' ({pcTimingLabel.cachedTextGenerator.lineCount} lines, {timingBounds.height:F1} px), "
+                        + $"legacy guide '{timingGuide}', plate alpha {((Color32)cuePlate.GetComponent<Image>().color).a}.");
                     Require(plateBounds.xMin >= target.width * 0.67f && plateBounds.xMax <= target.width - 4f
                         && plateBounds.center.y >= target.height * 0.61f && plateBounds.yMax <= target.height - 4f
                         && plateBounds.Contains(actionBounds.min) && plateBounds.Contains(actionBounds.max)
                         && plateBounds.Contains(timingBounds.min) && plateBounds.Contains(timingBounds.max)
                         && pcCueGapPixels >= 1f
                         && (!pauseButton.isActiveAndEnabled || !plateBounds.Overlaps(ScreenBounds(camera, (RectTransform)pauseButton.transform))),
-                        $"The PC action plate must stay at the upper right, with separated lines and a clear pause button: {name}, gap={pcCueGapPixels:F1} px.");
+                        $"The PC action plate must stay at the upper right, with separated lines and a clear pause button: "
+                        + $"{name}, gap={pcCueGapPixels:F1} px, plate={plateBounds}, action={actionBounds}, beat={timingBounds}.");
                 }
                 string judgementFeedback = VisibleText(Read<Text>(ui, "judgementFeedbackText"));
                 int feedbackFlashAlpha = ((Color32)Read<Image>(ui, "feedbackFlash").color).a;

@@ -28271,6 +28271,7 @@ namespace GreedLast
 
             titleText = CreateText(rootPanel.transform, "Title", "GREED LAST", 72, TextAnchor.MiddleCenter, FontStyle.Bold);
             SetAnchored(titleText.rectTransform, 0.5f, 0.82f, 900f, 110f);
+            if (IsWindowsDesktop) AddRunGuideShadow(titleText);
 
             subtitleText = CreateText(rootPanel.transform, "Subtitle", string.Empty, 30, TextAnchor.MiddleCenter, FontStyle.Normal);
             SetAnchored(subtitleText.rectTransform, 0.5f, 0.765f, 900f, 70f);
@@ -28284,6 +28285,7 @@ namespace GreedLast
 
             runHudText = CreateText(rootPanel.transform, "RunHud", string.Empty, 27, TextAnchor.UpperCenter, FontStyle.Bold);
             SetAnchored(runHudText.rectTransform, 0.5f, 0.255f, 900f, 245f);
+            if (IsWindowsDesktop) AddRunGuideShadow(runHudText);
 
             judgementFeedbackText = CreateText(rootPanel.transform, "JudgementFeedback", string.Empty, 48, TextAnchor.MiddleCenter, FontStyle.Bold);
             SetAnchored(judgementFeedbackText.rectTransform, 0.5f, 0.385f, 850f, 126f);
@@ -28591,6 +28593,7 @@ namespace GreedLast
             SetAnchored(runProgressText.rectTransform, 0.5f, 0.72f, 720f, 36f);
             runProgressText.color = new Color32(218, 226, 218, 230);
             runProgressText.raycastTarget = false;
+            if (IsWindowsDesktop) AddRunGuideShadow(runProgressText);
         }
 
         private void CreateEscapeGatePips(Transform parent)
