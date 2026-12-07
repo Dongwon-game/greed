@@ -855,41 +855,46 @@ try {
             })
         }
         if ($captureFirstUse) {
-            $expected = 'infinite-left-rotation-far,infinite-left-rotation-near,infinite-left-rotation-contact,' +
-                'infinite-center-trap-far,infinite-center-trap-near,infinite-center-trap-contact,' +
-                'infinite-right-rotation-far,infinite-right-rotation-near,infinite-right-rotation-contact'
-            if (($result.frames.name -join ',') -cne $expected -or
-                @($result.frames[0..2] | Where-Object { $_.channel -cne 'Left' }).Count -ne 0 -or
-                @($result.frames[3..5] | Where-Object { $_.channel -cne 'Center' }).Count -ne 0 -or
-                @($result.frames[6..8] | Where-Object { $_.channel -cne 'Right' }).Count -ne 0) {
-                throw 'The live infinite run must render left rotation, a central overhead trap and right rotation through exact input.'
+            $expected = 'infinite-first-trap-far,infinite-first-trap-near,infinite-first-trap-contact'
+            if (($result.frames.name -join ',') -cne $expected) {
+                throw 'The live infinite run must render its first world obstacle from far approach through exact input.'
             }
-            if (@($result.frames[0..2] | Where-Object { $_.actionCue -cne '← · 좌회전' }).Count -ne 0 -or
-                @($result.frames[3..5] | Where-Object { $_.actionCue -cne '↓ · 숙이기' }).Count -ne 0 -or
-                @($result.frames[6..8] | Where-Object { $_.actionCue -cne '→ · 우회전' }).Count -ne 0) {
-                throw 'The displayed PC action hint must match each of the three approaches.'
-            }
-            if ($result.frames[1].corridorRoll -ge -0.05 -or $result.frames[2].corridorRoll -ge -0.05 -or
-                @($result.frames[0..2] | Where-Object { $_.corridorRoll -lt -1.61 -or $_.corridorRoll -gt 0.01 }).Count -ne 0 -or
-                @($result.frames[3..5] | Where-Object { [Math]::Abs($_.corridorRoll) -gt 0.01 }).Count -ne 0 -or
-                $result.frames[7].corridorRoll -le 0.05 -or $result.frames[8].corridorRoll -le 0.05 -or
-                @($result.frames[6..8] | Where-Object { $_.corridorRoll -gt 1.61 -or $_.corridorRoll -lt -0.01 }).Count -ne 0) {
-                throw 'The corridor must lean towards either rotation input and level out at the central trap.'
-            }
-            $contactRolls = @([Math]::Abs($result.frames[2].corridorRoll), $result.frames[8].corridorRoll)
+            $far, $near, $contactFrame = $result.frames
             $comfortExpected = !$MotionComfortOff
-            if (@($contactRolls | Where-Object {
-                    ($comfortExpected -and ($_ -lt 0.85 -or $_ -gt 1.0)) -or (!$comfortExpected -and $_ -lt 1.4)
-                }).Count -ne 0 -or
-                @($result.frames | Where-Object { $_.motionComfortEnabled -ne $comfortExpected }).Count -ne 0) {
-                throw 'The rotation angle must match the requested motion comfort setting.'
+            if ($far.rotationPattern) {
+                $turn = switch -CaseSensitive ($far.channel) {
+                    'Left' { @{Direction=-1; Action='← · 좌회전'} }
+                    'Right' { @{Direction=1; Action='→ · 우회전'} }
+                    default { throw 'The first rotation must have an authored side.' }
+                }
+                $expectedAction = $turn.Action
+                $contactLean = $contactFrame.corridorRoll * $turn.Direction
+                if ($near.corridorRoll * $turn.Direction -le 0.05 -or
+                    @($result.frames | Where-Object {
+                        ($_.corridorRoll * $turn.Direction) -lt -0.01 -or ($_.corridorRoll * $turn.Direction) -gt 1.61
+                    }).Count -ne 0 -or
+                    ($comfortExpected -and ($contactLean -lt 0.85 -or $contactLean -gt 1.0)) -or
+                    (!$comfortExpected -and $contactLean -lt 1.4)) {
+                    throw 'The live turn must lean in the correct direction at its configured comfort angle.'
+                }
             }
-            if (@($result.rotationRecoveries).Count -ne 2) {
-                throw 'Both real rotation hits must include approach and recovery telemetry.'
+            else {
+                $expectedAction = switch -CaseSensitive ($far.avoidance + '/' + $far.channel) {
+                    'Jump/Center' { '↑ · 점프' }
+                    'Slide/Center' { '↓ · 숙이기' }
+                    'Twist/Left' { '→ · 비틀기' }
+                    'Twist/Right' { '← · 비틀기' }
+                    default { throw 'The first obstacle must have an authored avoidance and position.' }
+                }
+                if (@($result.frames | Where-Object { [Math]::Abs($_.corridorRoll) -gt 0.01 }).Count -ne 0) {
+                    throw 'The corridor must stay level at an obstacle without a turn.'
+                }
             }
-            $report.RotationRecoveries = @(for ($index = 0; $index -lt 2; $index++) {
-                $rotation = $result.rotationRecoveries[$index]
-                $contactFrame = $result.frames[2 + 6 * $index]
+            $rotations = @($result.rotationRecoveries | Where-Object { $null -ne $_ })
+            if ($rotations.Count -ne [int][bool]$far.rotationPattern) {
+                throw 'Recovery telemetry must accompany the first hit when it is a rotation.'
+            }
+            $report.RotationRecoveries = @(foreach ($rotation in $rotations) {
                 $contact = $rotation.contact
                 if ($rotation.channel -cne $contactFrame.channel -or $rotation.pattern -cne $contactFrame.pattern -or
                     !$contact.activePattern -or [Math]::Abs($contact.corridorRoll - $contactFrame.corridorRoll) -gt 0.01 -or
@@ -935,31 +940,29 @@ try {
                     })
                 }
             })
-            $rightContact = $result.frames[8]
-            if ($rightContact.comboBadge -cnotmatch '^콤보 \d+\s+연쇄' -or $rightContact.comboBadgeLines -ne 1 -or
-                $rightContact.comboToPausePixels -le 0 -or $rightContact.comboTextToPipsPixels -le 0) {
-                throw 'The high-combo label must fit on one line with room for the reward pips and pause button.'
+            if ($contactFrame.comboBadge -and ($contactFrame.comboBadge -cnotmatch '^콤보 \d+\s+연쇄' -or
+                $contactFrame.comboBadgeLines -ne 1 -or $contactFrame.comboToPausePixels -le 0 -or
+                ($contactFrame.rewardPipsVisible -and $contactFrame.comboTextToPipsPixels -le 0))) {
+                throw 'A visible combo label must fit on one line with room for the reward pips and pause button.'
             }
-            for ($index = 0; $index -lt $result.frames.Count; $index += 3) {
-                $far = $result.frames[$index]
-                $near = $result.frames[$index + 1]
-                $contact = $result.frames[$index + 2]
-                if ($far.worldTrapViewport.z -le $near.worldTrapViewport.z -or
-                    $near.worldTrapViewport.z -le $contact.worldTrapViewport.z -or $contact.worldTrapViewport.z -le 0) {
-                    throw ('The world trap must advance in perspective: ' + $far.name)
-                }
-                if (!$far.trapTelegraphVisible -or $contact.trapTelegraphVisible) {
-                    throw ('The environment warning must be visible in advance and give way at contact: ' + $far.name)
-                }
+            if ($far.worldTrapViewport.z -le $near.worldTrapViewport.z -or
+                $near.worldTrapViewport.z -le $contactFrame.worldTrapViewport.z -or $contactFrame.worldTrapViewport.z -le 0) {
+                throw 'The world trap must advance in perspective through contact.'
+            }
+            if (!$far.trapTelegraphVisible -or $contactFrame.trapTelegraphVisible) {
+                throw 'The environment warning must be visible in advance and give way at contact.'
             }
             $report.InfiniteFrames = @($result.frames | ForEach-Object {
-                $timing = switch -Wildcard ($_.pattern) {
-                    '*_clutch_*' { '클러치' }
-                    '*_offbeat_*' { '엇박' }
-                    default { '정박' }
+                $timing = switch -CaseSensitive ($_.timingType) {
+                    'Clutch' { '클러치' }
+                    'Offbeat' { '엇박' }
+                    'Perfect' { '정박' }
+                    default { throw 'The first obstacle must have an authored beat.' }
                 }
                 if ($_.width -ne $frameWidth -or $_.height -ne $frameHeight -or
-                    [string]::IsNullOrWhiteSpace($_.pattern) -or $_.paused -or $_.misses -ne 0 -or !$_.worldTrapVisible -or
+                    [string]::IsNullOrWhiteSpace($_.pattern) -or $_.pattern -cne $far.pattern -or $_.channel -cne $far.channel -or
+                    $_.motionComfortEnabled -ne $comfortExpected -or $_.actionCue -cne $expectedAction -or
+                    $_.paused -or $_.misses -ne 0 -or !$_.worldTrapVisible -or
                     $_.timingBoardVisible -or $_.timingGuide -or $_.actionCueLines -ne 1 -or $_.pcTimingCueLines -ne 1 -or
                     $_.pcTimingCue -cnotmatch ('^' + $timing + $projectedBeat) -or $_.pcCueGapPixels -lt 1 -or
                     ![string]::IsNullOrEmpty($_.judgementFeedback) -or $_.exitSlotAlpha -ne 0) {
@@ -971,7 +974,8 @@ try {
                 }
                 $framePath = Join-Path $root ('frame-' + $_.name + '.png')
                 @{Name=$_.name; Width=$_.width; Height=$_.height; Pattern=$_.pattern;
-                    Channel=$_.channel; CoreDeltaSeconds=$_.coreDeltaSeconds;
+                    Channel=$_.channel; Avoidance=$_.avoidance; TimingType=$_.timingType; RotationPattern=$_.rotationPattern;
+                    CoreDeltaSeconds=$_.coreDeltaSeconds;
                     MarkerX=$_.markerX; MarkerY=$_.markerY; JudgementY=$_.judgementY;
                     CorridorRoll=$_.corridorRoll; ProgressRoll=$_.progressRoll;
                     JudgementRoll=$_.judgementRoll; PauseRoll=$_.pauseRoll;

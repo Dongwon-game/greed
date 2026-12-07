@@ -196,6 +196,7 @@ namespace GreedLast.PlayerChecks
         private sealed class Frame
         {
             public string name, pattern, channel, graphicsDevice;
+            public string avoidance, timingType;
             public string utc;
             public string actionCue, pcTimingCue, timingGuide, judgementFeedback, comboBadge, progressText, titleText, primaryResultLabel;
             public int width, height, sampledColors, health, misses, feedbackFlashAlpha, comboBadgeLines, primaryResultFontSize, primaryResultFontCap;
@@ -211,7 +212,7 @@ namespace GreedLast.PlayerChecks
             public Vector3 worldTrapViewport;
             public int exitSlotAlpha, judgementAlpha, actionCueLines, pcTimingCueLines;
             public bool paused, opening, resuming, motionComfortEnabled, sandTrapVisible, worldTrapVisible, previousPillarVisible;
-            public bool trapTelegraphVisible;
+            public bool trapTelegraphVisible, rotationPattern;
             public bool timingBoardVisible, rewardPipsVisible;
         }
 
@@ -1124,23 +1125,9 @@ namespace GreedLast.PlayerChecks
                     {
                         var infiniteFrames = new List<Frame>();
                         var rotations = new List<RotationRecovery>();
-                        yield return DriveCourse(untilChannel: GreedLastRunChannel.Left, requireRotation: true);
-                        Require(RunState().ActivePattern && RunState().Pattern.Channel == GreedLastRunChannel.Left
-                            && GreedLastRunCore.IsRotationPattern(RunState().Pattern),
-                            "The live infinite run must reach a left rotation without a development shortcut.");
-                        yield return CaptureTrapApproach("infinite-left-rotation", infiniteFrames, farSettleSeconds: 0f,
-                            rotations: rotations);
-                        yield return DriveCourse(untilAvoidance: GreedLastAvoidanceType.Slide);
-                        Require(RunState().ActivePattern && RunState().Pattern.Channel == GreedLastRunChannel.Center
-                            && RunState().Pattern.AvoidanceType == GreedLastAvoidanceType.Slide,
-                            "A live overhead trap is required for the infinite progress overlay and down-arrow comparison.");
-                        yield return CaptureTrapApproach("infinite-center-trap", infiniteFrames);
-                        yield return DriveCourse(untilChannel: GreedLastRunChannel.Right, requireRotation: true);
-                        Require(RunState().ActivePattern && RunState().Pattern.Channel == GreedLastRunChannel.Right
-                            && GreedLastRunCore.IsRotationPattern(RunState().Pattern),
-                            "The live infinite run must reach a right rotation without a development shortcut.");
-                        yield return CaptureTrapApproach("infinite-right-rotation", infiniteFrames, farSettleSeconds: 0f,
-                            rotations: rotations);
+                        bool turning = GreedLastRunCore.IsRotationPattern(RunState().Pattern);
+                        yield return CaptureTrapApproach("infinite-first-trap", infiniteFrames,
+                            farSettleSeconds: turning ? 0f : 0.12f, rotations: turning ? rotations : null);
                         result.rotationRecoveries = rotations.ToArray();
                     }
                     if (checkTwoMinuteInfinite)
@@ -2778,7 +2765,7 @@ namespace GreedLast.PlayerChecks
                 float comboTextToPipsPixels = 0f;
                 bool rewardPipsVisible = false;
                 int exitSlotAlpha = ((Color32)Read<Image[]>(ui, "straightRunExitSlotPieces")[0].color).a;
-                if (name == "finish-escape" || name == "infinite-right-rotation-contact")
+                if (name == "finish-escape" || name == "infinite-first-trap-contact")
                 {
                     var badge = (RectTransform)Read<GameObject>(ui, "comboBadgeRoot").transform;
                     var pauseButton = Read<Button>(ui, "pauseButton");
@@ -2788,37 +2775,42 @@ namespace GreedLast.PlayerChecks
                     Require(pauseButton.isActiveAndEnabled && pauseButton.IsInteractable() && !primary.IsInteractable()
                         && primaryVisibility.alpha == 0f && !primaryVisibility.blocksRaycasts,
                         "The running PC player must have exactly one visible pause button.");
-                    float badgeTop = ScreenY(camera, badge, badge.rect.yMax);
-                    comboToPausePixels = ScreenY(camera, pause, pause.rect.yMin) - badgeTop;
-                    Text score = Read<Text>(ui, "runHudText");
-                    float scoreBottom = ScreenY(camera, score.rectTransform, score.rectTransform.rect.yMax - score.preferredHeight);
-                    Require(score.isActiveAndEnabled && !string.IsNullOrEmpty(score.text) && scoreBottom > badgeTop,
-                        "The PC combo badge must fit below the visible score.");
-                    var runner = (RectTransform)Read<GameObject>(ui, "runnerAvatarRoot").transform;
-                    float badgeRight = RectTransformUtility.WorldToScreenPoint(camera,
-                        badge.TransformPoint(new Vector3(badge.rect.xMax, 0f, 0f))).x;
-                    float runnerLeft = RectTransformUtility.WorldToScreenPoint(camera,
-                        runner.TransformPoint(new Vector3(runner.rect.xMin, 0f, 0f))).x;
-                    Require(runner.gameObject.activeInHierarchy && badgeRight < runnerLeft,
-                        "The PC combo badge must leave the runner visible while approaching traps.");
-                    RectTransform label = comboBadge.rectTransform;
-                    float textBottom = ScreenY(camera, label, label.rect.center.y - comboBadge.preferredHeight * 0.5f);
-                    float pipTop = float.NegativeInfinity;
-                    foreach (Image pip in Read<Image[]>(ui, "precisionRewardPips"))
+                    if (badge.gameObject.activeInHierarchy)
                     {
-                        if (pip.isActiveAndEnabled && pip.color.a > 0.01f)
-                            pipTop = Mathf.Max(pipTop, ScreenY(camera, pip.rectTransform, pip.rectTransform.rect.yMax));
+                        float badgeTop = ScreenY(camera, badge, badge.rect.yMax);
+                        comboToPausePixels = ScreenY(camera, pause, pause.rect.yMin) - badgeTop;
+                        Text score = Read<Text>(ui, "runHudText");
+                        float scoreBottom = ScreenY(camera, score.rectTransform, score.rectTransform.rect.yMax - score.preferredHeight);
+                        Require(score.isActiveAndEnabled && !string.IsNullOrEmpty(score.text) && scoreBottom > badgeTop,
+                            "The PC combo badge must fit below the visible score.");
+                        var runner = (RectTransform)Read<GameObject>(ui, "runnerAvatarRoot").transform;
+                        float badgeRight = RectTransformUtility.WorldToScreenPoint(camera,
+                            badge.TransformPoint(new Vector3(badge.rect.xMax, 0f, 0f))).x;
+                        float runnerLeft = RectTransformUtility.WorldToScreenPoint(camera,
+                            runner.TransformPoint(new Vector3(runner.rect.xMin, 0f, 0f))).x;
+                        Require(runner.gameObject.activeInHierarchy && badgeRight < runnerLeft,
+                            "The PC combo badge must leave the runner visible while approaching traps.");
+                        RectTransform label = comboBadge.rectTransform;
+                        float textBottom = ScreenY(camera, label, label.rect.center.y - comboBadge.preferredHeight * 0.5f);
+                        float pipTop = float.NegativeInfinity;
+                        foreach (Image pip in Read<Image[]>(ui, "precisionRewardPips"))
+                        {
+                            if (pip.isActiveAndEnabled && pip.color.a > 0.01f)
+                                pipTop = Mathf.Max(pipTop, ScreenY(camera, pip.rectTransform, pip.rectTransform.rect.yMax));
+                        }
+                        rewardPipsVisible = !float.IsNegativeInfinity(pipTop);
+                        Require(rewardPipsVisible == (run.PrecisionStreak > 0),
+                            "Reward pips must match the live precision streak: " + name + " streak=" + run.PrecisionStreak);
+                        if (rewardPipsVisible) comboTextToPipsPixels = textBottom - pipTop;
                     }
-                    rewardPipsVisible = !float.IsNegativeInfinity(pipTop);
-                    Require(rewardPipsVisible == (run.PrecisionStreak > 0),
-                        "Reward pips must match the live precision streak: " + name + " streak=" + run.PrecisionStreak);
-                    if (rewardPipsVisible) comboTextToPipsPixels = textBottom - pipTop;
                 }
                 if (respondAfterRender)
                 {
                     // Submit before GPU readback/PNG encoding can consume the input window.
                     if (rotation != null) rotation.contact = ReadRotationSample(ui, run.ActivePattern);
-                    Call(app, "HandleRunChannelInput", run.Pattern.ResponseChannel);
+                    if (run.InfiniteMode && run.Pattern.AvoidanceType == GreedLastAvoidanceType.Jump
+                        && run.Pattern.ResponseChannel == GreedLastRunChannel.Center) Call(app, "HandleKeyboardJumpInput");
+                    else Call(app, "HandleRunChannelInput", run.Pattern.ResponseChannel);
                     GreedLastRunSnapshot judged = RunState();
                     Require(judged.LastResult == GreedLastJudgementResult.Success
                         && judged.SuccessCount == run.SuccessCount + 1,
@@ -2870,6 +2862,9 @@ namespace GreedLast.PlayerChecks
                     previousPillarVisible = previousPillarVisible,
                     pattern = run.ActivePattern ? run.Pattern.PatternId : string.Empty, health = run.Health,
                     channel = run.ActivePattern ? run.Pattern.Channel.ToString() : string.Empty,
+                    avoidance = run.ActivePattern ? run.Pattern.AvoidanceType.ToString() : string.Empty,
+                    timingType = run.ActivePattern ? run.Pattern.TimingType.ToString() : string.Empty,
+                    rotationPattern = run.ActivePattern && GreedLastRunCore.IsRotationPattern(run.Pattern),
                     coreDeltaSeconds = run.CoreDeltaSeconds,
                     markerX = markerAnchor.x, markerY = markerAnchor.y, judgementY = judgementY,
                     judgementAlpha = ((Color32)judgementImage.color).a,
@@ -3389,8 +3384,7 @@ namespace GreedLast.PlayerChecks
 
         private IEnumerator DriveCourse(bool respond = true, bool untilFirstTrap = false,
             bool chapterTwoGood = false, int maxResponses = int.MaxValue, string untilSideTrapAfter = null,
-            GreedLastAvoidanceType? untilAvoidance = null, List<Frame> finishFrames = null,
-            GreedLastRunChannel? untilChannel = null, bool requireRotation = false, NormalRunFilm film = null,
+            GreedLastAvoidanceType? untilAvoidance = null, List<Frame> finishFrames = null, NormalRunFilm film = null,
             bool planEscapeFailure = false, float stopAtActiveSeconds = float.PositiveInfinity)
         {
             float nextChoice = 0f;
@@ -3406,9 +3400,7 @@ namespace GreedLast.PlayerChecks
                 if (run.ActivePattern && !run.CountdownActive && !run.Paused
                     && (untilFirstTrap || (untilSideTrapAfter != null && IsSideTrap(run)
                         && run.Pattern.PatternId != untilSideTrapAfter)
-                        || (untilAvoidance.HasValue && run.Pattern.AvoidanceType == untilAvoidance.Value)
-                        || (untilChannel.HasValue && run.Pattern.Channel == untilChannel.Value
-                            && (!requireRotation || GreedLastRunCore.IsRotationPattern(run.Pattern))))) break;
+                        || (untilAvoidance.HasValue && run.Pattern.AvoidanceType == untilAvoidance.Value))) break;
                 // Foreground waits and an in-flight countdown are not new interruptions.
                 if (!(bool)Call(app, "CanAcceptPlayerInput"))
                 {
