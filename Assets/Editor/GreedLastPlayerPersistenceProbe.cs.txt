@@ -49,6 +49,9 @@ namespace GreedLast.PlayerChecks
             public string[] timingAccentClips;
             public ImportedAudioClip[] importedAudioClips;
             public ChoiceBoundary[] choiceBoundaries;
+            public LiveForkBoundary[] liveForkBoundaries;
+            public int exactUpJumps, exactDownSlides, exactLeftResponses, exactRightResponses;
+            public bool upDidNotConsumeSlide;
             public bool backgroundResultsRequested;
             public bool scopedGoalsRequested, normalReviewGoalEarned, normalReviewGoalPersisted;
             public bool normalReviewGoalFailed, normalReviewGoalFailurePersisted;
@@ -122,8 +125,9 @@ namespace GreedLast.PlayerChecks
             public int chapter, successes, misses;
             public bool paused, resumeCountdown, worldTrapVisible, timingBoardVisible, runnerInScene, practiceResultVisible;
             public bool corePickupVisible;
-            public bool trapTelegraphVisible;
-            public string pattern, runPhase, choice, avoidance, channel;
+            public bool trapTelegraphVisible, forkApproach, forkSignsVisible;
+            public string pattern, runPhase, choice, avoidance, channel, forkChannel;
+            public float forkProgress, forkLateralOffset;
         }
 
         [Serializable]
@@ -160,6 +164,15 @@ namespace GreedLast.PlayerChecks
         }
 
         [Serializable]
+        private sealed class LiveForkBoundary
+        {
+            public int chapter, focusGained, survivalGained, chainGained;
+            public string channel, route, gift, nextPhase, nextChoice, input;
+            public float distanceGained, cameraDistanceGained, lateralOffset, steeringProgress, rejectedProgress;
+            public bool freshCountdown, lateSteeringRejected;
+        }
+
+        [Serializable]
         private sealed class NativeChoiceBoundary
         {
             public string from, to, heldKey, freshKey;
@@ -191,6 +204,7 @@ namespace GreedLast.PlayerChecks
             public float progressToTitlePixels, progressToLanePixels;
             public float choicePromptHeightPixels, choicePromptToCardPixels, pcCueGapPixels;
             public int forkExitCount;
+            public string[] forkSigns;
             public float sandTrapDistance, sandTrapViewportY;
             public float worldTrapDistance;
             public Vector3 worldTrapViewport;
@@ -819,6 +833,8 @@ namespace GreedLast.PlayerChecks
                     ? new List<Frame>() : null;
                 if (nativeChoiceKeys)
                 {
+                    // This opt-in fixture exercises the older two consecutive cards with physical input.
+                    core.ConfigureContinuousFork(false);
                     windowAwaitingClose = true;
                     result.nativeChoiceBoundaries = Array.Empty<NativeChoiceBoundary>();
                 }
@@ -2249,6 +2265,11 @@ namespace GreedLast.PlayerChecks
                     coreDeltaSeconds = run.CoreDeltaSeconds,
                     runPhase = run.Phase.ToString(),
                     choice = run.ChoiceKind.ToString(),
+                    forkApproach = run.ForkApproachActive,
+                    forkSignsVisible = run.ForkApproachActive && corridor.RouteChoiceVisible,
+                    forkChannel = run.ForkApproachActive ? run.ForkChannel.ToString() : string.Empty,
+                    forkProgress = run.ForkProgress,
+                    forkLateralOffset = run.ForkApproachActive ? corridor.MeasureForkLateralOffset() : 0f,
                     chapter = run.ChapterIndex,
                     successes = run.SuccessCount,
                     misses = run.MissCount,
@@ -2349,7 +2370,7 @@ namespace GreedLast.PlayerChecks
                 result.normalActiveSeconds = cleared.ActiveRunSeconds;
                 Require(cleared.CoreRetrieved && cleared.EscapeSucceeded
                     && cleared.SuccessCount == GreedLastRunCore.NormalCoursePatternCount && cleared.MissCount == 0
-                    && result.normalActiveSeconds >= 55f && result.normalActiveSeconds <= 65f,
+                    && result.normalActiveSeconds >= 55f && result.normalActiveSeconds <= 72f,
                     $"The full normal course must clear all traps in about one active minute; actual={result.normalActiveSeconds:F2}s.");
                 yield return HoldRunFilm(film, 1.5);
                 clip.Save("normal-run");
@@ -2395,7 +2416,8 @@ namespace GreedLast.PlayerChecks
                 }
                 if (Time.realtimeSinceStartupAsDouble < start + (double)Frames.Count / OffscreenRunClip.FrameRate) return;
                 RunClipFrame frame = clip.Sample(run, start, requireGround: false);
-                string boundary = run.ChoiceActive ? frame.choice : frame.runPhase + "-" + frame.chapter;
+                string boundary = run.ForkApproachActive ? "fork-" + frame.chapter
+                    : run.ChoiceActive ? frame.choice : frame.runPhase + "-" + frame.chapter;
                 if (run.PracticeMode && run.ActivePattern) boundary = frame.pattern;
                 clip.Capture(photographed.Add(boundary) ? name + "-" + boundary : null);
                 Frames.Add(frame);
@@ -2658,12 +2680,18 @@ namespace GreedLast.PlayerChecks
                     primaryResultLabel = VisibleText(label);
                 }
                 int forkExitCount = 0;
+                string[] forkSigns = null;
                 if (name == "finish-route-choice")
                 {
                     Button[] exits = Read<Button[]>(ui, "pcForkButtons");
-                    Require(!Read<GameObject>(ui, "lanePreviewRoot").activeSelf && !progress.enabled
+                    forkSigns = Read<Text[]>(ui, "pcForkLabels").Select(label => label.text).ToArray();
+                    Require(run.ForkApproachActive && !Read<GameObject>(ui, "lanePreviewRoot").activeSelf && !progress.enabled
                         && exits.All(exit => exit.isActiveAndEnabled && exit.IsInteractable()),
-                        "The route must present only the corridor exits and their clickable signs.");
+                        "The live fork must present its three clickable exit signs during the approach.");
+                    Require(forkSigns[0].Contains("생존 축", StringComparison.Ordinal)
+                        && forkSigns[1].Contains("집중 축", StringComparison.Ordinal)
+                        && forkSigns[2].Contains("연쇄 축", StringComparison.Ordinal),
+                        "The exit signs must advertise the matching gift before the runner commits to a route.");
                     forkExitCount = exits.Length;
                 }
                 if (name == "finish-relic-choice")
@@ -2821,7 +2849,7 @@ namespace GreedLast.PlayerChecks
                     progressText = VisibleText(progress), progressToTitlePixels = progressToTitlePixels,
                     progressToLanePixels = progressToLanePixels,
                     choicePromptHeightPixels = choicePromptHeightPixels, choicePromptToCardPixels = choicePromptToCardPixels,
-                    forkExitCount = forkExitCount,
+                    forkExitCount = forkExitCount, forkSigns = forkSigns,
                     feedbackFlashAlpha = feedbackFlashAlpha,
                     comboBadge = comboText, comboBadgeLines = comboLines,
                     comboToPausePixels = comboToPausePixels, comboTextToPipsPixels = comboTextToPipsPixels,
@@ -3386,12 +3414,12 @@ namespace GreedLast.PlayerChecks
                 if (finishFrames != null)
                 {
                     // Capture once at each real boundary while preserving the ordinary course driver.
-                    if (finishFrames.Count == 0 && run.ChoiceActive && run.ChoiceKind == GreedLastChoiceKind.Node)
+                    if (finishFrames.Count == 0 && run.ForkApproachActive)
                     {
                         yield return CaptureFrame("finish-route-choice", finishFrames, film: film);
                         var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
                         Require(run.Combo > 0 && !Read<GameObject>(ui, "comboBadgeRoot").activeSelf,
-                            "The live combo badge must not cover a PC route choice card.");
+                            "The live combo badge must leave the corridor signs clear.");
                     }
                     else if (finishFrames.Count == 2 && run.Phase == GreedLastRunPhase.RunPlaying
                         && run.ActivePattern && !run.Paused && !run.CountdownActive)
@@ -3424,6 +3452,14 @@ namespace GreedLast.PlayerChecks
                         nextChoice = now + 0.3f;
                     }
                 }
+                else if (run.ForkApproachActive)
+                {
+                    yield return ObserveLiveFork(run, film);
+                    nextChoice = Time.realtimeSinceStartup + 0.25f;
+                    if (choiceBoundaries != null && run.ChapterIndex == 2)
+                        yield return VerifyChoiceBoundary(GreedLastChoiceKind.Node, GreedLastChoiceKind.Relic,
+                            choiceBoundaries, finishFrames, film);
+                }
                 else if (run.ChoiceActive && now >= nextChoice
                     && !Read<GreedLastRuntimeUi>(app, "runtimeUi").RouteTraversalActive
                     && (film == null || film.CanChoose))
@@ -3434,22 +3470,8 @@ namespace GreedLast.PlayerChecks
                         yield return ObserveNativeChoiceKeys(run.ChoiceKind, GreedLastChoiceKind.Gift, KeyCode.LeftArrow, KeyCode.LeftArrow);
                     else if (nativeChoiceKeys && giftToRelic)
                         yield return ObserveNativeChoiceKeys(run.ChoiceKind, GreedLastChoiceKind.Relic, KeyCode.DownArrow, KeyCode.RightArrow);
-                    else if (routeToGift && finishFrames != null)
-                    {
-                        var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
-                        Button leftExit = Read<Button[]>(ui, "pcForkButtons")[0];
-                        Require(leftExit.isActiveAndEnabled && leftExit.IsInteractable(), "The left corridor must accept a pointer press.");
-                        var pointer = new PointerEventData(EventSystem.current)
-                            { pointerId = -1, button = PointerEventData.InputButton.Left };
-                        ExecuteEvents.Execute(leftExit.gameObject, pointer, ExecuteEvents.pointerDownHandler);
-                        ExecuteEvents.Execute(leftExit.gameObject, pointer, ExecuteEvents.pointerUpHandler);
-                    }
                     else Call(app, "HandleRunChannelInput", GreedLastRunChannel.Left);
                     nextChoice = now + 0.25f;
-                    if (choiceBoundaries != null && routeToGift)
-                        yield return VerifyChoiceBoundary(run.ChoiceKind, GreedLastChoiceKind.Gift, choiceBoundaries, film: film);
-                    else if (choiceBoundaries != null && giftToRelic)
-                        yield return VerifyChoiceBoundary(run.ChoiceKind, GreedLastChoiceKind.Relic, choiceBoundaries, finishFrames, film);
                 }
                 // A successful route can earn more health than three escape traps can take.
                 // Leave room for a natural failure using only ordinary missed inputs in chapter four.
@@ -3460,10 +3482,33 @@ namespace GreedLast.PlayerChecks
                 {
                     bool good = chapterTwoGood && !injectedGood && run.Phase == GreedLastRunPhase.RunPlaying && run.ChapterIndex == 2;
                     float inputAt = run.Pattern.CoreSeconds + (good ? (run.Pattern.SuccessWindowSeconds + run.Pattern.GoodWindowSeconds) * 0.5f : 0f);
-                    if (run.ElapsedSeconds + core.InputTimingOffsetSeconds < inputAt) { yield return null; continue; }
-                    Call(app, "HandleRunChannelInput", run.Pattern.ResponseChannel);
+                    float elapsed = run.ElapsedSeconds + core.InputTimingOffsetSeconds;
+                    bool center = run.Pattern.ResponseChannel == GreedLastRunChannel.Center;
+                    bool jump = center && run.Pattern.AvoidanceType == GreedLastAvoidanceType.Jump;
+                    bool slide = center && run.Pattern.AvoidanceType == GreedLastAvoidanceType.Slide;
+                    if (slide && !run.PracticeMode && !run.InfiniteMode && !result.upDidNotConsumeSlide
+                        && elapsed >= inputAt - 0.18f && elapsed < inputAt - 0.07f)
+                    {
+                        Call(app, "HandleKeyboardJumpInput");
+                        var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+                        Require(RunState().LastResult == GreedLastJudgementResult.None
+                            && Read<object>(ui, "runnerInputType").ToString() == "Jump",
+                            "Up should animate a jump and leave the overhead trap available for Down.");
+                        result.upDidNotConsumeSlide = true;
+                    }
+                    if (elapsed < inputAt) { yield return null; continue; }
+                    if (jump) Call(app, "HandleKeyboardJumpInput");
+                    else Call(app, "HandleRunChannelInput", run.Pattern.ResponseChannel);
+                    GreedLastJudgementResult judgement = RunState().LastResult;
+                    if (judgement == GreedLastJudgementResult.Success)
+                    {
+                        if (jump) result.exactUpJumps++;
+                        if (slide) result.exactDownSlides++;
+                        if (run.Pattern.ResponseChannel == GreedLastRunChannel.Left) result.exactLeftResponses++;
+                        if (run.Pattern.ResponseChannel == GreedLastRunChannel.Right) result.exactRightResponses++;
+                    }
                     if (chapterTwoGood || maxResponses != int.MaxValue)
-                        Require(RunState().LastResult == (good ? GreedLastJudgementResult.Good : GreedLastJudgementResult.Success),
+                        Require(judgement == (good ? GreedLastJudgementResult.Good : GreedLastJudgementResult.Success),
                             "The process probe must earn its requested judgement through actual frames and app commands.");
                     responses++;
                     injectedGood |= good;
@@ -3481,6 +3526,91 @@ namespace GreedLast.PlayerChecks
             if (chapterTwoGood) Require(injectedGood, "The full process course must include the off-scope Good control.");
             if (choiceBoundaries != null) result.choiceBoundaries = choiceBoundaries.ToArray();
             yield return null;
+        }
+
+        private IEnumerator ObserveLiveFork(GreedLastRunSnapshot started, NormalRunFilm film)
+        {
+            var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+            var corridor = Read<GreedLastRunCorridor>(ui, "runCorridor");
+            float cameraStart = Read<float>(corridor, "renderedDistance");
+            Require(started.AutoFlow && !started.CountdownActive && !started.ActivePattern,
+                "A live fork must open while the run moves between obstacles.");
+            yield return WaitFor(() => !RunState().ForkApproachActive || RunState().ForkProgress >= 0.10f,
+                settleFrame: false, film: film);
+
+            GreedLastRunChannel selected = started.ChapterIndex == 1 ? GreedLastRunChannel.Left
+                : started.ChapterIndex == 2 ? GreedLastRunChannel.Center : GreedLastRunChannel.Right;
+            if (selected == GreedLastRunChannel.Left)
+            {
+                Button exit = Read<Button[]>(ui, "pcForkButtons")[0];
+                Require(exit.isActiveAndEnabled && exit.IsInteractable(), "The live left exit must accept a pointer press.");
+                var pointer = new PointerEventData(EventSystem.current)
+                    { pointerId = -1, button = PointerEventData.InputButton.Left };
+                ExecuteEvents.Execute(exit.gameObject, pointer, ExecuteEvents.pointerDownHandler);
+                ExecuteEvents.Execute(exit.gameObject, pointer, ExecuteEvents.pointerUpHandler);
+            }
+            else
+            {
+                if (selected == GreedLastRunChannel.Center)
+                {
+                    Call(app, "HandleRunChannelInput", GreedLastRunChannel.Right);
+                    Require(RunState().ForkChannel == GreedLastRunChannel.Right,
+                        "The approach must permit changing lanes before steering locks.");
+                    float nextSteering = Time.realtimeSinceStartup + 0.08f;
+                    yield return WaitFor(() => Time.realtimeSinceStartup >= nextSteering,
+                        settleFrame: false, film: film);
+                }
+                Call(app, "HandleRunChannelInput", selected);
+            }
+            GreedLastRunSnapshot steered = RunState();
+            Require(steered.ForkApproachActive && steered.ForkProgress < GreedLastRunCore.ForkSteeringProgress
+                && steered.ForkChannel == selected && steered.Distance > started.Distance,
+                "Input must steer the runner while its course distance advances.");
+            yield return WaitFor(() => !RunState().ForkApproachActive || RunState().ForkProgress >= 0.65f,
+                settleFrame: false, film: film);
+            GreedLastRunSnapshot committed = RunState();
+            Require(committed.ForkApproachActive && committed.Distance > steered.Distance
+                && committed.FocusGiftStacks == started.FocusGiftStacks && committed.SurvivalGiftStacks == started.SurvivalGiftStacks
+                && committed.ChainGiftStacks == started.ChainGiftStacks,
+                "The runner must keep moving through the committed exit before earning its gift.");
+            Call(app, "HandleRunChannelInput", selected == GreedLastRunChannel.Right ? GreedLastRunChannel.Left : GreedLastRunChannel.Right);
+            bool lateSteeringRejected = RunState().ForkChannel == selected;
+            yield return WaitFor(() => !RunState().ForkApproachActive, settleFrame: false, film: film);
+
+            GreedLastRunSnapshot arrived = RunState();
+            string gift = GreedLastRunCore.GetForkGift(selected);
+            string route = selected == GreedLastRunChannel.Left ? started.ChoiceLeft
+                : selected == GreedLastRunChannel.Center ? started.ChoiceCenter : started.ChoiceRight;
+            var receipt = new LiveForkBoundary
+            {
+                chapter = started.ChapterIndex, channel = selected.ToString(), route = route, gift = gift,
+                nextPhase = arrived.Phase.ToString(), nextChoice = arrived.ChoiceKind.ToString(),
+                input = selected == GreedLastRunChannel.Left ? "Pointer" : selected == GreedLastRunChannel.Center ? "Down" : "Right",
+                focusGained = arrived.FocusGiftStacks - started.FocusGiftStacks,
+                survivalGained = arrived.SurvivalGiftStacks - started.SurvivalGiftStacks,
+                chainGained = arrived.ChainGiftStacks - started.ChainGiftStacks,
+                distanceGained = arrived.Distance - started.Distance,
+                cameraDistanceGained = Read<float>(corridor, "renderedDistance") - cameraStart,
+                lateralOffset = corridor.MeasureForkLateralOffset(),
+                steeringProgress = steered.ForkProgress, rejectedProgress = committed.ForkProgress,
+                freshCountdown = arrived.CountdownActive, lateSteeringRejected = lateSteeringRejected
+            };
+            result.liveForkBoundaries = (result.liveForkBoundaries ?? Array.Empty<LiveForkBoundary>()).Append(receipt).ToArray();
+            bool relic = started.ChapterIndex == 2;
+            Require(lateSteeringRejected && receipt.distanceGained >= 7f && receipt.cameraDistanceGained >= 7f
+                && (selected == GreedLastRunChannel.Left ? receipt.lateralOffset < -7.5f
+                    : selected == GreedLastRunChannel.Right ? receipt.lateralOffset > 7.5f : Mathf.Abs(receipt.lateralOffset) < 0.5f),
+                $"The camera and runner must advance into the committed exit: chapter {started.ChapterIndex}, "
+                + $"run +{receipt.distanceGained:F2}m, camera +{receipt.cameraDistanceGained:F2}m, lateral {receipt.lateralOffset:F2}m.");
+            Require(!arrived.CountdownActive && arrived.ActiveRouteProfile == route
+                && arrived.JudgementText.Contains(gift + " 획득", StringComparison.Ordinal)
+                && receipt.focusGained == (selected == GreedLastRunChannel.Center ? 1 : 0)
+                && receipt.survivalGained == (selected == GreedLastRunChannel.Left ? 1 : 0)
+                && receipt.chainGained == (selected == GreedLastRunChannel.Right ? 1 : 0)
+                && (relic ? arrived.ChoiceKind == GreedLastChoiceKind.Relic && arrived.ChapterIndex == started.ChapterIndex
+                    : arrived.Phase == GreedLastRunPhase.RunPlaying && arrived.ChoiceKind == GreedLastChoiceKind.None
+                        && arrived.ChapterIndex == started.ChapterIndex + 1),
+                "One matching gift must be granted on arrival, followed immediately by the next chapter or the relic.");
         }
 
         private IEnumerator ObserveNativeChoiceKeys(GreedLastChoiceKind from, GreedLastChoiceKind to,
@@ -3574,13 +3704,6 @@ namespace GreedLast.PlayerChecks
                 && !Read<GreedLastRuntimeUi>(app, "runtimeUi").RouteTraversalActive && (film == null || film.CanChoose),
                 settleFrame: false, film: film);
             float freshAt = Time.realtimeSinceStartup;
-            if (from == GreedLastChoiceKind.Node)
-            {
-                var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
-                var corridor = Read<GreedLastRunCorridor>(ui, "runCorridor");
-                Require(corridor.MeasureForkLateralOffset() < -7.5f && Read<GameObject>(ui, "lanePreviewRoot").activeSelf,
-                    "Choosing the left corridor must physically carry the runner into it before the next gift is clickable.");
-            }
             bool primaryDeferred = !(bool)Call(app, "TryHandlePrimaryKeyboardFrame", true, true);
             Require(primaryDeferred && RunState().ChoiceActive && RunState().ChoiceKind == to,
                 "Enter must leave the visible choice available to the direction from the same frame: " + to);

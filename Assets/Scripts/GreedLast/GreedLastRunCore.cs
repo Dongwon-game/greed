@@ -534,7 +534,10 @@ namespace GreedLast
             int? reviewTargetMissCount = null,
             bool reviewTargetScoped = false,
             bool reviewTargetHasProgress = true,
-            bool reviewTargetScopeCompleted = true)
+            bool reviewTargetScopeCompleted = true,
+            bool forkApproachActive = false,
+            float forkProgress = 0f,
+            GreedLastRunChannel forkChannel = GreedLastRunChannel.Center)
         {
             Pattern = pattern;
             LastJudgedPattern = lastJudgedPattern;
@@ -655,6 +658,9 @@ namespace GreedLast
             LastJudgementProfileScoreBonus = Mathf.Max(-1, lastJudgementProfileScoreBonus);
             LastJudgementThreatScoreBonus = Mathf.Max(-1, lastJudgementThreatScoreBonus);
             LastJudgementScoreLimited = lastJudgementScoreLimited;
+            ForkApproachActive = forkApproachActive;
+            ForkProgress = Mathf.Clamp01(forkProgress);
+            ForkChannel = forkChannel;
         }
 
         public GreedLastPatternModel Pattern { get; }
@@ -735,6 +741,9 @@ namespace GreedLast
         public string ChoiceCenter { get; }
         public string ChoiceRight { get; }
         public bool ChoiceActive => Phase == GreedLastRunPhase.ChoiceSelecting;
+        public bool ForkApproachActive { get; }
+        public float ForkProgress { get; }
+        public GreedLastRunChannel ForkChannel { get; }
         public bool CoreRetrieved { get; }
         public bool EscapeSucceeded { get; }
         public bool SaveEligible { get; }
@@ -804,7 +813,9 @@ namespace GreedLast
         private const float NormalChapterTravelSeconds = 0.8f;
         private const float InfiniteBaseGapSeconds = 0.68f;
         private const float InfiniteThreatRiseBreatherSeconds = 0.45f;
-        internal const float RunSpeedMetersPerSecond = 4.2f;
+        public const float RunSpeedMetersPerSecond = 4.2f;
+        public const float ForkApproachSeconds = 2f;
+        public const float ForkSteeringProgress = 0.45f;
         private const float MinInputTimingOffsetSeconds = -0.2f;
         private const float MaxInputTimingOffsetSeconds = 0.2f;
         private const int ShortSectionPatterns = 3;
@@ -972,6 +983,9 @@ namespace GreedLast
         private int currentBundleAvoidanceMask;
         private GreedLastRunPhase phase;
         private GreedLastChoiceKind choiceKind;
+        private bool continuousForkEnabled;
+        private float forkEndsAt;
+        private GreedLastRunChannel forkChannel = GreedLastRunChannel.Center;
         private bool coreRetrieved;
         private bool escapeSucceeded;
         private bool saveEligible;
@@ -1046,6 +1060,13 @@ namespace GreedLast
             : 0;
 
         private bool CanAutoStartPattern => phase == GreedLastRunPhase.RunPlaying || phase == GreedLastRunPhase.EscapeRunning;
+        private bool ForkApproachActive => continuousForkEnabled
+            && phase == GreedLastRunPhase.ChoiceSelecting && choiceKind == GreedLastChoiceKind.Node;
+
+        public void ConfigureContinuousFork(bool enabled)
+        {
+            continuousForkEnabled = enabled;
+        }
 
         public void ConfigureGrowth(int survivalLevel, int focusLevel, int timingLevel)
         {
@@ -1700,6 +1721,13 @@ namespace GreedLast
                 return;
             }
 
+            if (ForkApproachActive)
+            {
+                if (now >= forkEndsAt) CompleteFork(now);
+                else Publish(now, reuseTimingProfile: true);
+                return;
+            }
+
             if (stopped || phase == GreedLastRunPhase.ChoiceSelecting || phase == GreedLastRunPhase.None)
             {
                 // Commands publish immediately; idle menus only need the last hit's transient expiry.
@@ -1748,9 +1776,10 @@ namespace GreedLast
         private void AdvanceRunTime(float now)
         {
             // Apply gameplay time once, before an input changes rewards or ends the run.
-            float deltaTime = Mathf.Max(0f, now - Mathf.Max(lastTickAt, runTimeAdvancedAt));
+            float moveUntil = ForkApproachActive ? Mathf.Min(now, forkEndsAt) : now;
+            float deltaTime = Mathf.Max(0f, moveUntil - Mathf.Max(lastTickAt, runTimeAdvancedAt));
             runTimeAdvancedAt = now;
-            if (paused || startCountdownActive || stopped || !CanAutoStartPattern)
+            if (paused || startCountdownActive || stopped || (!CanAutoStartPattern && !ForkApproachActive))
                 return;
             distance += deltaTime * RunSpeedMetersPerSecond;
             if (focusStateRemainingSeconds <= 0f) return;
@@ -1832,7 +1861,7 @@ namespace GreedLast
             if ((startCountdownActive || CanPauseNow()) && now > lastTickAt)
             {
                 Tick(now);
-                if (stopped || phase == GreedLastRunPhase.ChoiceSelecting) return;
+                if (stopped || (phase == GreedLastRunPhase.ChoiceSelecting && !ForkApproachActive)) return;
             }
 
             if (startCountdownActive)
@@ -1939,6 +1968,23 @@ namespace GreedLast
             if (startCountdownActive)
             {
                 Ignore("start_countdown", "시작 카운트 중입니다.", now);
+                return;
+            }
+
+            if (ForkApproachActive)
+            {
+                AdvanceRunTime(now);
+                if (now >= forkEndsAt)
+                {
+                    CompleteFork(now);
+                    return;
+                }
+
+                if (channel != GreedLastRunChannel.None && BuildForkProgress(now) < ForkSteeringProgress)
+                {
+                    forkChannel = channel;
+                }
+                Publish(now, reuseTimingProfile: true);
                 return;
             }
 
@@ -2198,7 +2244,7 @@ namespace GreedLast
             return !stopped
                 && !startCountdownActive
                 && phase != GreedLastRunPhase.None
-                && phase != GreedLastRunPhase.ChoiceSelecting
+                && (phase != GreedLastRunPhase.ChoiceSelecting || ForkApproachActive)
                 && phase != GreedLastRunPhase.ClearResolving
                 && phase != GreedLastRunPhase.FailResolving;
         }
@@ -2271,6 +2317,11 @@ namespace GreedLast
             if (startCountdownActive)
             {
                 startCountdownEndsAt += pauseDuration;
+            }
+
+            if (ForkApproachActive)
+            {
+                forkEndsAt += pauseDuration;
             }
 
             paused = false;
@@ -4238,6 +4289,52 @@ namespace GreedLast
             Publish(now);
         }
 
+        public static string GetForkGift(GreedLastRunChannel channel)
+        {
+            switch (channel)
+            {
+                case GreedLastRunChannel.Left:
+                    return "생존 축";
+                case GreedLastRunChannel.Center:
+                    return "집중 축";
+                default:
+                    return "연쇄 축";
+            }
+        }
+
+        private float BuildForkProgress(float now) => 1f - (forkEndsAt - now) / ForkApproachSeconds;
+
+        private void CompleteFork(float now)
+        {
+            string route = forkChannel == GreedLastRunChannel.Left
+                ? choiceLeft
+                : forkChannel == GreedLastRunChannel.Center ? choiceCenter : choiceRight;
+            string gift = GetForkGift(forkChannel);
+            RecordChoice(GreedLastChoiceKind.Node, route);
+            string routeReward = ApplyChoiceReward(GreedLastChoiceKind.Node, route);
+            RecordChoice(GreedLastChoiceKind.Gift, gift);
+            string giftReward = ApplyChoiceReward(GreedLastChoiceKind.Gift, gift);
+            judgementText = $"{route} 진입 · {gift} 획득\n효과: {routeReward} / {giftReward}"
+                + BuildChoiceProfileResultLine();
+
+            if (chapterIndex == 2)
+            {
+                judgementText += "\n중반 유물을 고르세요.";
+                OpenChoice(GreedLastChoiceKind.Relic);
+            }
+            else
+            {
+                chapterIndex += 1;
+                phase = GreedLastRunPhase.RunPlaying;
+                choiceKind = GreedLastChoiceKind.None;
+                choicePrompt = choiceLeft = choiceCenter = choiceRight = string.Empty;
+                autoFlow = true;
+                nextPatternAt = now + BuildNextPatternGapSeconds();
+            }
+
+            Publish(now);
+        }
+
         private string BuildChoiceProfileResultLine()
         {
             string profile = BuildActiveChoiceProfile();
@@ -4370,6 +4467,7 @@ namespace GreedLast
             choiceHistoryCount = 0;
             startGift = string.Empty;
             lastNode = string.Empty;
+            forkChannel = GreedLastRunChannel.Center;
             primaryGift = string.Empty;
             relic = string.Empty;
             activeInfiniteFocusGiftStacks = 0;
@@ -5081,10 +5179,18 @@ namespace GreedLast
             if (chapterIndex <= 3)
             {
                 phase = GreedLastRunPhase.ChapterWrapUp;
-                judgementText = $"챕터 {chapterIndex} 종료 - 선택으로 방향을 정리합니다."
-                    + (string.IsNullOrEmpty(precisionPayoffText) ? string.Empty : "\n" + precisionPayoffText)
-                    + (string.IsNullOrEmpty(patternBundleRewardText) ? string.Empty : "\n" + patternBundleRewardText);
+                judgementText = $"챕터 {chapterIndex} 종료 - 선택으로 방향을 정리합니다.";
                 OpenChoice(GreedLastChoiceKind.Node);
+                if (ForkApproachActive)
+                {
+                    choicePrompt = "앞에 갈림길";
+                    judgementText = "앞에 갈림길 - 달리면서 갈 방향을 고르세요.";
+                    forkChannel = GreedLastRunChannel.Center;
+                    forkEndsAt = now + ForkApproachSeconds;
+                    autoFlow = true;
+                }
+                judgementText += (string.IsNullOrEmpty(precisionPayoffText) ? string.Empty : "\n" + precisionPayoffText)
+                    + (string.IsNullOrEmpty(patternBundleRewardText) ? string.Empty : "\n" + patternBundleRewardText);
                 return;
             }
 
@@ -7006,7 +7112,10 @@ namespace GreedLast
                 reviewMiss,
                 scopedReview,
                 reviewProgress,
-                reviewCompleted));
+                reviewCompleted,
+                ForkApproachActive,
+                ForkApproachActive ? BuildForkProgress(now) : 0f,
+                forkChannel));
         }
 
         private string GetPublishedTimingProfileText(bool reuse)

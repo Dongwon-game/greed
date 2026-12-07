@@ -149,7 +149,7 @@ $operation = if ($GiftHistory) { 'Seed three synthetic gift histories in a uniqu
     elseif ($InteractiveLoadout) { 'Build a private native S3 save/cancel/two-start/auto-empty loop; await external menu input and closure, then verify fresh processes' }
     elseif ($InteractiveMenus) { 'Prepare two private normal courses and one S3 save; await native comparison gestures without overwriting, then verify the slot and candidate in fresh processes' }
     elseif ($InteractiveBoards) { 'Prepare one private normal clear, await external profile/record inspection without saving or consuming, then verify two fresh processes' }
-    elseif ($InteractiveChoiceKeys) { 'Open one private run for two native hold/release/fresh-arrow choice transitions, then verify the clear across two fresh processes' }
+    elseif ($InteractiveChoiceKeys) { 'Open one private legacy card run for two native hold/release/fresh-arrow choice transitions, then verify the clear across two fresh processes' }
     elseif ($InteractiveWindow) { 'Build an isolated interactive test player; await external practice/pause/resume and window closure, then verify fresh-process persistence' }
     else { 'Export an isolated test project, build its unique product and run ten normal-exit/relaunch phases' }
 if (!$PSCmdlet.ShouldProcess($project, $operation)) { return }
@@ -224,10 +224,10 @@ if ($InteractiveMenus) {
     $report.Scope = 'Private SDK practice/two normal courses and one S3 save, then native comparison body/handle drags and post-focus fresh handle recovery without overwriting; original slot and new candidate remain across normal close and fresh processes. External input evidence required. Not physical rhythm, audio or phone testing.'
 }
 if ($InteractiveBoards) {
-    $report.Scope = 'Private SDK practice/normal clear in a headless process, then external native profile pages/record board and normal close. Optional focused record chord receipts identify input edges in the same Unity frame. Two fresh processes verify the untouched candidate/record. No personal state reset, audible output or physical rhythm assessment.'
+    $report.Scope = 'Private SDK practice/normal clear in an offscreen process, then external native profile pages/record board and normal close. Optional focused record chord receipts identify input edges in the same Unity frame. Two fresh processes verify the untouched candidate/record. No personal state reset, audible output or physical rhythm assessment.'
 }
 if ($InteractiveChoiceKeys) {
-    $report.Scope = 'Private native window with SDK-driven traps and two observed arrow-key holds/releases/fresh presses on consecutive cards. Normal closure and two fresh processes verify the unsaved clear candidate.'
+    $report.Scope = 'Private native window with the legacy consecutive-card flow enabled for two observed arrow-key holds/releases/fresh presses. Normal closure and two fresh processes verify the unsaved clear candidate.'
 }
 
 function Assert-CleanPlayerLog([string]$path) {
@@ -512,7 +512,7 @@ try {
             throw 'Between practice traps show the waiting hint without a timing board.'
         }
         $projectedBeat = ' · (지금|\d+박 전|다음 박|지금 박|지난 박|늦은 박|조금 늦음|보정 입력 대기|놓침|늦음 · Good 가능)$'
-        foreach ($practice in @(@{Name='trap'; Pattern='left_floor_perfect*'; Action='↓ · 점프'; Timing='정박'},
+        foreach ($practice in @(@{Name='trap'; Pattern='left_floor_perfect*'; Action='↑ · 점프'; Timing='정박'},
             @{Name='practice-center'; Pattern='center_gate_clutch*'; Action='↓ · 숙이기'; Timing='클러치'},
             @{Name='practice-right'; Pattern='right_blade_offbeat*'; Action='← · 비틀기'; Timing='엇박'})) {
             $view = $render.frames | Where-Object name -CEQ $practice.Name
@@ -624,8 +624,9 @@ try {
         $filmNormal = $CaptureNormalRunClip -and $phase -eq 'clear'
         $checkTwoMinutes = $CheckTwoMinuteInfinite -and $phase -eq 'first-use'
         $observeChoiceKeys = $InteractiveChoiceKeys -and $phase -eq 'window-clear'
+        $checkLiveForks = ($phase -eq 'clear' -or $phase -eq 'same-setup-other-slot')
         $modeArguments = if ($interactive) { @('-screen-fullscreen','0','-screen-width','1280','-screen-height','720') }
-            elseif ($captureClear -or $captureSave -or $capturePreparation -or $captureRetry -or $captureNormalFailure -or $captureRecordBoard -or $filmNormal) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
+            elseif ($checkLiveForks -or $checkTwoMinutes -or $captureSave -or $capturePreparation -or $captureRetry -or $captureNormalFailure -or $captureRecordBoard) { @('-batchmode','-screen-fullscreen','0','-screen-width',$frameWidth,'-screen-height',$frameHeight) }
             else { @('-batchmode','-nographics') }
         $playerArguments = $modeArguments + @('-logFile',('"'+$log+'"'),
             '-greed-probe-id',$id,'-greed-probe-phase',$phase,'-greed-probe-root',('"'+$root+'"'))
@@ -655,6 +656,41 @@ try {
             throw ('Phase result identity or assertions failed: ' + $phase)
         }
         if (!$result.audioOutputMuted) { throw ('The persistence player must keep its audio output muted: ' + $phase) }
+        if ($checkLiveForks) {
+            $forks = @($result.liveForkBoundaries)
+            $cycles = if ($phase -eq 'same-setup-other-slot') { 2 } else { 1 }
+            $expectedForks = @(
+                @{Chapter=1; Channel='Left'; Route='안정 루트'; Gift='생존 축'; NextPhase='RunPlaying'; NextChoice='None'; Input='Pointer'; Stacks='0,1,0'},
+                @{Chapter=2; Channel='Center'; Route='변주 루트'; Gift='집중 축'; NextPhase='ChoiceSelecting'; NextChoice='Relic'; Input='Down'; Stacks='1,0,0'},
+                @{Chapter=3; Channel='Right'; Route='압박 루트'; Gift='연쇄 축'; NextPhase='RunPlaying'; NextChoice='None'; Input='Right'; Stacks='0,0,1'}
+            )
+            if ($forks.Count -ne 3 * $cycles -or !$result.upDidNotConsumeSlide -or $result.exactUpJumps -lt 1 -or
+                $result.exactDownSlides -lt 1 -or $result.exactLeftResponses -lt 1 -or $result.exactRightResponses -lt 1) {
+                throw ('Missing live exits or Up, Down and side responses: ' + $phase)
+            }
+            for ($i = 0; $i -lt $forks.Count; $i++) {
+                $fork = $forks[$i]
+                $expectedFork = $expectedForks[$i % 3]
+                if ($fork.chapter -ne $expectedFork.Chapter -or $fork.channel -cne $expectedFork.Channel -or
+                    $fork.route -cne $expectedFork.Route -or $fork.gift -cne $expectedFork.Gift -or $fork.input -cne $expectedFork.Input -or
+                    $fork.nextPhase -cne $expectedFork.NextPhase -or $fork.nextChoice -cne $expectedFork.NextChoice -or
+                    (@($fork.focusGained, $fork.survivalGained, $fork.chainGained) -join ',') -cne $expectedFork.Stacks -or
+                    $fork.freshCountdown -or !$fork.lateSteeringRejected -or $fork.steeringProgress -ge 0.45 -or $fork.rejectedProgress -lt 0.65 -or
+                    $fork.distanceGained -lt 7 -or $fork.cameraDistanceGained -lt 7 -or
+                    ($fork.channel -ceq 'Left' -and $fork.lateralOffset -ge -7.5) -or
+                    ($fork.channel -ceq 'Center' -and [Math]::Abs($fork.lateralOffset) -ge 0.5) -or
+                    ($fork.channel -ceq 'Right' -and $fork.lateralOffset -le 7.5)) {
+                    throw ('Incomplete steering, movement or automatic gift on live fork ' + $i + ' in ' + $phase)
+                }
+            }
+            $normalRecord = if ($phase -eq 'same-setup-other-slot') { $result.savedSlot } else { $result.record }
+            if ($normalRecord.primaryGift -cne '연쇄 축' -or
+                $normalRecord.choiceSummary -cnotmatch '안정 루트 / 생존 축 / 변주 루트 / 집중 축 / .+ / 압박 루트 / 연쇄 축') {
+                throw ('Normal record must retain every route and its automatic gift: ' + $phase)
+            }
+            if (!$report.Contains('LiveForkChecks')) { $report.LiveForkChecks = [ordered]@{} }
+            $report.LiveForkChecks[$phase] = $result | Select-Object liveForkBoundaries,exactUpJumps,exactDownSlides,exactLeftResponses,exactRightResponses,upDidNotConsumeSlide
+        }
         if ($checkTwoMinutes) {
             if ($result.infiniteSurvivalSeconds -lt 120 -or !$result.quitCallbackObserved) {
                 throw 'The first-use process must complete two live minutes and quit through the normal pause menu.'
@@ -675,13 +711,24 @@ try {
             $clipFile = Join-Path $root 'normal-run.avi'
             if ($samples.Count -lt 240 -or !$result.terminalBeforeQuit -or !$result.record.valid -or
                 $result.record.successes -ne 27 -or $result.record.misses -ne 0 -or
-                $result.normalActiveSeconds -lt 55 -or $result.normalActiveSeconds -gt 65 -or
+                $result.normalActiveSeconds -lt 55 -or $result.normalActiveSeconds -gt 72 -or
                 $samples[0].choice -cne 'StartGift' -or $samples[-1].runPhase -cne 'ClearResolving' -or
                 $samples[-1].successes -ne 27) { throw 'The complete film must begin at the opening gift and end on the real one-minute clear.' }
             $choices = @($samples | Where-Object choice -CNE 'None' | Select-Object -ExpandProperty choice -Unique)
             $chapters = @($samples | Where-Object runPhase -CEQ 'RunPlaying' | Select-Object -ExpandProperty chapter -Unique)
-            if (($choices -join ',') -cne 'StartGift,Node,Gift,Relic' -or ($chapters -join ',') -cne '1,2,3,4' -or
-                !($samples.runPhase -ccontains 'EscapeRunning')) { throw 'Missing original choice, chapter or escape footage.' }
+            if (($choices -join ',') -cne 'StartGift,Node,Relic' -or ($chapters -join ',') -cne '1,2,3,4' -or
+                !($samples.runPhase -ccontains 'EscapeRunning')) { throw 'Missing opening gift, live forks, relic, chapter or escape footage.' }
+            $forkFrames = @($samples | Where-Object forkApproach | Group-Object chapter)
+            if (($forkFrames.Name -join ',') -cne '1,2,3') { throw 'The normal film must record all three live forks.' }
+            foreach ($fork in $forkFrames) {
+                $approach = @($fork.Group)
+                if ($approach.Count -lt 12 -or !($approach | Where-Object forkSignsVisible) -or
+                    $approach[-1].distance - $approach[0].distance -lt 6.5 -or
+                    $approach[-1].cameraDistance - $approach[0].cameraDistance -lt 6.5 -or
+                    $approach[-1].forkProgress -lt 0.8) {
+                    throw ('The normal film must show moving scenery from the exit signs into the chosen passage: chapter ' + $fork.Name)
+                }
+            }
             $pickup = @($samples | Where-Object runPhase -CEQ 'CoreRetrieve')
             if ($pickup.Count -lt 3 -or !($pickup | Where-Object corePickupVisible) -or
                 @($pickup | Where-Object { $_.pattern -or [Math]::Abs($_.distance - $pickup[0].distance) -gt 0.001 }).Count -or
@@ -696,7 +743,7 @@ try {
             }
             $report.NormalRunClip = @{Path=$clipFile; SHA256=(Get-FileHash -LiteralPath $clipFile -Algorithm SHA256).Hash;
                 Frames=$samples.Count; FrameRate=12; Seconds=$samples[-1].seconds; ActiveSeconds=$result.normalActiveSeconds;
-                Choices=$choices; Chapters=$chapters;
+                Choices=$choices; Chapters=$chapters; LiveForkFrames=@($forkFrames.Count);
                 SamplesSHA256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
         }
         if ($phase -in @('save','first-use','live-normal') -and !$result.quitCallbackObserved) {
@@ -732,10 +779,10 @@ try {
                 throw 'The PC clear result must identify Enter as the shortcut for save slot selection.'
             }
             $choiceBoundaries = @($result.choiceBoundaries)
-            if (($choiceBoundaries.from -join ',') -cne 'Node,Gift' -or ($choiceBoundaries.to -join ',') -cne 'Gift,Relic' -or
+            if (($choiceBoundaries.from -join ',') -cne 'Node' -or ($choiceBoundaries.to -join ',') -cne 'Relic' -or
                 @($choiceBoundaries | Where-Object { $_.rapidSeconds -lt 0.05 -or $_.rapidSeconds -ge 0.18 -or
                     $_.freshSeconds -lt 0.18 -or !$_.primaryDeferredToLane }).Count -ne 0) {
-                throw 'Both card transitions must reject rapid input and give a fresh direction priority over Enter.'
+                throw 'The relic after the live fork must reject rapid input and give a fresh direction priority over Enter.'
             }
             $report.ChoiceBoundaries = $choiceBoundaries
             $report.ClearRenderedFrames = @($result.frames | ForEach-Object {
@@ -772,7 +819,7 @@ try {
                 @{Name=$_.name; Width=$_.width; Height=$_.height; Pattern=$_.pattern; Channel=$_.channel; Distance=$_.distance;
                     ExitSlotAlpha=$_.exitSlotAlpha; ComboBadge=$_.comboBadge; ComboBadgeLines=$_.comboBadgeLines;
                     ComboToPausePixels=$_.comboToPausePixels; ComboTextToPipsPixels=$_.comboTextToPipsPixels; RewardPipsVisible=$_.rewardPipsVisible;
-                    TitleText=$_.titleText; ProgressText=$_.progressText; PrimaryResultLabel=$_.primaryResultLabel;
+                    TitleText=$_.titleText; ProgressText=$_.progressText; PrimaryResultLabel=$_.primaryResultLabel; ForkSigns=$_.forkSigns;
                     ActionCue=$_.actionCue; ActionCueLines=$_.actionCueLines; PcTimingCue=$_.pcTimingCue;
                     PcTimingCueLines=$_.pcTimingCueLines; PcCueGapPixels=$_.pcCueGapPixels;
                     PrimaryResultFontSize=$_.primaryResultFontSize; PrimaryResultFontCap=$_.primaryResultFontCap;

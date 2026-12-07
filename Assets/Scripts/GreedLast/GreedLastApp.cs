@@ -11201,6 +11201,10 @@ namespace GreedLast
 #endif
             stateMachine = new GreedLastStateMachine(requestGate);
             runCore = new GreedLastRunCore();
+            runCore.ConfigureContinuousFork(Application.isPlaying
+                && (Application.platform == RuntimePlatform.WindowsPlayer
+                    || Application.platform == RuntimePlatform.WindowsEditor)
+                && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null);
 
             runtimeUi = gameObject.AddComponent<GreedLastRuntimeUi>();
             runtimeUi.Initialize(
@@ -11433,6 +11437,9 @@ namespace GreedLast
             if (snapshot.ChoiceActive && (!hasLatestAppRunSnapshot || !latestAppRunSnapshot.ChoiceActive
                 || snapshot.ChoiceKind != latestAppRunSnapshot.ChoiceKind))
                 runChoiceTransitionFrame = Time.frameCount;
+            if (snapshot.ChoiceActive && snapshot.ChoiceKind == GreedLastChoiceKind.Relic
+                && hasLatestAppRunSnapshot && latestAppRunSnapshot.ForkApproachActive)
+                runChoiceInputBlockUntil = Time.realtimeSinceStartup + RunChoiceTransitionInputBlockSeconds;
             // A live press must not become a newly opened pause or result command.
             if ((snapshot.Stopped && (!hasLatestAppRunSnapshot || !latestAppRunSnapshot.Stopped))
                 || (snapshot.Paused && (!hasLatestAppRunSnapshot || !latestAppRunSnapshot.Paused)))
@@ -12940,7 +12947,21 @@ namespace GreedLast
 
         private bool TryHandleLaneKeyboardInput()
         {
+            if (IsRunState() && Input.GetKeyDown(KeyCode.UpArrow))
+            {
+                HandleKeyboardJumpInput();
+                return true;
+            }
             GreedLastRunChannel channel = ReadPressedLaneKeyboardChannel();
+            if (channel == GreedLastRunChannel.None && IsRunState() && hasLatestAppRunSnapshot
+                && latestAppRunSnapshot.ForkApproachActive && !latestAppRunSnapshot.Paused
+                && latestAppRunSnapshot.ForkProgress < GreedLastRunCore.ForkSteeringProgress)
+            {
+                if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) channel = GreedLastRunChannel.Left;
+                else if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) channel = GreedLastRunChannel.Right;
+                else if (Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S)) channel = GreedLastRunChannel.Center;
+                if (channel == latestAppRunSnapshot.ForkChannel) return false;
+            }
             if (channel == GreedLastRunChannel.None) return false;
             HandleRunChannelInput(channel);
             return true;
@@ -14096,11 +14117,17 @@ namespace GreedLast
             }
         }
 
-        private void HandleRunChannelInput(GreedLastRunChannel channel)
+        private void HandleRunChannelInput(GreedLastRunChannel channel) => HandleRunInput(channel, jumpKey: false);
+
+        private void HandleKeyboardJumpInput() => HandleRunInput(GreedLastRunChannel.Center, jumpKey: true);
+
+        private void HandleRunInput(GreedLastRunChannel channel, bool jumpKey)
         {
             if (!CanAcceptPlayerInput()) return;
             if (channel < GreedLastRunChannel.Left || channel > GreedLastRunChannel.Right) return;
             if (HasUnpresentedScreenTransition) return;
+            if (jumpKey && (!IsRunState() || !hasLatestAppRunSnapshot || latestAppRunSnapshot.ChoiceActive
+                || latestAppRunSnapshot.CountdownActive || latestAppRunSnapshot.Stopped)) return;
 
             if (stateMachine.CurrentState == GreedLastScreenState.InfiniteStartReady)
             {
@@ -14160,6 +14187,14 @@ namespace GreedLast
                     return;
                 }
 
+                if (hasLatestAppRunSnapshot && latestAppRunSnapshot.ForkApproachActive)
+                {
+                    // Steering belongs to the approach. A lane press must not carry into a following relic or trap.
+                    if (latestAppRunSnapshot.ForkProgress < GreedLastRunCore.ForkSteeringProgress)
+                        runCore.HandleInput(channel, now);
+                    return;
+                }
+
                 if (ShouldBlockRunChoiceInput(
                     hasLatestAppRunSnapshot && latestAppRunSnapshot.ChoiceActive,
                     now,
@@ -14174,7 +14209,21 @@ namespace GreedLast
                 }
 
                 runtimeUi.RecordLaneInput(channel);
-                runtimeUi.RecordRunnerInput(channel);
+                if (jumpKey)
+                {
+                    runtimeUi.RecordRunnerJumpInput();
+                    // Up is a physical jump, so it cannot answer an overhead/side mechanism or select a card.
+                    if (!latestAppRunSnapshot.ActivePattern || !latestAppRunSnapshot.Pattern.IsValid
+                        || latestAppRunSnapshot.Pattern.AvoidanceType != GreedLastAvoidanceType.Jump
+                        || latestAppRunSnapshot.Pattern.ResponseChannel != GreedLastRunChannel.Center)
+                    {
+                        return;
+                    }
+                }
+                else
+                {
+                    runtimeUi.RecordRunnerInput(channel);
+                }
                 bool choiceWasActive = hasLatestAppRunSnapshot && latestAppRunSnapshot.ChoiceActive;
                 runCore.HandleInput(channel, now);
                 runChoiceInputBlockUntil = BuildRunChoiceInputBlockUntil(
@@ -17306,12 +17355,16 @@ namespace GreedLast
             }
         }
 
-        internal void RecordRunnerInput(GreedLastRunChannel channel)
+        internal void RecordRunnerInput(GreedLastRunChannel channel) => RecordRunnerMotion(channel, jumpKey: false);
+
+        internal void RecordRunnerJumpInput() => RecordRunnerMotion(GreedLastRunChannel.Center, jumpKey: true);
+
+        private void RecordRunnerMotion(GreedLastRunChannel channel, bool jumpKey)
         {
             if (!runModeActive || !hasRunSnapshot || !IsLiveRunControlWindow(latestRunSnapshot)
                 || channel < GreedLastRunChannel.Left || channel > GreedLastRunChannel.Right) return;
 
-            runnerInputType = BuildRunnerInputResponseType(latestRunSnapshot, channel);
+            runnerInputType = jumpKey ? RunnerResponseType.Jump : BuildRunnerInputResponseType(latestRunSnapshot, channel);
             runnerInputChannel = channel;
             runnerInputStartedAt = Time.unscaledTime;
         }
@@ -18178,7 +18231,7 @@ namespace GreedLast
             hasRunSnapshot = true;
             if (!IsLiveRunControlWindow(snapshot))
             {
-                runMusic?.Stop();
+                if (!ShouldCarryForkMusic(snapshot)) runMusic?.Stop();
                 runMusic?.StopTrapBeat();
             }
             // Publications can cross a trap boundary before the UI receives another Update.
@@ -18218,7 +18271,9 @@ namespace GreedLast
                 runEntranceHandoffStartedAt = runEntranceHandoffUntil = 0f;
             judgementLine.enabled = !snapshot.ChoiceActive && !snapshot.Stopped;
             TrackChoiceConfirmation(hadPreviousSnapshot, previousSnapshot, snapshot);
-            TrackStagePresentation(snapshot);
+            string forkGift = hadPreviousSnapshot && previousSnapshot.ForkApproachActive
+                && !snapshot.ForkApproachActive && !snapshot.Stopped ? GreedLastRunCore.GetForkGift(snapshot.ForkChannel) : null;
+            TrackStagePresentation(snapshot, forkGift);
             HideDebugText();
             RenderRunHeader(snapshot);
             detailText.enabled = snapshot.Stopped;
@@ -18265,7 +18320,8 @@ namespace GreedLast
                 UpdateRunSettingsButtonLabels(snapshot);
             nextPatternButton.interactable = !snapshot.ResumeCountdownActive
                 && (snapshot.Paused || (!snapshot.CountdownActive && (!snapshot.ChoiceActive || snapshot.Stopped)));
-            pauseButton.interactable = !snapshot.Stopped && !snapshot.ChoiceActive && !snapshot.ResumeCountdownActive;
+            pauseButton.interactable = !snapshot.Stopped && (!snapshot.ChoiceActive || snapshot.ForkApproachActive)
+                && !snapshot.ResumeCountdownActive;
             infiniteTestStopButton.interactable = showDevTools && snapshot.InfiniteMode && !snapshot.Stopped && !snapshot.Paused && !snapshot.CountdownActive;
             focusMaxButton.interactable = showDevTools && !snapshot.Stopped && !snapshot.Paused && !snapshot.CountdownActive;
             threatUpButton.interactable = showDevTools && snapshot.InfiniteMode && !snapshot.Stopped && !snapshot.Paused && !snapshot.CountdownActive;
@@ -19444,7 +19500,7 @@ namespace GreedLast
             bool showSideTools = !snapshot.Paused;
             bool showPauseSettings = snapshot.Paused;
             pauseButton.gameObject.SetActive(showSideTools && !snapshot.Stopped
-                && (!snapshot.ChoiceActive || Application.isMobilePlatform));
+                && (!snapshot.ChoiceActive || snapshot.ForkApproachActive || Application.isMobilePlatform));
             devInvincibleButton.gameObject.SetActive(showDevTools && showSideTools);
             infiniteTestStopButton.gameObject.SetActive(showDevTools && showSideTools && snapshot.InfiniteMode);
             focusMaxButton.gameObject.SetActive(showDevTools && showSideTools);
@@ -25483,7 +25539,9 @@ namespace GreedLast
                             + " · " + FormatTimingType(snapshot.Pattern.TimingType)
                             + "\n" + BuildPracticeTimingLesson(snapshot.Pattern)
                             + "\n" + BuildLiveRunCoachLine(snapshot)
-                        : "옆 함정은 반대 방향으로 피하고, 정면 함정은 중앙으로 대응하세요.";
+                        : Application.isMobilePlatform
+                            ? "옆 함정은 반대 방향으로 피하고, 정면 함정은 중앙으로 대응하세요."
+                            : "바닥은 ↑ 점프, 천장은 ↓ 숙이기, 옆 함정은 반대 방향으로 피하세요.";
                 return;
             }
 
@@ -25964,7 +26022,12 @@ namespace GreedLast
             };
             string title = (keyboardHints ? "연습 " : "기초연습 ") + $"{step + 1}/3 · ";
             if (keyboardHints && snapshot.ActivePattern && snapshot.Pattern.IsValid)
-                title += BuildRunChannelInputHintForMode(snapshot.Pattern.ResponseChannel, true) + " · ";
+            {
+                string hint = snapshot.Pattern.AvoidanceType == GreedLastAvoidanceType.Jump
+                    && snapshot.Pattern.ResponseChannel == GreedLastRunChannel.Center
+                    ? "↑" : BuildRunChannelInputHintForMode(snapshot.Pattern.ResponseChannel, true);
+                title += hint + " · ";
+            }
             return title + lesson;
         }
 
@@ -32059,7 +32122,9 @@ namespace GreedLast
                 return;
             }
 
-            int laneIndex = ResolveChoiceConfirmationLaneIndex(previousSnapshot, snapshot.JudgementText);
+            int laneIndex = previousSnapshot.ForkApproachActive
+                ? (int)snapshot.ForkChannel - (int)GreedLastRunChannel.Left
+                : ResolveChoiceConfirmationLaneIndex(previousSnapshot, snapshot.JudgementText);
             if (laneIndex < 0 || laneIndex >= 3)
             {
                 return;
@@ -32113,7 +32178,8 @@ namespace GreedLast
                 && snapshot.ChoiceKind != GreedLastChoiceKind.None
                 && snapshot.ChoiceKind != previousSnapshot.ChoiceKind;
             bool committedIntoCountdown = !snapshot.ChoiceActive && snapshot.StartCountdownActive;
-            return advancedToNextChoice || committedIntoCountdown;
+            bool crossedFork = previousSnapshot.ForkApproachActive && !snapshot.ForkApproachActive;
+            return advancedToNextChoice || committedIntoCountdown || crossedFork;
         }
 
         private static int ResolveChoiceConfirmationLaneIndex(
@@ -32235,7 +32301,7 @@ namespace GreedLast
             return next + safeInterval;
         }
 
-        private void TrackStagePresentation(GreedLastRunSnapshot snapshot)
+        private void TrackStagePresentation(GreedLastRunSnapshot snapshot, string forkGift)
         {
             if (snapshot.Stopped)
             {
@@ -32265,7 +32331,7 @@ namespace GreedLast
             }
 
             lastStagePresentationKey = stageKey;
-            string banner = BuildStagePresentationText(snapshot);
+            string banner = string.IsNullOrEmpty(forkGift) ? BuildStagePresentationText(snapshot) : forkGift + " 획득";
             if (string.IsNullOrEmpty(banner) || stageTransitionText == null)
             {
                 return;
@@ -32503,7 +32569,8 @@ namespace GreedLast
             bool liveBeat = runModeActive && hasRunSnapshot && ShouldPlayLiveBeatClick(latestRunSnapshot);
             int musicBeat = 0;
             bool musicPulse = runMusic != null && runModeActive && hasRunSnapshot
-                && runMusic.Update(latestRunSnapshot.Distance, BuildBeatInterval(latestRunSnapshot), liveBeat,
+                && runMusic.Update(latestRunSnapshot.Distance, BuildBeatInterval(latestRunSnapshot),
+                    liveBeat || ShouldCarryForkMusic(latestRunSnapshot),
                     CanPlaySensoryFeedback ? musicVolume : 0f, out musicBeat);
             if (!runModeActive) runMusic?.Stop();
             bool launchReleaseStarted = ShouldStartStraightRunLaunchRelease(
@@ -32567,6 +32634,9 @@ namespace GreedLast
                 PlayRhythmPulse(latestRunSnapshot, BuildBeatClickVolume(latestRunSnapshot));
             }
         }
+
+        private static bool ShouldCarryForkMusic(GreedLastRunSnapshot snapshot)
+            => snapshot.ForkApproachActive && !snapshot.Paused && !snapshot.CountdownActive && !snapshot.Stopped;
 
         private float GetGameplayBeatPulse()
         {
@@ -32813,7 +32883,7 @@ namespace GreedLast
                     Vector2.zero, Vector2.zero, Vector2.one * 0.5f, new Vector2(326f, 232f));
                 exit.AddComponent<Image>().color = Color.clear;
                 Image signPlate = CreateRect("Plate", exit.transform, new Vector2(0.5f, 0.5f),
-                    new Vector2(0.5f, 0.5f), Vector2.one * 0.5f, new Vector2(287f, 91f)).AddComponent<Image>();
+                    new Vector2(0.5f, 0.5f), Vector2.one * 0.5f, new Vector2(287f, 108f)).AddComponent<Image>();
                 signPlate.color = PosterPanel;
                 signPlate.raycastTarget = false;
                 Button button = exit.AddComponent<Button>();
@@ -32839,13 +32909,25 @@ namespace GreedLast
             if (pcForkChoices == null || runCorridor == null) return;
             bool choose = runCorridor.RouteChoiceVisible;
             bool traversing = runCorridor.RouteTraversalActive;
+            if (latestRunSnapshot.Paused || latestRunSnapshot.ResumeCountdownActive)
+            {
+                pcForkChoices.SetActive(false);
+                return;
+            }
             pcForkChoices.SetActive(choose);
             if (choose || traversing)
             {
                 showingWorldFork = true;
                 lanePreviewRoot.SetActive(false);
                 runProgressText.enabled = false;
-                titleText.text = choose ? "통로를 고르세요" : latestRunSnapshot.ActiveRouteProfile;
+                if (latestRunSnapshot.ForkApproachActive)
+                {
+                    titleText.text = choose ? "앞에 갈림길" : BuildRouteChoiceShortName(ForkLabel(latestRunSnapshot.ForkChannel)) + " 통로";
+                }
+                else
+                {
+                    titleText.text = choose ? "통로를 고르세요" : latestRunSnapshot.ActiveRouteProfile;
+                }
             }
             else if (showingWorldFork)
             {
@@ -32858,15 +32940,20 @@ namespace GreedLast
             for (int i = 0; i < pcForkButtons.Length; i++)
             {
                 if (!runCorridor.TryGetForkExitViewport(i, out Vector3 projected)) continue;
-                string routeName = i == 0 ? latestRunSnapshot.ChoiceLeft
-                    : i == 1 ? latestRunSnapshot.ChoiceCenter : latestRunSnapshot.ChoiceRight;
                 var anchor = new Vector2(Mathf.Clamp(projected.x, 0.105f, 0.895f), Mathf.Clamp(projected.y, 0.30f, 0.72f));
                 var rect = (RectTransform)pcForkButtons[i].transform;
                 rect.anchorMin = rect.anchorMax = anchor;
                 rect.anchoredPosition = Vector2.zero;
                 GreedLastRunChannel channel = (GreedLastRunChannel)(i + 1);
-                pcForkLabels[i].text = BuildProjectedTrapInputHint(channel) + "  " + BuildRouteChoiceShortName(routeName);
+                pcForkLabels[i].text = BuildProjectedTrapInputHint(channel) + "  " + BuildRouteChoiceShortName(ForkLabel(channel));
+                if (latestRunSnapshot.ForkApproachActive)
+                    pcForkLabels[i].text += "\n" + GreedLastRunCore.GetForkGift(channel);
+                pcForkLabels[i].color = latestRunSnapshot.ForkApproachActive
+                    && latestRunSnapshot.ForkChannel == channel ? PosterGold : PosterIvory;
             }
+
+            string ForkLabel(GreedLastRunChannel channel) => channel == GreedLastRunChannel.Left ? latestRunSnapshot.ChoiceLeft
+                : channel == GreedLastRunChannel.Right ? latestRunSnapshot.ChoiceRight : latestRunSnapshot.ChoiceCenter;
         }
 
         private void UpdatePrototypeRunCorridorBackdrop()
@@ -38957,7 +39044,7 @@ namespace GreedLast
 
             if (pcActionCuePlate != null) pcActionCuePlate.SetActive(false);
             string cue = projectedTrap
-                ? BuildProjectedTrapInputHint(snapshot.Pattern.ResponseChannel) + " · " + BuildActiveActionResponseLabel(snapshot.Pattern)
+                ? BuildProjectedActionKeyHint(snapshot.Pattern) + " · " + BuildActiveActionResponseLabel(snapshot.Pattern)
                     + " · " + BuildProjectedTimingGuide(snapshot)
                 : compact
                 ? GetCompactActiveActionCueText(snapshot, DevToolsEnabled, IsRuntimeRotationTiltAvailable())
@@ -39020,7 +39107,7 @@ namespace GreedLast
         private void UpdatePcActionCue(GreedLastRunSnapshot snapshot, float coreNear)
         {
             pcActionCuePlate.SetActive(true);
-            activeActionCueText.text = BuildProjectedTrapInputHint(snapshot.Pattern.ResponseChannel)
+            activeActionCueText.text = BuildProjectedActionKeyHint(snapshot.Pattern)
                 + " · " + BuildActiveActionResponseLabel(snapshot.Pattern);
             activeActionCueText.fontSize = 55;
             activeActionCueText.alignment = TextAnchor.MiddleLeft;
@@ -49833,6 +49920,13 @@ namespace GreedLast
                 case GreedLastRunChannel.Right: return "→";
                 default: return string.Empty;
             }
+        }
+
+        private static string BuildProjectedActionKeyHint(GreedLastPatternModel pattern)
+        {
+            if (!Application.isMobilePlatform && pattern.AvoidanceType == GreedLastAvoidanceType.Jump
+                && pattern.ResponseChannel == GreedLastRunChannel.Center) return "↑";
+            return BuildProjectedTrapInputHint(pattern.ResponseChannel);
         }
 
         private static string BuildActiveActionCueInputHintForMode(GreedLastPatternModel pattern, bool devToolsEnabled)

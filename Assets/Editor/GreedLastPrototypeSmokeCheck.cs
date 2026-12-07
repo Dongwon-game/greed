@@ -1400,6 +1400,7 @@ namespace GreedLast.Editor
             Require(Mathf.Approximately(cleanSnapshot.Distance, distanceAtChoice), "Distance must stop while a route choice is open.");
             Require(Mathf.Approximately(cleanSnapshot.FocusStateRemainingSeconds, focusTimeAtChoice), "Focus time must stop while a route choice is open.");
             VerifySegmentDrivenNodeRecommendation(cleanNow + 32f);
+            VerifyContinuousFork(cleanNow + 100f);
 
             var practiceCore = new GreedLastRunCore();
             GreedLastRunSnapshot practiceSnapshot = default;
@@ -1962,8 +1963,9 @@ namespace GreedLast.Editor
                     "Practice must keep the jump, slide, twist avoidance learning order in structured pattern data.");
                 string practiceStepTitle = InvokeRuntimeUiLabel("BuildPracticeStepTitle", practiceSnapshot, false);
                 string keyboardTitle = InvokeRuntimeUiLabel("BuildPracticeStepTitle", practiceSnapshot, true);
+                string expectedPcKey = i == 0 ? "↑" : GreedLastPlayerInputPolicy.ChannelKeyHint((int)expectedPracticeInputs[i] - 1);
                 Require(practiceSnapshot.Pattern.ResponseChannel == expectedPracticeInputs[i]
-                    && keyboardTitle.Contains(" · " + GreedLastPlayerInputPolicy.ChannelKeyHint((int)expectedPracticeInputs[i] - 1) + " · ", StringComparison.Ordinal)
+                    && keyboardTitle.Contains(" · " + expectedPcKey + " · ", StringComparison.Ordinal)
                     && keyboardTitle.Contains(expectedPracticeResponses[i], StringComparison.Ordinal)
                     && !keyboardTitle.Contains("→" + expectedPracticeSymbols[i], StringComparison.Ordinal),
                     "The PC practice title must identify the actual lane key separately from the action.");
@@ -15492,6 +15494,92 @@ namespace GreedLast.Editor
             Require(snapshot.StartCountdownActive && snapshot.ChapterIndex == 2, context + " must prepare chapter two.");
             StartBufferedPattern(core, ref snapshot, ref clock);
             Require(snapshot.ActivePattern && snapshot.ChapterIndex == 2, context + " must start chapter two with its selected route.");
+        }
+
+        private static void VerifyContinuousFork(float clock)
+        {
+            var core = new GreedLastRunCore();
+            GreedLastRunSnapshot run = default;
+            core.SnapshotChanged += value => run = value;
+            core.ConfigureContinuousFork(true);
+            core.Enter("continuous PC fork", refillRun: false);
+            core.HandleInput(GreedLastRunChannel.Right, clock);
+            StartBufferedPattern(core, ref run, ref clock);
+            string[] routes = { "안정 루트", "변주 루트", "압박 루트" };
+            string[] gifts = { "생존 축", "집중 축", "연쇄 축" };
+            for (int chapter = 1; chapter <= 3; chapter++)
+            {
+                ResolveExactBundle(core, ref run, ref clock, "continuous fork chapter " + chapter);
+                Require(run.ForkApproachActive && run.ChoiceKind == GreedLastChoiceKind.Node
+                    && run.AutoFlow && !run.ActivePattern && !run.CountdownActive
+                    && run.ForkChannel == GreedLastRunChannel.Center && run.ForkProgress == 0f,
+                    "A chapter must show the upcoming fork before reaching it and keep running.");
+                float startDistance = run.Distance;
+                float endsAt = clock + GreedLastRunCore.ForkApproachSeconds;
+                if (chapter == 1)
+                {
+                    core.HandleInput(GreedLastRunChannel.Right, clock += 0.1f);
+                    core.HandleInput(GreedLastRunChannel.Left, clock += 0.1f);
+                    core.Tick(clock += 0.2f);
+                    Require(run.ForkChannel == GreedLastRunChannel.Left && run.ForkProgress > 0f && run.Distance > startDistance,
+                        "The player must be able to re-steer while approaching the fork.");
+                    GreedLastRunSnapshot beforePause = run;
+                    float pausedAt = clock;
+                    core.TogglePause(clock);
+                    core.Tick(clock += 3f);
+                    Require(run.Paused && run.ForkProgress == beforePause.ForkProgress && run.Distance == beforePause.Distance,
+                        "A paused fork must hold its progress and distance.");
+                    core.TogglePause(clock);
+                    core.Tick(clock += 2f);
+                    Require(!run.Paused && Mathf.Abs(run.ForkProgress - beforePause.ForkProgress) < 0.001f,
+                        "Resuming must restore the remaining fork approach.");
+                    endsAt += clock - pausedAt;
+                    core.HandleInput(GreedLastRunChannel.Right, clock = endsAt - 0.25f);
+                    Require(run.ForkChannel == GreedLastRunChannel.Left
+                        && run.ForkProgress > GreedLastRunCore.ForkSteeringProgress,
+                        "Steering must lock before traversing the chosen route.");
+                }
+                else if (chapter == 3)
+                {
+                    core.HandleInput(GreedLastRunChannel.Right, clock += 0.2f);
+                }
+
+                core.Tick(clock = endsAt - 0.05f);
+                Require(run.ForkApproachActive && run.ChapterIndex == chapter
+                    && run.SurvivalGiftStacks + run.FocusGiftStacks + run.ChainGiftStacks == chapter - 1,
+                    "The next chapter and reward must wait for the physical crossing.");
+                core.Tick(clock = endsAt + 0.05f);
+                Require(!run.ForkApproachActive && !run.CountdownActive
+                    && run.ChoiceKind == (chapter == 2 ? GreedLastChoiceKind.Relic : GreedLastChoiceKind.None)
+                    && run.ActiveRouteProfile == routes[chapter - 1] && run.JudgementText.Contains(gifts[chapter - 1], StringComparison.Ordinal)
+                    && run.SurvivalGiftStacks == 1 && run.FocusGiftStacks == (chapter >= 2 ? 1 : 0)
+                    && run.ChainGiftStacks == (chapter == 3 ? 1 : 0)
+                    && Mathf.Abs(run.Distance - startDistance - GreedLastRunCore.ForkApproachSeconds
+                        * GreedLastRunCore.RunSpeedMetersPerSecond) < 0.02f,
+                    "The fork must advance at normal speed and award exactly the route's gift without a second prompt.");
+
+                if (chapter == 2)
+                {
+                    core.HandleInput(GreedLastRunChannel.Right, clock += 0.1f);
+                    StartBufferedPattern(core, ref run, ref clock);
+                }
+                else
+                {
+                    core.Tick(clock += 2f);
+                }
+                Require(run.ChapterIndex == chapter + 1 && run.ActivePattern,
+                    "Normal patterns must resume after crossing or choosing the mid-run relic.");
+            }
+
+            ResolveExactBundle(core, ref run, ref clock, "continuous fork chapter four");
+            StartBufferedPattern(core, ref run, ref clock);
+            ResolveExactBundle(core, ref run, ref clock, "continuous fork escape");
+            GreedLastRunRecord record = core.CreateRunRecord();
+            Require(record.IsValid && run.SuccessCount == GreedLastRunCore.NormalCoursePatternCount
+                && record.StartGift == "고점 본능" && record.PrimaryGift == gifts[2] && record.Relic == "파라오의 각인"
+                && record.ChoiceSummary.Contains(gifts[0], StringComparison.Ordinal)
+                && record.ChoiceSummary.Contains(gifts[1], StringComparison.Ordinal),
+                "All authored traps and the saved start, route gifts, and relic must survive the continuous forks.");
         }
 
         private static void VerifySegmentDrivenNodeRecommendation(float now)
