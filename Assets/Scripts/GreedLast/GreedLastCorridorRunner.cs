@@ -36,6 +36,7 @@ namespace GreedLast
         private readonly Transform sashTop, sashEnd;
 
         internal bool HasGroundShadow => shadow != null;
+        internal float LiftAboveGround => Mathf.Max(0f, root.localPosition.y);
 
         internal static GreedLastCorridorRunner Create(Transform stage, Texture2D contactShadow)
         {

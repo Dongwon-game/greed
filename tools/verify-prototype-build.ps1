@@ -218,6 +218,40 @@ function Assert-ScreenFrameGate {
     }
 }
 
+function Assert-RunInputRoutes {
+    param($Methods)
+    $routes = [ordered]@{
+        HandleRunChannelInput = 'Ldarg_0,Ldarg_1,Ldc_I4_0,Call,Ret'
+        HandleKeyboardJumpInput = 'Ldarg_0,Ldc_I4_2,Ldc_I4_1,Call,Ret'
+    }
+    foreach ($name in $routes.Keys) {
+        $method = @($Methods | Where-Object Name -CEQ $name)
+        if ($method.Count -ne 1) { throw "Run input route missing: $name" }
+        $instructions = @($method[0].Body.Instructions)
+        $codes = @($instructions | ForEach-Object { $_.OpCode.Code.ToString() })
+        if (($codes -join ',') -cne $routes[$name] -or
+            ($instructions | Where-Object { $_.OpCode.Code.ToString() -eq 'Call' }).Operand.FullName -cne
+                'System.Void GreedLast.GreedLastApp::HandleRunInput(GreedLast.GreedLastRunChannel,System.Boolean)') {
+            throw "Run input must enter the common guarded command: $name"
+        }
+    }
+
+    $keyboard = @($Methods | Where-Object Name -CEQ 'TryHandleLaneKeyboardInput')
+    if ($keyboard.Count -ne 1) { throw 'Live keyboard routing missing.' }
+    $instructions = @($keyboard[0].Body.Instructions)
+    $upKeys = @(for ($i = 1; $i -lt $instructions.Count; $i++) {
+        if ($instructions[$i].OpCode.Code.ToString() -eq 'Call' -and
+            $instructions[$i].Operand.FullName -ceq 'System.Boolean UnityEngine.Input::GetKeyDown(UnityEngine.KeyCode)' -and
+            $instructions[$i - 1].Operand -eq 273) { $instructions[$i] }
+    })
+    $jumps = @($instructions | Where-Object { $_.OpCode.Code.ToString() -eq 'Call' -and
+        $_.Operand.FullName -ceq 'System.Void GreedLast.GreedLastApp::HandleKeyboardJumpInput()' })
+    if ($upKeys.Count -ne 1 -or $jumps.Count -ne 1 -or
+        [Array]::IndexOf($instructions, $upKeys[0]) -ge [Array]::IndexOf($instructions, $jumps[0])) {
+        throw 'The live Up Arrow check must lead to the guarded jump command.'
+    }
+}
+
 function Assert-MenuWheelFrameGuard {
     param($Methods)
     $scroll = @($Methods | Where-Object { $_.Name -ceq 'OnScroll' })
@@ -414,9 +448,10 @@ try {
     $screenPolicies = @($appMethods | Where-Object { $_.Name -ceq 'get_HasUnpresentedScreenTransition' })
     if ($screenPolicies.Count -ne 1) { throw 'Release screen transition policy missing; this is not the current input-protected build.' }
     Assert-ScreenFramePolicy $screenPolicies[0]
-    $screenCallers = @($appMethods | Where-Object { $_.Name -in @('TryHandlePrimaryKeyboardCommand', 'TryHandlePauseOrBackKeyboardInput', 'HandleRunChannelInput') })
+    $screenCallers = @($appMethods | Where-Object { $_.Name -in @('TryHandlePrimaryKeyboardCommand', 'TryHandlePauseOrBackKeyboardInput', 'HandleRunInput') })
     if ($screenCallers.Count -ne 3) { throw 'Screen transition command surface changed.' }
     foreach ($method in $screenCallers) { Assert-ScreenFrameGate $method }
+    Assert-RunInputRoutes $appMethods
     Assert-ScreenHandlerLifetime $appMethods
 }
 finally { $assembly.Dispose() }

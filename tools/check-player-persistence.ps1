@@ -851,14 +851,14 @@ try {
             })
         }
         if ($captureFirstUse) {
-            $expected = 'infinite-first-trap-far,infinite-first-trap-near,infinite-first-trap-contact,' +
+            $expected = 'infinite-left-rotation-far,infinite-left-rotation-near,infinite-left-rotation-contact,' +
                 'infinite-center-trap-far,infinite-center-trap-near,infinite-center-trap-contact,' +
                 'infinite-right-rotation-far,infinite-right-rotation-near,infinite-right-rotation-contact'
             if (($result.frames.name -join ',') -cne $expected -or
                 @($result.frames[0..2] | Where-Object { $_.channel -cne 'Left' }).Count -ne 0 -or
                 @($result.frames[3..5] | Where-Object { $_.channel -cne 'Center' }).Count -ne 0 -or
                 @($result.frames[6..8] | Where-Object { $_.channel -cne 'Right' }).Count -ne 0) {
-                throw 'The infinite start must render left rotation, center and right rotation through exact input.'
+                throw 'The live infinite run must render left rotation, a central overhead trap and right rotation through exact input.'
             }
             if (@($result.frames[0..2] | Where-Object { $_.actionCue -cne '← · 좌회전' }).Count -ne 0 -or
                 @($result.frames[3..5] | Where-Object { $_.actionCue -cne '↓ · 숙이기' }).Count -ne 0 -or

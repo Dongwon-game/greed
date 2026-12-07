@@ -1123,13 +1123,16 @@ namespace GreedLast.PlayerChecks
                     {
                         var infiniteFrames = new List<Frame>();
                         var rotations = new List<RotationRecovery>();
-                        Require(GreedLastRunCore.IsRotationPattern(RunState().Pattern),
-                            "The first infinite trap must be a rotation approach.");
-                        yield return CaptureTrapApproach("infinite-first-trap", infiniteFrames, farSettleSeconds: 0f,
+                        yield return DriveCourse(untilChannel: GreedLastRunChannel.Left, requireRotation: true);
+                        Require(RunState().ActivePattern && RunState().Pattern.Channel == GreedLastRunChannel.Left
+                            && GreedLastRunCore.IsRotationPattern(RunState().Pattern),
+                            "The live infinite run must reach a left rotation without a development shortcut.");
+                        yield return CaptureTrapApproach("infinite-left-rotation", infiniteFrames, farSettleSeconds: 0f,
                             rotations: rotations);
-                        yield return DriveCourse(untilChannel: GreedLastRunChannel.Center);
-                        Require(RunState().ActivePattern && RunState().Pattern.Channel == GreedLastRunChannel.Center,
-                            "A live central trap is required for the infinite progress overlay comparison.");
+                        yield return DriveCourse(untilAvoidance: GreedLastAvoidanceType.Slide);
+                        Require(RunState().ActivePattern && RunState().Pattern.Channel == GreedLastRunChannel.Center
+                            && RunState().Pattern.AvoidanceType == GreedLastAvoidanceType.Slide,
+                            "A live overhead trap is required for the infinite progress overlay and down-arrow comparison.");
                         yield return CaptureTrapApproach("infinite-center-trap", infiniteFrames);
                         yield return DriveCourse(untilChannel: GreedLastRunChannel.Right, requireRotation: true);
                         Require(RunState().ActivePattern && RunState().Pattern.Channel == GreedLastRunChannel.Right

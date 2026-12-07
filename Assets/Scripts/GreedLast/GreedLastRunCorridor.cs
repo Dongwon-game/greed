@@ -291,7 +291,9 @@ namespace GreedLast
             camera.fieldOfView = nextFieldOfView;
             Vector3 composeOffset = view * Vector3.left * (compositionBlend * Mathf.Min(1.3f, camera.aspect * 0.82f));
             camera.transform.localPosition = eye + Vector3.up * Mathf.Lerp(CameraHeight, 1.69f, compositionBlend) + composeOffset;
-            camera.transform.localRotation = view * Quaternion.Euler(Mathf.Lerp(8.1f, 6.7f, compositionBlend), 0f, -roll);
+            float lift = runnerModel != null ? runnerModel.LiftAboveGround : 0f;
+            float airAim = Mathf.SmoothStep(0f, 3.5f, lift / 0.74f);
+            camera.transform.localRotation = view * Quaternion.Euler(Mathf.Lerp(8.1f, 6.7f, compositionBlend) - airAim, 0f, -roll);
             sky.localPosition = new Vector3(-6f * Mathf.Sin(view.eulerAngles.y * Mathf.Deg2Rad), 0f, 65f);
             sky.localRotation = Quaternion.Euler(0f, 0f, roll);
             RunnerGroundViewport = camera.WorldToViewportPoint(stage.transform.TransformPoint(runner.Position));
@@ -421,10 +423,16 @@ namespace GreedLast
                 changed = true;
             }
 
-            // The core clock also freezes this approach during a pause or resume countdown.
+            // Join the approach and branch at a shared forward velocity. The core clock
+            // freezes both segments during a pause or resume countdown.
+            float cruiseSlope = GreedLastRunCore.RunSpeedMetersPerSecond * GreedLastRunCore.ForkApproachSeconds;
+            float approachDistance = forkStart - movingForkEntryDistance;
+            float joinSlope = Mathf.Min(approachDistance / steerEnd, ModuleLength / (1f - steerEnd));
             forkTravelDistance = progress < steerEnd
-                ? Mathf.Lerp(movingForkEntryDistance, forkStart, progress / steerEnd)
-                : Mathf.Lerp(forkStart, forkStart + ModuleLength, Mathf.InverseLerp(steerEnd, 1f, progress));
+                ? movingForkEntryDistance + SampleForkSegment(approachDistance, progress / steerEnd,
+                    cruiseSlope * steerEnd, joinSlope * steerEnd)
+                : forkStart + SampleForkSegment(ModuleLength, Mathf.InverseLerp(steerEnd, 1f, progress),
+                    joinSlope * (1f - steerEnd), cruiseSlope * (1f - steerEnd));
             forkDistanceOffset = forkTravelDistance - courseDistance;
             bool preview = run.ForkApproachActive && progress < steerEnd;
             bool crossing = run.ForkApproachActive && !preview;
@@ -434,6 +442,13 @@ namespace GreedLast
             movingForkInFlight = run.ForkApproachActive;
             UpdateForkPassages();
             return changed;
+        }
+
+        private static float SampleForkSegment(float length, float t, float startSpeed, float endSpeed)
+        {
+            float remaining = 1f - t;
+            return length * t * t * (3f - 2f * t)
+                + startSpeed * t * remaining * remaining - endSpeed * t * t * remaining;
         }
 
         private void UpdateForkPassages()
