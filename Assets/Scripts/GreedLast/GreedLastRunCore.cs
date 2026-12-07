@@ -537,7 +537,8 @@ namespace GreedLast
             bool reviewTargetScopeCompleted = true,
             bool forkApproachActive = false,
             float forkProgress = 0f,
-            GreedLastRunChannel forkChannel = GreedLastRunChannel.Center)
+            GreedLastRunChannel forkChannel = GreedLastRunChannel.Center,
+            float forkEntranceDistance = 0f)
         {
             Pattern = pattern;
             LastJudgedPattern = lastJudgedPattern;
@@ -661,6 +662,7 @@ namespace GreedLast
             ForkApproachActive = forkApproachActive;
             ForkProgress = Mathf.Clamp01(forkProgress);
             ForkChannel = forkChannel;
+            ForkEntranceDistance = forkEntranceDistance;
         }
 
         public GreedLastPatternModel Pattern { get; }
@@ -742,6 +744,8 @@ namespace GreedLast
         public string ChoiceRight { get; }
         public bool ChoiceActive => Phase == GreedLastRunPhase.ChoiceSelecting;
         public bool ForkApproachActive { get; }
+        public bool ForkSteeringOpen => ForkApproachActive && Distance < ForkEntranceDistance;
+        public float ForkEntranceDistance { get; }
         public float ForkProgress { get; }
         public GreedLastRunChannel ForkChannel { get; }
         public bool CoreRetrieved { get; }
@@ -814,8 +818,8 @@ namespace GreedLast
         private const float InfiniteBaseGapSeconds = 0.68f;
         private const float InfiniteThreatRiseBreatherSeconds = 0.45f;
         public const float RunSpeedMetersPerSecond = 4.2f;
-        public const float ForkApproachSeconds = 2f;
-        public const float ForkSteeringProgress = 0.45f;
+        internal const float ForkPassageLengthMeters = 8f;
+        private const float ForkMinimumApproachMeters = 3.8f;
         private const float MinInputTimingOffsetSeconds = -0.2f;
         private const float MaxInputTimingOffsetSeconds = 0.2f;
         private const int ShortSectionPatterns = 3;
@@ -984,7 +988,8 @@ namespace GreedLast
         private GreedLastRunPhase phase;
         private GreedLastChoiceKind choiceKind;
         private bool continuousForkEnabled;
-        private float forkEndsAt;
+        private float forkStartDistance;
+        private float forkEntranceDistance;
         private GreedLastRunChannel forkChannel = GreedLastRunChannel.Center;
         private bool coreRetrieved;
         private bool escapeSucceeded;
@@ -1062,6 +1067,7 @@ namespace GreedLast
         private bool CanAutoStartPattern => phase == GreedLastRunPhase.RunPlaying || phase == GreedLastRunPhase.EscapeRunning;
         private bool ForkApproachActive => continuousForkEnabled
             && phase == GreedLastRunPhase.ChoiceSelecting && choiceKind == GreedLastChoiceKind.Node;
+        private float ForkExitDistance => forkEntranceDistance + ForkPassageLengthMeters;
 
         public void ConfigureContinuousFork(bool enabled)
         {
@@ -1723,7 +1729,7 @@ namespace GreedLast
 
             if (ForkApproachActive)
             {
-                if (now >= forkEndsAt) CompleteFork(now);
+                if (distance >= ForkExitDistance) CompleteFork(now);
                 else Publish(now, reuseTimingProfile: true);
                 return;
             }
@@ -1776,12 +1782,18 @@ namespace GreedLast
         private void AdvanceRunTime(float now)
         {
             // Apply gameplay time once, before an input changes rewards or ends the run.
-            float moveUntil = ForkApproachActive ? Mathf.Min(now, forkEndsAt) : now;
-            float deltaTime = Mathf.Max(0f, moveUntil - Mathf.Max(lastTickAt, runTimeAdvancedAt));
+            float deltaTime = Mathf.Max(0f, now - Mathf.Max(lastTickAt, runTimeAdvancedAt));
             runTimeAdvancedAt = now;
             if (paused || startCountdownActive || stopped || (!CanAutoStartPattern && !ForkApproachActive))
                 return;
-            distance += deltaTime * RunSpeedMetersPerSecond;
+
+            float nextDistance = distance + deltaTime * RunSpeedMetersPerSecond;
+            if (ForkApproachActive && nextDistance >= ForkExitDistance)
+            {
+                deltaTime = (ForkExitDistance - distance) / RunSpeedMetersPerSecond;
+                nextDistance = ForkExitDistance;
+            }
+            distance = nextDistance;
             if (focusStateRemainingSeconds <= 0f) return;
             float previous = focusStateRemainingSeconds;
             focusStateRemainingSeconds = Mathf.Max(0f, previous - deltaTime);
@@ -1974,13 +1986,13 @@ namespace GreedLast
             if (ForkApproachActive)
             {
                 AdvanceRunTime(now);
-                if (now >= forkEndsAt)
+                if (distance >= ForkExitDistance)
                 {
                     CompleteFork(now);
                     return;
                 }
 
-                if (channel != GreedLastRunChannel.None && BuildForkProgress(now) < ForkSteeringProgress)
+                if (channel != GreedLastRunChannel.None && distance < forkEntranceDistance)
                 {
                     forkChannel = channel;
                 }
@@ -2317,11 +2329,6 @@ namespace GreedLast
             if (startCountdownActive)
             {
                 startCountdownEndsAt += pauseDuration;
-            }
-
-            if (ForkApproachActive)
-            {
-                forkEndsAt += pauseDuration;
             }
 
             paused = false;
@@ -4302,8 +4309,6 @@ namespace GreedLast
             }
         }
 
-        private float BuildForkProgress(float now) => 1f - (forkEndsAt - now) / ForkApproachSeconds;
-
         private void CompleteFork(float now)
         {
             string route = forkChannel == GreedLastRunChannel.Left
@@ -5186,7 +5191,9 @@ namespace GreedLast
                     choicePrompt = "앞에 갈림길";
                     judgementText = "앞에 갈림길 - 달리면서 갈 방향을 고르세요.";
                     forkChannel = GreedLastRunChannel.Center;
-                    forkEndsAt = now + ForkApproachSeconds;
+                    forkStartDistance = distance;
+                    forkEntranceDistance = Mathf.Ceil((distance + ForkMinimumApproachMeters) / ForkPassageLengthMeters)
+                        * ForkPassageLengthMeters;
                     autoFlow = true;
                 }
                 judgementText += (string.IsNullOrEmpty(precisionPayoffText) ? string.Empty : "\n" + precisionPayoffText)
@@ -7114,8 +7121,9 @@ namespace GreedLast
                 reviewProgress,
                 reviewCompleted,
                 ForkApproachActive,
-                ForkApproachActive ? BuildForkProgress(now) : 0f,
-                forkChannel));
+                ForkApproachActive ? Mathf.InverseLerp(forkStartDistance, ForkExitDistance, distance) : 0f,
+                forkChannel,
+                ForkApproachActive ? forkEntranceDistance : 0f));
         }
 
         private string GetPublishedTimingProfileText(bool reuse)

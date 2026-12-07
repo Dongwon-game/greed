@@ -125,9 +125,9 @@ namespace GreedLast.PlayerChecks
             public int chapter, successes, misses;
             public bool paused, resumeCountdown, worldTrapVisible, timingBoardVisible, runnerInScene, practiceResultVisible;
             public bool corePickupVisible;
-            public bool trapTelegraphVisible, forkApproach, forkSignsVisible;
+            public bool trapTelegraphVisible, forkApproach, forkSteeringOpen, forkSignsVisible;
             public string pattern, runPhase, choice, avoidance, channel, forkChannel;
-            public float forkProgress, forkLateralOffset;
+            public float forkProgress, forkEntranceDistance, forkLateralOffset;
         }
 
         [Serializable]
@@ -169,7 +169,8 @@ namespace GreedLast.PlayerChecks
             public int chapter, focusGained, survivalGained, chainGained;
             public string channel, route, gift, nextPhase, nextChoice, input;
             public float distanceGained, cameraDistanceGained, lateralOffset, steeringProgress, rejectedProgress;
-            public bool freshCountdown, lateSteeringRejected;
+            public float entranceDistance, steeringDistance, committedDistance, arrivalDistance, maxCameraDistanceError;
+            public bool freshCountdown, earlySteeringOpen, lateSteeringLocked, lateSteeringRejected;
         }
 
         [Serializable]
@@ -2269,9 +2270,11 @@ namespace GreedLast.PlayerChecks
                     runPhase = run.Phase.ToString(),
                     choice = run.ChoiceKind.ToString(),
                     forkApproach = run.ForkApproachActive,
+                    forkSteeringOpen = run.ForkSteeringOpen,
                     forkSignsVisible = run.ForkApproachActive && corridor.RouteChoiceVisible,
                     forkChannel = run.ForkApproachActive ? run.ForkChannel.ToString() : string.Empty,
                     forkProgress = run.ForkProgress,
+                    forkEntranceDistance = run.ForkEntranceDistance,
                     forkLateralOffset = run.ForkApproachActive ? corridor.MeasureForkLateralOffset() : 0f,
                     chapter = run.ChapterIndex,
                     successes = run.SuccessCount,
@@ -2373,7 +2376,7 @@ namespace GreedLast.PlayerChecks
                 result.normalActiveSeconds = cleared.ActiveRunSeconds;
                 Require(cleared.CoreRetrieved && cleared.EscapeSucceeded
                     && cleared.SuccessCount == GreedLastRunCore.NormalCoursePatternCount && cleared.MissCount == 0
-                    && result.normalActiveSeconds >= 55f && result.normalActiveSeconds <= 72f,
+                    && result.normalActiveSeconds >= 55f && result.normalActiveSeconds <= 75f,
                     $"The full normal course must clear all traps in about one active minute; actual={result.normalActiveSeconds:F2}s.");
                 yield return HoldRunFilm(film, 1.5);
                 clip.Save("normal-run");
@@ -3536,9 +3539,18 @@ namespace GreedLast.PlayerChecks
             var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
             var corridor = Read<GreedLastRunCorridor>(ui, "runCorridor");
             float cameraStart = Read<float>(corridor, "renderedDistance");
-            Require(started.AutoFlow && !started.CountdownActive && !started.ActivePattern,
+            float maxCameraError = Mathf.Abs(cameraStart - started.Distance);
+            GreedLastRunSnapshot SampleFork()
+            {
+                GreedLastRunSnapshot run = RunState();
+                maxCameraError = Mathf.Max(maxCameraError,
+                    Mathf.Abs(Read<float>(corridor, "renderedDistance") - run.Distance));
+                return run;
+            }
+            Require(started.AutoFlow && started.ForkSteeringOpen && started.Distance < started.ForkEntranceDistance
+                && !started.CountdownActive && !started.ActivePattern,
                 "A live fork must open while the run moves between obstacles.");
-            yield return WaitFor(() => !RunState().ForkApproachActive || RunState().ForkProgress >= 0.10f,
+            yield return WaitFor(() => SampleFork().ForkProgress >= 0.10f || !RunState().ForkApproachActive,
                 settleFrame: false, film: film);
 
             GreedLastRunChannel selected = started.ChapterIndex == 1 ? GreedLastRunChannel.Left
@@ -3560,25 +3572,28 @@ namespace GreedLast.PlayerChecks
                     Require(RunState().ForkChannel == GreedLastRunChannel.Right,
                         "The approach must permit changing lanes before steering locks.");
                     float nextSteering = Time.realtimeSinceStartup + 0.08f;
+                    yield return null;
                     yield return WaitFor(() => Time.realtimeSinceStartup >= nextSteering,
                         settleFrame: false, film: film);
                 }
                 Call(app, "HandleRunChannelInput", selected);
             }
             GreedLastRunSnapshot steered = RunState();
-            Require(steered.ForkApproachActive && steered.ForkProgress < GreedLastRunCore.ForkSteeringProgress
+            Require(steered.ForkApproachActive && steered.ForkSteeringOpen && steered.Distance < started.ForkEntranceDistance
                 && steered.ForkChannel == selected && steered.Distance > started.Distance,
                 "Input must steer the runner while its course distance advances.");
-            yield return WaitFor(() => !RunState().ForkApproachActive || RunState().ForkProgress >= 0.65f,
+            yield return null;
+            yield return WaitFor(() => SampleFork().ForkProgress >= 0.65f || !RunState().ForkApproachActive,
                 settleFrame: false, film: film);
             GreedLastRunSnapshot committed = RunState();
-            Require(committed.ForkApproachActive && committed.Distance > steered.Distance
+            Require(committed.ForkApproachActive && !committed.ForkSteeringOpen
+                && committed.Distance >= started.ForkEntranceDistance
                 && committed.FocusGiftStacks == started.FocusGiftStacks && committed.SurvivalGiftStacks == started.SurvivalGiftStacks
                 && committed.ChainGiftStacks == started.ChainGiftStacks,
                 "The runner must keep moving through the committed exit before earning its gift.");
             Call(app, "HandleRunChannelInput", selected == GreedLastRunChannel.Right ? GreedLastRunChannel.Left : GreedLastRunChannel.Right);
             bool lateSteeringRejected = RunState().ForkChannel == selected;
-            yield return WaitFor(() => !RunState().ForkApproachActive, settleFrame: false, film: film);
+            yield return WaitFor(() => !SampleFork().ForkApproachActive, settleFrame: false, film: film);
 
             GreedLastRunSnapshot arrived = RunState();
             string gift = GreedLastRunCore.GetForkGift(selected);
@@ -3596,15 +3611,20 @@ namespace GreedLast.PlayerChecks
                 cameraDistanceGained = Read<float>(corridor, "renderedDistance") - cameraStart,
                 lateralOffset = corridor.MeasureForkLateralOffset(),
                 steeringProgress = steered.ForkProgress, rejectedProgress = committed.ForkProgress,
-                freshCountdown = arrived.CountdownActive, lateSteeringRejected = lateSteeringRejected
+                entranceDistance = started.ForkEntranceDistance, steeringDistance = steered.Distance,
+                committedDistance = committed.Distance, arrivalDistance = arrived.Distance, maxCameraDistanceError = maxCameraError,
+                freshCountdown = arrived.CountdownActive, earlySteeringOpen = steered.ForkSteeringOpen,
+                lateSteeringLocked = !committed.ForkSteeringOpen, lateSteeringRejected = lateSteeringRejected
             };
             result.liveForkBoundaries = (result.liveForkBoundaries ?? Array.Empty<LiveForkBoundary>()).Append(receipt).ToArray();
             bool relic = started.ChapterIndex == 2;
-            Require(lateSteeringRejected && receipt.distanceGained >= 7f && receipt.cameraDistanceGained >= 7f
+            Require(lateSteeringRejected && receipt.distanceGained >= 10f && receipt.maxCameraDistanceError <= 0.025f
+                && Mathf.Abs(arrived.Distance - started.ForkEntranceDistance - 8f) <= 0.1f
                 && (selected == GreedLastRunChannel.Left ? receipt.lateralOffset < -7.5f
                     : selected == GreedLastRunChannel.Right ? receipt.lateralOffset > 7.5f : Mathf.Abs(receipt.lateralOffset) < 0.5f),
                 $"The camera and runner must advance into the committed exit: chapter {started.ChapterIndex}, "
-                + $"run +{receipt.distanceGained:F2}m, camera +{receipt.cameraDistanceGained:F2}m, lateral {receipt.lateralOffset:F2}m.");
+                + $"run +{receipt.distanceGained:F2}m, camera +{receipt.cameraDistanceGained:F2}m, "
+                + $"maximum camera distance error {receipt.maxCameraDistanceError:F3}m, lateral {receipt.lateralOffset:F2}m.");
             Require(!arrived.CountdownActive && arrived.ActiveRouteProfile == route
                 && arrived.JudgementText.Contains(gift + " 획득", StringComparison.Ordinal)
                 && receipt.focusGained == (selected == GreedLastRunChannel.Center ? 1 : 0)

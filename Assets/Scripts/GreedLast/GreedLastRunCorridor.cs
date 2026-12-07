@@ -7,7 +7,7 @@ namespace GreedLast
 {
     internal sealed class GreedLastRunCorridor : IDisposable
     {
-        private const float ModuleLength = 8f;
+        private const float ModuleLength = GreedLastRunCore.ForkPassageLengthMeters;
         private const float CameraHeight = 1.48f;
         private const float CameraFollowDistance = 2.78f;
         private const float ChaseFieldOfView = 56f;
@@ -73,7 +73,6 @@ namespace GreedLast
         private float previousCourseDistance = -1f;
         private float forkDistanceOffset;
         private float forkTravelDistance;
-        private float movingForkEntryDistance;
         private bool movingForkInFlight;
 
         internal Texture Texture => target;
@@ -341,7 +340,6 @@ namespace GreedLast
             forkExit = -1;
             forkDistanceOffset = 0f;
             forkTravelDistance = 0f;
-            movingForkEntryDistance = 0f;
             movingForkInFlight = false;
             RouteChoiceVisible = RouteTraversalActive = false;
             foreach (Transform sleeve in forkExitSleeves)
@@ -400,8 +398,7 @@ namespace GreedLast
             if (!movingForkInFlight)
             {
                 movingForkInFlight = true;
-                movingForkEntryDistance = Mathf.Max(courseDistance + forkDistanceOffset, renderedDistance);
-                forkModule = Mathf.CeilToInt((movingForkEntryDistance + 3.2f) / ModuleLength);
+                forkModule = Mathf.RoundToInt(run.ForkEntranceDistance / ModuleLength);
                 forkChapter = run.ChapterIndex;
                 forkExit = -1;
             }
@@ -413,28 +410,18 @@ namespace GreedLast
                 return true;
             }
 
-            float progress = run.ForkApproachActive ? run.ForkProgress : 1f;
             float forkStart = forkModule * ModuleLength;
-            float steerEnd = GreedLastRunCore.ForkSteeringProgress;
-            if (progress >= steerEnd && forkExit < 0)
+            bool preview = run.ForkSteeringOpen;
+            if (!preview && forkExit < 0)
             {
                 forkExit = Mathf.Clamp((int)run.ForkChannel - (int)GreedLastRunChannel.Left, 0, 2);
                 route.AddFork(forkStart, ForkExitX(forkExit));
                 changed = true;
             }
 
-            // Join the approach and branch at a shared forward velocity. The core clock
-            // freezes both segments during a pause or resume countdown.
-            float cruiseSlope = GreedLastRunCore.RunSpeedMetersPerSecond * GreedLastRunCore.ForkApproachSeconds;
-            float approachDistance = forkStart - movingForkEntryDistance;
-            float joinSlope = Mathf.Min(approachDistance / steerEnd, ModuleLength / (1f - steerEnd));
-            forkTravelDistance = progress < steerEnd
-                ? movingForkEntryDistance + SampleForkSegment(approachDistance, progress / steerEnd,
-                    cruiseSlope * steerEnd, joinSlope * steerEnd)
-                : forkStart + SampleForkSegment(ModuleLength, Mathf.InverseLerp(steerEnd, 1f, progress),
-                    joinSlope * (1f - steerEnd), cruiseSlope * (1f - steerEnd));
-            forkDistanceOffset = forkTravelDistance - courseDistance;
-            bool preview = run.ForkApproachActive && progress < steerEnd;
+            // Keep the runner and camera on the same forward distance as the game.
+            // The fork length is already included in the live course clock.
+            forkTravelDistance = courseDistance + forkDistanceOffset;
             bool crossing = run.ForkApproachActive && !preview;
             changed |= RouteChoiceVisible != preview || RouteTraversalActive != crossing;
             RouteChoiceVisible = preview;
@@ -442,13 +429,6 @@ namespace GreedLast
             movingForkInFlight = run.ForkApproachActive;
             UpdateForkPassages();
             return changed;
-        }
-
-        private static float SampleForkSegment(float length, float t, float startSpeed, float endSpeed)
-        {
-            float remaining = 1f - t;
-            return length * t * t * (3f - 2f * t)
-                + startSpeed * t * remaining * remaining - endSpeed * t * t * remaining;
         }
 
         private void UpdateForkPassages()

@@ -675,8 +675,10 @@ try {
                     $fork.route -cne $expectedFork.Route -or $fork.gift -cne $expectedFork.Gift -or $fork.input -cne $expectedFork.Input -or
                     $fork.nextPhase -cne $expectedFork.NextPhase -or $fork.nextChoice -cne $expectedFork.NextChoice -or
                     (@($fork.focusGained, $fork.survivalGained, $fork.chainGained) -join ',') -cne $expectedFork.Stacks -or
-                    $fork.freshCountdown -or !$fork.lateSteeringRejected -or $fork.steeringProgress -ge 0.45 -or $fork.rejectedProgress -lt 0.65 -or
-                    $fork.distanceGained -lt 7 -or $fork.cameraDistanceGained -lt 7 -or
+                    $fork.freshCountdown -or !$fork.earlySteeringOpen -or !$fork.lateSteeringLocked -or !$fork.lateSteeringRejected -or
+                    $fork.steeringDistance -ge $fork.entranceDistance -or $fork.committedDistance -lt $fork.entranceDistance -or
+                    $fork.distanceGained -lt 10 -or $fork.maxCameraDistanceError -gt 0.025 -or
+                    [Math]::Abs($fork.arrivalDistance - $fork.entranceDistance - 8) -gt 0.1 -or
                     ($fork.channel -ceq 'Left' -and $fork.lateralOffset -ge -7.5) -or
                     ($fork.channel -ceq 'Center' -and [Math]::Abs($fork.lateralOffset) -ge 0.5) -or
                     ($fork.channel -ceq 'Right' -and $fork.lateralOffset -le 7.5)) {
@@ -711,7 +713,7 @@ try {
             $clipFile = Join-Path $root 'normal-run.avi'
             if ($samples.Count -lt 240 -or !$result.terminalBeforeQuit -or !$result.record.valid -or
                 $result.record.successes -ne 27 -or $result.record.misses -ne 0 -or
-                $result.normalActiveSeconds -lt 55 -or $result.normalActiveSeconds -gt 72 -or
+                $result.normalActiveSeconds -lt 55 -or $result.normalActiveSeconds -gt 75 -or
                 $samples[0].choice -cne 'StartGift' -or $samples[-1].runPhase -cne 'ClearResolving' -or
                 $samples[-1].successes -ne 27) { throw 'The complete film must begin at the opening gift and end on the real one-minute clear.' }
             $choices = @($samples | Where-Object choice -CNE 'None' | Select-Object -ExpandProperty choice -Unique)
@@ -722,10 +724,12 @@ try {
             if (($forkFrames.Name -join ',') -cne '1,2,3') { throw 'The normal film must record all three live forks.' }
             foreach ($fork in $forkFrames) {
                 $approach = @($fork.Group)
-                if ($approach.Count -lt 12 -or !($approach | Where-Object forkSignsVisible) -or
-                    $approach[-1].distance - $approach[0].distance -lt 6.5 -or
-                    $approach[-1].cameraDistance - $approach[0].cameraDistance -lt 6.5 -or
-                    $approach[-1].forkProgress -lt 0.8) {
+                if ($approach.Count -lt 24 -or !($approach | Where-Object forkSignsVisible) -or
+                    $approach[-1].distance - $approach[0].distance -lt 10 -or $approach[-1].forkSteeringOpen -or
+                    $approach[-1].forkProgress -lt 0.85 -or @($approach | Where-Object {
+                        [Math]::Abs($_.cameraDistance - $_.distance) -gt 0.025 -or
+                        $_.forkSteeringOpen -ne ($_.distance -lt $_.forkEntranceDistance)
+                    }).Count -ne 0) {
                     throw ('The normal film must show moving scenery from the exit signs into the chosen passage: chapter ' + $fork.Name)
                 }
             }
@@ -743,7 +747,7 @@ try {
             }
             $report.NormalRunClip = @{Path=$clipFile; SHA256=(Get-FileHash -LiteralPath $clipFile -Algorithm SHA256).Hash;
                 Frames=$samples.Count; FrameRate=12; Seconds=$samples[-1].seconds; ActiveSeconds=$result.normalActiveSeconds;
-                Choices=$choices; Chapters=$chapters; LiveForkFrames=@($forkFrames.Count);
+                Choices=$choices; Chapters=$chapters; LiveForkFrames=@($forkFrames | ForEach-Object Count);
                 SamplesSHA256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
         }
         if ($phase -in @('save','first-use','live-normal') -and !$result.quitCallbackObserved) {

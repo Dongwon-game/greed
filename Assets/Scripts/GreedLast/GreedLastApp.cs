@@ -12954,8 +12954,7 @@ namespace GreedLast
             }
             GreedLastRunChannel channel = ReadPressedLaneKeyboardChannel();
             if (channel == GreedLastRunChannel.None && IsRunState() && hasLatestAppRunSnapshot
-                && latestAppRunSnapshot.ForkApproachActive && !latestAppRunSnapshot.Paused
-                && latestAppRunSnapshot.ForkProgress < GreedLastRunCore.ForkSteeringProgress)
+                && latestAppRunSnapshot.ForkSteeringOpen && !latestAppRunSnapshot.Paused)
             {
                 if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) channel = GreedLastRunChannel.Left;
                 else if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) channel = GreedLastRunChannel.Right;
@@ -14190,7 +14189,7 @@ namespace GreedLast
                 if (hasLatestAppRunSnapshot && latestAppRunSnapshot.ForkApproachActive)
                 {
                     // Steering belongs to the approach. A lane press must not carry into a following relic or trap.
-                    if (latestAppRunSnapshot.ForkProgress < GreedLastRunCore.ForkSteeringProgress)
+                    if (latestAppRunSnapshot.ForkSteeringOpen)
                         runCore.HandleInput(channel, now);
                     return;
                 }
