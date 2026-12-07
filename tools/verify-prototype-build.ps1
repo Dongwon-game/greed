@@ -448,10 +448,14 @@ try {
     $screenPolicies = @($appMethods | Where-Object { $_.Name -ceq 'get_HasUnpresentedScreenTransition' })
     if ($screenPolicies.Count -ne 1) { throw 'Release screen transition policy missing; this is not the current input-protected build.' }
     Assert-ScreenFramePolicy $screenPolicies[0]
-    $screenCallers = @($appMethods | Where-Object { $_.Name -in @('TryHandlePrimaryKeyboardCommand', 'TryHandlePauseOrBackKeyboardInput', 'HandleRunInput') })
+    # Persistence checks also use older verified executables as their release baseline.
+    $runInputMethod = if (@($appMethods | Where-Object { $_.Name -in @('HandleRunInput', 'HandleKeyboardJumpInput') }).Count) {
+        'HandleRunInput'
+    } else { 'HandleRunChannelInput' }
+    $screenCallers = @($appMethods | Where-Object { $_.Name -in @('TryHandlePrimaryKeyboardCommand', 'TryHandlePauseOrBackKeyboardInput', $runInputMethod) })
     if ($screenCallers.Count -ne 3) { throw 'Screen transition command surface changed.' }
     foreach ($method in $screenCallers) { Assert-ScreenFrameGate $method }
-    Assert-RunInputRoutes $appMethods
+    if ($runInputMethod -ceq 'HandleRunInput') { Assert-RunInputRoutes $appMethods }
     Assert-ScreenHandlerLifetime $appMethods
 }
 finally { $assembly.Dispose() }
