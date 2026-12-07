@@ -16,9 +16,9 @@ Windows의 주행 음악은 하프·갈대 피리·가죽북을 합성한 120 BP
 
 <img src="Assets/Resources/GreedLast/PrototypeEgyptianRunner.png" alt="이집트풍 인간 주자의 기본 달리기 자원" width="220">
 
-위 이미지는 초기 2D 캐릭터 자원이다. 아래는 12월 6일 Windows 격리 실행에서 주자와 왼쪽 칼날을 실제로 그린 장면이다. 앞선 주행 화면과 카메라 검사는 [움직임 미리보기](Docs/GreedLast_Prototype_MotionPreview.md)에 보존한다.
+위 이미지는 초기 2D 캐릭터 자원이다. 아래는 12월 7일 Windows 격리 실행에서 새 달리기 자세와 왼쪽 칼날을 실제로 그린 장면이다. 앞선 주행 화면과 카메라 검사는 [움직임 미리보기](Docs/GreedLast_Prototype_MotionPreview.md)에 보존한다.
 
-![색면 포스터풍 Windows 주행의 왼쪽 칼날과 오른쪽 회피 안내](Docs/Images/GreedLast-PosterWorld-20261206.png)
+![색면 포스터풍 Windows 주행의 주자 자세와 왼쪽 칼날](Docs/Images/GreedLast-PosterMotion-20261207.png)
 
 ## 시작
 
