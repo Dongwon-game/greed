@@ -6,7 +6,7 @@
 
 현재 Unity 프로젝트는 `C:\Users\ehddn\OneDrive\문서\ChatGPT\greed`다. Windows 체험본은 이 폴더의 `Builds/PCReview-current.json`에 기록한 실행 파일과 ZIP을 사용한다. 해당 파일이 없다면 새 체험본 배포가 끝난 상태가 아니므로 Unity에서 시작하거나 [확인 이력](GreedLast_Prototype_CheckHistory.md)의 실제 검증된 사본 위치를 확인한다.
 
-Unity Hub의 **Greed - PC 플레이**에서 `Assets/Scenes/GreedLast_Boot.unity`를 열어 Play한다. 12월 8일 검증한 Windows 후보는 바닥과 천장 함정의 공통 가운데 입력, 이어 달리는 갈림길, 새 주자 자세와 카메라를 적용한다. 비개발 후보는 작업 사본의 `Logs/EngineLoopChecks/86deb50a309141a2a91de25752c56a73/Project/Builds/GreedLastPrototype`에 있다. 기존 배포 링크의 Windows 체험본과 ZIP은 `53c3c31`이다. [12월 8일 검증](GreedLast_Prototype_CheckHistory.md#2026-12-08-가운데-터치와-방향키)
+Unity Hub의 **Greed - PC 플레이**에서 `Assets/Scenes/GreedLast_Boot.unity`를 열어 Play한다. 12월 8일 검증한 Windows 후보는 바닥과 천장 함정의 공통 가운데 입력과 멀리서 보이는 연속 갈림길을 포함한다. 비개발 후보는 작업 사본의 `Logs/EngineLoopChecks/5ff4725669de4250948ddd5308683745/Project/Builds/GreedLastPrototype`에 있다. 기존 배포 링크의 Windows 체험본과 ZIP은 `53c3c31`이다. [12월 8일 검증](GreedLast_Prototype_CheckHistory.md#2026-12-08-멀리서-보이는-갈림길과-unity-소리)
 
 실행 파일만 떼어 전달하지 않고 ZIP을 푼 전체 폴더를 유지한다. 공개 GitHub에는 실행 파일/ZIP과 개인 저장이 없고 소스·그림·문서만 있다. 포맷 전 `C:\Projectunity\greed last`와 Demo31 파일명은 과거 기록이며 현재 PC의 실행 경로가 아니다.
 
@@ -48,7 +48,7 @@ Unity Hub의 **Greed - PC 플레이**에서 `Assets/Scenes/GreedLast_Boot.unity`
 1. 타이틀 → 입구 → 연습에서 바닥 가시/상단 칼날/측면 날과 점프/숙이기/비틀기를 본다. 첫 연습 안내가 표시되면 Enter 또는 화면의 연습 버튼으로 시작한다.
 2. 함정이 닿는 순간 안내된 회피 방향을 누른다. 점프·숙이기·비틀기는 함정에 맞춰 나온다. 같은 함정에서 정확과 Good의 소리·점수·집중 차이를 비교한다.
 3. 주행 중 ESC/P로 정지 메뉴를 열고, 재개 카운트와 앞 여유 뒤 같은 구간을 잇는지 본다. 시작 기프트와 유물 선택 화면에서는 좌·중·우 선택과 하단 탈출 포기 버튼을 사용할 수 있다.
-4. 로비 → 일반 런에서 시작 기프트를 고른다. 1~3장에서는 다가오는 세 통로를 보고 방향을 고른다. 주자가 달리면서 진입한 통로에 따라 안정·변주·압박 루트와 각 기프트가 정해진다. 방향 입력이 없으면 가운데 통로로 간다. 2장 통과 뒤에는 중반 유물을 한 번 고른다.
+4. 로비 → 일반 런에서 시작 기프트를 고른다. 1~3장은 통로까지 약 6~8초 남았을 때 세 갈림길을 보여준다. ←·↓·→ 또는 통로 표지로 달리는 방향을 바꾼다. 갈림길이 벌어진 뒤에도 조향할 수 있고, 주자가 가까이 들어간 통로에서 안정·변주·압박 루트와 기프트가 정해진다. 방향 입력이 없으면 가운데로 이어진다. 2장 통과 뒤에는 중반 유물을 한 번 고른다.
 5. 공명핵 회수 뒤 탈출 게이트까지 통과하고 클리어 요약을 본다. 저장하지 않으면 `저장 없이 로비`로 마친다.
 
 저장/무한까지 볼 때만 원하는 칸 한 번 저장 → 정비 취소 무소모 → 실제 두 번 시작/자동 비움 → 기록을 이어서 본다. 보관할 개인 조합을 테스트로 소모하지 않는다. 자세한 순서는 [빠른 확인](GreedLast_Prototype_QuickCheck.md)에 있다.
