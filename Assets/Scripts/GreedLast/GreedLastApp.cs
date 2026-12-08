@@ -28324,10 +28324,12 @@ namespace GreedLast
 
             titleText = CreateText(rootPanel.transform, "Title", "GREED LAST", 72, TextAnchor.MiddleCenter, FontStyle.Bold);
             SetAnchored(titleText.rectTransform, 0.5f, 0.82f, 900f, 110f);
+            titleText.raycastTarget = false;
             if (IsWindowsDesktop) AddRunGuideShadow(titleText);
 
             subtitleText = CreateText(rootPanel.transform, "Subtitle", string.Empty, 30, TextAnchor.MiddleCenter, FontStyle.Normal);
             SetAnchored(subtitleText.rectTransform, 0.5f, 0.765f, 900f, 70f);
+            subtitleText.raycastTarget = false;
 
             detailText = CreateText(rootPanel.transform, "Detail", string.Empty, 33, TextAnchor.UpperCenter, FontStyle.Normal);
             SetAnchored(detailText.rectTransform, 0.5f, 0.59f, 850f, 260f);
@@ -28338,6 +28340,7 @@ namespace GreedLast
 
             runHudText = CreateText(rootPanel.transform, "RunHud", string.Empty, 27, TextAnchor.UpperCenter, FontStyle.Bold);
             SetAnchored(runHudText.rectTransform, 0.5f, 0.255f, 900f, 245f);
+            runHudText.raycastTarget = false;
             if (IsWindowsDesktop) AddRunGuideShadow(runHudText);
 
             judgementFeedbackText = CreateText(rootPanel.transform, "JudgementFeedback", string.Empty, 48, TextAnchor.MiddleCenter, FontStyle.Bold);

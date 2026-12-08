@@ -3498,7 +3498,7 @@ namespace GreedLast.PlayerChecks
                     }
                     if (centerInput == CenterInput.Up) Call(app, "HandleUpArrowInput");
                     else if (centerInput == CenterInput.HighTap || centerInput == CenterInput.LowTap)
-                        DispatchCenterTap(centerInput == CenterInput.HighTap ? 0.8f : 0.2f);
+                        DispatchCenterTap(centerInput == CenterInput.HighTap ? 0.88f : 0.2f);
                     else Call(app, "HandleRunChannelInput", run.Pattern.ResponseChannel);
                     GreedLastRunSnapshot judged = RunState();
                     GreedLastJudgementResult judgement = judged.LastResult;
