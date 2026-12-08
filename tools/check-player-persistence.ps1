@@ -685,10 +685,18 @@ try {
                     throw ('Incomplete steering, movement or automatic gift on live fork ' + $i + ' in ' + $phase)
                 }
             }
-            $normalRecord = if ($phase -eq 'same-setup-other-slot') { $result.savedSlot } else { $result.record }
-            if ($normalRecord.primaryGift -cne '연쇄 축' -or
-                $normalRecord.choiceSummary -cnotmatch '안정 루트 / 생존 축 / 변주 루트 / 집중 축 / .+ / 압박 루트 / 연쇄 축') {
-                throw ('Normal record must retain every route and its automatic gift: ' + $phase)
+            $storedSlot = $phase -eq 'same-setup-other-slot'
+            $normalRecord = if ($storedSlot) { $result.savedSlot } else { $result.record }
+            $expectedHistory = @($normalRecord.startGift)
+            foreach ($fork in $expectedForks) {
+                $expectedHistory += @($fork.Route, $fork.Gift)
+                if ($fork.Chapter -eq 2 -and !$storedSlot) { $expectedHistory += $normalRecord.relic }
+            }
+            $recordedHistory = ($normalRecord.choiceSummary -split '\r?\n', 2)[0]
+            if ($storedSlot -ne [string]::IsNullOrWhiteSpace($normalRecord.relic) -or
+                $normalRecord.primaryGift -cne $expectedForks[-1].Gift -or
+                $recordedHistory -cne ($expectedHistory -join ' / ')) {
+                throw ('Each route and automatic gift must remain in the appropriate record history: ' + $phase)
             }
             if (!$report.Contains('LiveForkChecks')) { $report.LiveForkChecks = [ordered]@{} }
             $report.LiveForkChecks[$phase] = $result | Select-Object liveForkBoundaries,exactUpJumps,exactDownSlides,exactLeftResponses,exactRightResponses,upDidNotConsumeSlide
