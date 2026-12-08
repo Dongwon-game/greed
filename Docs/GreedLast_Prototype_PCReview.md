@@ -6,7 +6,7 @@
 
 현재 Unity 프로젝트는 `C:\Users\ehddn\OneDrive\문서\ChatGPT\greed`다. Windows 체험본은 이 폴더의 `Builds/PCReview-current.json`에 기록한 실행 파일과 ZIP을 사용한다. 해당 파일이 없다면 새 체험본 배포가 끝난 상태가 아니므로 Unity에서 시작하거나 [확인 이력](GreedLast_Prototype_CheckHistory.md)의 실제 검증된 사본 위치를 확인한다.
 
-12월 6일에 Unity Hub의 **Greed - PC 플레이**에 색면 포스터풍 A안 `002ca64`를 반영하고 공식 CLI로 임포트와 컴파일을 확인했다. 이 즐겨찾기에서 `Assets/Scenes/GreedLast_Boot.unity`를 열어 Play한다. 이번 비개발 Windows 후보는 작업 사본의 `Logs/EngineLoopChecks/2f652831c77047ae81afd9776eabeeff/Project/Builds/GreedLastPrototype`에 있다. 기존 배포 링크의 Windows 체험본과 ZIP은 `53c3c31`이다. [12월 6일 검증과 인계](GreedLast_Prototype_CheckHistory.md#2026-12-06-색면-포스터풍-a안)
+Unity Hub의 **Greed - PC 플레이**에서 `Assets/Scenes/GreedLast_Boot.unity`를 열어 Play한다. 12월 8일 검증한 최신 주행은 ↑ 점프, 이어 달리는 갈림길, 새 주자 자세와 카메라를 적용한다. 비개발 Windows 후보는 작업 사본의 `Logs/EngineLoopChecks/adbfa3ce39cb4a6582b4191c129241aa/Project/Builds/GreedLastPrototype`에 있다. 기존 배포 링크의 Windows 체험본과 ZIP은 `53c3c31`이다. [12월 8일 검증](GreedLast_Prototype_CheckHistory.md#2026-12-08-a안-달리기와-연속-갈림길)
 
 실행 파일만 떼어 전달하지 않고 ZIP을 푼 전체 폴더를 유지한다. 공개 GitHub에는 실행 파일/ZIP과 개인 저장이 없고 소스·그림·문서만 있다. 포맷 전 `C:\Projectunity\greed last`와 Demo31 파일명은 과거 기록이며 현재 PC의 실행 경로가 아니다.
 
