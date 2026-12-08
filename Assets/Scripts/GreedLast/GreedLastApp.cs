@@ -16899,9 +16899,10 @@ namespace GreedLast
                 practiceFinishMotionVisible = practiceFinishMotion;
             }
             bool pauseSettings = runModeActive && hasRunSnapshot && latestRunSnapshot.Paused;
+            bool choosing = latestRunSnapshot.ChoiceActive && !latestRunSnapshot.ForkApproachActive;
             bool liveHeader = runModeActive && hasRunSnapshot
                 && !latestRunSnapshot.Stopped && !latestRunSnapshot.Paused
-                && !latestRunSnapshot.ChoiceActive && !latestRunSnapshot.CountdownActive;
+                && !choosing && !latestRunSnapshot.CountdownActive;
             SetAnchored(titleText.rectTransform, 0.5f, liveHeader ? 0.88f : 0.82f,
                 liveHeader ? 1200f : 900f, liveHeader ? 200f : 110f);
             if (pauseSettings) UpdatePauseMenuOverlay(latestRunSnapshot);
@@ -16911,17 +16912,17 @@ namespace GreedLast
                 ? timingOffsetButtons[1].GetComponent<CanvasGroup>() : null;
             SetCleanViewGroupsVisible(liveSettingCleanViewGroups, !cleanView || pauseSettings, resultCalibration);
             // Keep the shared resume command registered when the current screen has no primary action.
-            bool choosing = runModeActive && hasRunSnapshot && latestRunSnapshot.ChoiceActive
+            bool choiceControls = runModeActive && hasRunSnapshot && choosing
                 && !latestRunSnapshot.Paused && !latestRunSnapshot.Stopped;
             bool hidePrimary = practiceFinishMotion || cleanView && !Application.isMobilePlatform
-                && (choosing || liveHeader && latestRunSnapshot.AutoFlow);
+                && (choiceControls || liveHeader && latestRunSnapshot.AutoFlow);
             bool showPrimary = !hidePrimary;
             primaryRunButtonVisibility.alpha = showPrimary ? 1f : 0f;
             primaryRunButtonVisibility.interactable = showPrimary;
             primaryRunButtonVisibility.blocksRaycasts = showPrimary;
             if (runModeActive && hasRunSnapshot)
                 returnLobbyButton.gameObject.SetActive(!practiceFinishMotion && (!cleanView || latestRunSnapshot.Stopped
-                    || latestRunSnapshot.Paused || latestRunSnapshot.ChoiceActive));
+                    || latestRunSnapshot.Paused || choosing));
             if (runModeActive && hasRunSnapshot && !latestRunSnapshot.Stopped)
             {
                 if (!cleanView) detailedRunHud = BuildDetailedRunHud(latestRunSnapshot);
@@ -25566,7 +25567,7 @@ namespace GreedLast
                 return;
             }
 
-            if (snapshot.ChoiceActive)
+            if (snapshot.ChoiceActive && !snapshot.ForkApproachActive)
             {
                 titleText.text = BuildChoiceScreenTitle(snapshot);
                 detailText.text = BuildChoiceHeaderDetail(snapshot);
@@ -31655,7 +31656,8 @@ namespace GreedLast
 
         private static bool ShouldAdvanceRunMotion(GreedLastRunSnapshot snapshot)
         {
-            return IsLiveRunControlWindow(snapshot);
+            return IsLiveRunControlWindow(snapshot) || (snapshot.ForkApproachActive
+                && !snapshot.Stopped && !snapshot.Paused && !snapshot.CountdownActive);
         }
 
         private static bool ShouldPlayLiveBeatClick(GreedLastRunSnapshot snapshot)
@@ -32922,7 +32924,6 @@ namespace GreedLast
                 runProgressText.enabled = false;
                 if (live)
                 {
-                    titleText.text = BuildChapterExperienceTitle(latestRunSnapshot);
                     returnLobbyButton.gameObject.SetActive(false);
                 }
                 else
@@ -33002,7 +33003,7 @@ namespace GreedLast
                 visible,
                 visible && latestRunSnapshot.Paused,
                 visible && (latestRunSnapshot.CountdownActive || latestRunSnapshot.ResumeCountdownActive),
-                visible && latestRunSnapshot.ChoiceActive,
+                visible && latestRunSnapshot.ChoiceActive && !latestRunSnapshot.ForkApproachActive,
                 visible && latestRunSnapshot.Stopped);
             prototypeRunCorridorBackdropCanvasGroup.alpha = Mathf.Lerp(
                 prototypeRunCorridorBackdropCanvasGroup.alpha,
