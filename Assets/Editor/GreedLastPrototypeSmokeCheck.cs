@@ -15532,7 +15532,7 @@ namespace GreedLast.Editor
                     Require(run.ForkChannel == GreedLastRunChannel.Right
                         && Mathf.Abs(run.ForkLateralPosition) < distanceTolerance,
                         "An early steering input must not teleport the runner sideways.");
-                    core.Tick(clock = startedAt + (entranceDistance + 2f - startDistance) / runSpeed);
+                    core.Tick(clock = startedAt + (entranceDistance + 0.3f - startDistance) / runSpeed);
                     Require(run.ForkLateralPosition > 0.1f && run.ForkLateralPosition < 8f,
                         "The player must gradually move right while approaching the fork.");
                     GreedLastRunSnapshot beforePause = run;
@@ -15572,7 +15572,8 @@ namespace GreedLast.Editor
                 core.HandleInput(chapter == 3 ? GreedLastRunChannel.Left : GreedLastRunChannel.Right, clock);
                 Require(run.ForkApproachActive && !run.ForkSteeringOpen && run.ForkChannel == expectedChannel
                     && Mathf.Abs(run.Distance - (steeringEndDistance + boundaryMargin * runSpeed)) < distanceTolerance,
-                    "The occupied lane must determine the route before the gate. A last-moment press cannot jump the runner to another route.");
+                    $"The occupied lane must determine the route before the gate in chapter {chapter}. "
+                    + $"Expected {expectedChannel}, got {run.ForkChannel} at lateral {run.ForkLateralPosition:F2}m.");
 
                 core.Tick(clock = endsAt - boundaryMargin);
                 Require(run.ForkApproachActive && !run.ForkSteeringOpen && run.ForkProgress < 1f && run.ChapterIndex == chapter
