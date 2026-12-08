@@ -220,10 +220,14 @@ function Assert-ScreenFrameGate {
 
 function Assert-RunInputRoutes {
     param($Methods)
+    # Accept the previous entry point when checking a verified release baseline.
+    $upHandler = if (@($Methods | Where-Object Name -CEQ 'HandleUpArrowInput').Count) {
+        'HandleUpArrowInput'
+    } else { 'HandleKeyboardJumpInput' }
     $routes = [ordered]@{
         HandleRunChannelInput = 'Ldarg_0,Ldarg_1,Ldc_I4_0,Call,Ret'
-        HandleKeyboardJumpInput = 'Ldarg_0,Ldc_I4_2,Ldc_I4_1,Call,Ret'
     }
+    $routes[$upHandler] = 'Ldarg_0,Ldc_I4_2,Ldc_I4_1,Call,Ret'
     foreach ($name in $routes.Keys) {
         $method = @($Methods | Where-Object Name -CEQ $name)
         if ($method.Count -ne 1) { throw "Run input route missing: $name" }
@@ -244,11 +248,11 @@ function Assert-RunInputRoutes {
             $instructions[$i].Operand.FullName -ceq 'System.Boolean UnityEngine.Input::GetKeyDown(UnityEngine.KeyCode)' -and
             $instructions[$i - 1].Operand -eq 273) { $instructions[$i] }
     })
-    $jumps = @($instructions | Where-Object { $_.OpCode.Code.ToString() -eq 'Call' -and
-        $_.Operand.FullName -ceq 'System.Void GreedLast.GreedLastApp::HandleKeyboardJumpInput()' })
-    if ($upKeys.Count -ne 1 -or $jumps.Count -ne 1 -or
-        [Array]::IndexOf($instructions, $upKeys[0]) -ge [Array]::IndexOf($instructions, $jumps[0])) {
-        throw 'The live Up Arrow check must lead to the guarded jump command.'
+    $upCalls = @($instructions | Where-Object { $_.OpCode.Code.ToString() -eq 'Call' -and
+        $_.Operand.FullName -ceq "System.Void GreedLast.GreedLastApp::$upHandler()" })
+    if ($upKeys.Count -ne 1 -or $upCalls.Count -ne 1 -or
+        [Array]::IndexOf($instructions, $upKeys[0]) -ge [Array]::IndexOf($instructions, $upCalls[0])) {
+        throw 'The live Up Arrow check must lead to the guarded center input.'
     }
 }
 
@@ -449,7 +453,7 @@ try {
     if ($screenPolicies.Count -ne 1) { throw 'Release screen transition policy missing; this is not the current input-protected build.' }
     Assert-ScreenFramePolicy $screenPolicies[0]
     # Persistence checks also use older verified executables as their release baseline.
-    $runInputMethod = if (@($appMethods | Where-Object { $_.Name -in @('HandleRunInput', 'HandleKeyboardJumpInput') }).Count) {
+    $runInputMethod = if (@($appMethods | Where-Object Name -CEQ 'HandleRunInput').Count) {
         'HandleRunInput'
     } else { 'HandleRunChannelInput' }
     $screenCallers = @($appMethods | Where-Object { $_.Name -in @('TryHandlePrimaryKeyboardCommand', 'TryHandlePauseOrBackKeyboardInput', $runInputMethod) })

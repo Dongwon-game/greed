@@ -50,8 +50,9 @@ namespace GreedLast.PlayerChecks
             public ImportedAudioClip[] importedAudioClips;
             public ChoiceBoundary[] choiceBoundaries;
             public LiveForkBoundary[] liveForkBoundaries;
-            public int exactUpJumps, exactDownSlides, exactLeftResponses, exactRightResponses;
-            public bool upDidNotConsumeSlide;
+            public int exactUpJumps, exactDownJumps, exactUpSlides, exactDownSlides;
+            public int exactHighTapJumps, exactLowTapJumps, exactHighTapSlides, exactLowTapSlides;
+            public int exactLeftResponses, exactRightResponses;
             public bool backgroundResultsRequested;
             public bool scopedGoalsRequested, normalReviewGoalEarned, normalReviewGoalPersisted;
             public bool normalReviewGoalFailed, normalReviewGoalFailurePersisted;
@@ -2809,7 +2810,7 @@ namespace GreedLast.PlayerChecks
                     // Submit before GPU readback/PNG encoding can consume the input window.
                     if (rotation != null) rotation.contact = ReadRotationSample(ui, run.ActivePattern);
                     if (run.InfiniteMode && run.Pattern.AvoidanceType == GreedLastAvoidanceType.Jump
-                        && run.Pattern.ResponseChannel == GreedLastRunChannel.Center) Call(app, "HandleKeyboardJumpInput");
+                        && run.Pattern.ResponseChannel == GreedLastRunChannel.Center) Call(app, "HandleUpArrowInput");
                     else Call(app, "HandleRunChannelInput", run.Pattern.ResponseChannel);
                     GreedLastRunSnapshot judged = RunState();
                     Require(judged.LastResult == GreedLastJudgementResult.Success
@@ -3481,27 +3482,38 @@ namespace GreedLast.PlayerChecks
                     bool good = chapterTwoGood && !injectedGood && run.Phase == GreedLastRunPhase.RunPlaying && run.ChapterIndex == 2;
                     float inputAt = run.Pattern.CoreSeconds + (good ? (run.Pattern.SuccessWindowSeconds + run.Pattern.GoodWindowSeconds) * 0.5f : 0f);
                     float elapsed = run.ElapsedSeconds + core.InputTimingOffsetSeconds;
+                    if (elapsed < inputAt) { yield return null; continue; }
                     bool center = run.Pattern.ResponseChannel == GreedLastRunChannel.Center;
                     bool jump = center && run.Pattern.AvoidanceType == GreedLastAvoidanceType.Jump;
                     bool slide = center && run.Pattern.AvoidanceType == GreedLastAvoidanceType.Slide;
-                    if (slide && !run.PracticeMode && !run.InfiniteMode && !result.upDidNotConsumeSlide
-                        && elapsed >= inputAt - 0.18f && elapsed < inputAt - 0.07f)
+                    bool checkCenterInput = (jump || slide) && !run.PracticeMode && !run.InfiniteMode
+                        && (phase == "clear" || phase == "same-setup-other-slot");
+                    CenterInput centerInput = jump ? CenterInput.Up : CenterInput.Down;
+                    if (checkCenterInput)
                     {
-                        Call(app, "HandleKeyboardJumpInput");
-                        var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
-                        Require(RunState().LastResult == GreedLastJudgementResult.None
-                            && Read<object>(ui, "runnerInputType").ToString() == "Jump",
-                            "Up should animate a jump and leave the overhead trap available for Down.");
-                        result.upDidNotConsumeSlide = true;
+                        int verifiedInputs = jump
+                            ? result.exactUpJumps + result.exactDownJumps + result.exactHighTapJumps + result.exactLowTapJumps
+                            : result.exactUpSlides + result.exactDownSlides + result.exactHighTapSlides + result.exactLowTapSlides;
+                        if (verifiedInputs <= (int)CenterInput.LowTap) centerInput = (CenterInput)verifiedInputs;
                     }
-                    if (elapsed < inputAt) { yield return null; continue; }
-                    if (jump) Call(app, "HandleKeyboardJumpInput");
+                    if (centerInput == CenterInput.Up) Call(app, "HandleUpArrowInput");
+                    else if (centerInput == CenterInput.HighTap || centerInput == CenterInput.LowTap)
+                        DispatchCenterTap(centerInput == CenterInput.HighTap ? 0.8f : 0.2f);
                     else Call(app, "HandleRunChannelInput", run.Pattern.ResponseChannel);
-                    GreedLastJudgementResult judgement = RunState().LastResult;
+                    GreedLastRunSnapshot judged = RunState();
+                    GreedLastJudgementResult judgement = judged.LastResult;
                     if (judgement == GreedLastJudgementResult.Success)
                     {
-                        if (jump) result.exactUpJumps++;
-                        if (slide) result.exactDownSlides++;
+                        if (checkCenterInput)
+                        {
+                            var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+                            Require(judged.SuccessCount == run.SuccessCount + 1
+                                && Read<GreedLastRunChannel>(ui, "runnerInputChannel") == GreedLastRunChannel.Center
+                                && Read<float>(ui, "runnerInputStartedAt") == Time.unscaledTime
+                                && Read<object>(ui, "runnerInputType").ToString() == (jump ? "Jump" : "Slide"),
+                                $"{centerInput} must record the matching center motion and earn an exact judgement for {run.Pattern.PatternId}.");
+                            CountCenterResponse(centerInput, jump);
+                        }
                         if (run.Pattern.ResponseChannel == GreedLastRunChannel.Left) result.exactLeftResponses++;
                         if (run.Pattern.ResponseChannel == GreedLastRunChannel.Right) result.exactRightResponses++;
                     }
@@ -3524,6 +3536,51 @@ namespace GreedLast.PlayerChecks
             if (chapterTwoGood) Require(injectedGood, "The full process course must include the off-scope Good control.");
             if (choiceBoundaries != null) result.choiceBoundaries = choiceBoundaries.ToArray();
             yield return null;
+        }
+
+        private enum CenterInput { Up, Down, HighTap, LowTap }
+
+        private void DispatchCenterTap(float screenHeightFraction)
+        {
+            var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+            Button center = Read<Button[]>(ui, "laneHitButtons")[1];
+            var position = new Vector2(Screen.width * 0.5f, Screen.height * screenHeightFraction);
+            var pointer = new PointerEventData(EventSystem.current)
+            {
+                pointerId = -1, button = PointerEventData.InputButton.Left,
+                position = position, pressPosition = position
+            };
+            var hits = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(pointer, hits);
+            Require(center.isActiveAndEnabled && center.IsInteractable()
+                && hits.Count > 0 && hits[0].gameObject == center.gameObject,
+                $"The live center hit area must receive {position}; first hit: {(hits.Count > 0 ? hits[0].gameObject.name : "none")}.");
+            pointer.pointerCurrentRaycast = hits[0];
+            ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, pointer, ExecuteEvents.pointerDownHandler);
+            ExecuteEvents.Execute(center.gameObject, pointer, ExecuteEvents.pointerUpHandler);
+        }
+
+        private void CountCenterResponse(CenterInput input, bool jump)
+        {
+            switch (input)
+            {
+                case CenterInput.Up:
+                    if (jump) result.exactUpJumps++;
+                    else result.exactUpSlides++;
+                    break;
+                case CenterInput.Down:
+                    if (jump) result.exactDownJumps++;
+                    else result.exactDownSlides++;
+                    break;
+                case CenterInput.HighTap:
+                    if (jump) result.exactHighTapJumps++;
+                    else result.exactHighTapSlides++;
+                    break;
+                case CenterInput.LowTap:
+                    if (jump) result.exactLowTapJumps++;
+                    else result.exactLowTapSlides++;
+                    break;
+            }
         }
 
         private IEnumerator ObserveLiveFork(GreedLastRunSnapshot started, NormalRunFilm film)

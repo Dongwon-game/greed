@@ -1963,7 +1963,8 @@ namespace GreedLast.Editor
                     "Practice must keep the jump, slide, twist avoidance learning order in structured pattern data.");
                 string practiceStepTitle = InvokeRuntimeUiLabel("BuildPracticeStepTitle", practiceSnapshot, false);
                 string keyboardTitle = InvokeRuntimeUiLabel("BuildPracticeStepTitle", practiceSnapshot, true);
-                string expectedPcKey = i == 0 ? "↑" : GreedLastPlayerInputPolicy.ChannelKeyHint((int)expectedPracticeInputs[i] - 1);
+                string expectedPcKey = expectedPracticeInputs[i] == GreedLastRunChannel.Center
+                    ? "↑/↓" : GreedLastPlayerInputPolicy.ChannelKeyHint((int)expectedPracticeInputs[i] - 1);
                 Require(practiceSnapshot.Pattern.ResponseChannel == expectedPracticeInputs[i]
                     && keyboardTitle.Contains(" · " + expectedPcKey + " · ", StringComparison.Ordinal)
                     && keyboardTitle.Contains(expectedPracticeResponses[i], StringComparison.Ordinal)

@@ -12949,7 +12949,7 @@ namespace GreedLast
         {
             if (IsRunState() && Input.GetKeyDown(KeyCode.UpArrow))
             {
-                HandleKeyboardJumpInput();
+                HandleUpArrowInput();
                 return true;
             }
             GreedLastRunChannel channel = ReadPressedLaneKeyboardChannel();
@@ -14116,16 +14116,16 @@ namespace GreedLast
             }
         }
 
-        private void HandleRunChannelInput(GreedLastRunChannel channel) => HandleRunInput(channel, jumpKey: false);
+        private void HandleRunChannelInput(GreedLastRunChannel channel) => HandleRunInput(channel, upArrow: false);
 
-        private void HandleKeyboardJumpInput() => HandleRunInput(GreedLastRunChannel.Center, jumpKey: true);
+        private void HandleUpArrowInput() => HandleRunInput(GreedLastRunChannel.Center, upArrow: true);
 
-        private void HandleRunInput(GreedLastRunChannel channel, bool jumpKey)
+        private void HandleRunInput(GreedLastRunChannel channel, bool upArrow)
         {
             if (!CanAcceptPlayerInput()) return;
             if (channel < GreedLastRunChannel.Left || channel > GreedLastRunChannel.Right) return;
             if (HasUnpresentedScreenTransition) return;
-            if (jumpKey && (!IsRunState() || !hasLatestAppRunSnapshot || latestAppRunSnapshot.ChoiceActive
+            if (upArrow && (!IsRunState() || !hasLatestAppRunSnapshot || latestAppRunSnapshot.ChoiceActive
                 || latestAppRunSnapshot.CountdownActive || latestAppRunSnapshot.Stopped)) return;
 
             if (stateMachine.CurrentState == GreedLastScreenState.InfiniteStartReady)
@@ -14208,21 +14208,13 @@ namespace GreedLast
                 }
 
                 runtimeUi.RecordLaneInput(channel);
-                if (jumpKey)
+                if (upArrow && (!latestAppRunSnapshot.ActivePattern || !latestAppRunSnapshot.Pattern.IsValid
+                    || latestAppRunSnapshot.Pattern.ResponseChannel != GreedLastRunChannel.Center))
                 {
-                    runtimeUi.RecordRunnerJumpInput();
-                    // Up is a physical jump, so it cannot answer an overhead/side mechanism or select a card.
-                    if (!latestAppRunSnapshot.ActivePattern || !latestAppRunSnapshot.Pattern.IsValid
-                        || latestAppRunSnapshot.Pattern.AvoidanceType != GreedLastAvoidanceType.Jump
-                        || latestAppRunSnapshot.Pattern.ResponseChannel != GreedLastRunChannel.Center)
-                    {
-                        return;
-                    }
+                    runtimeUi.RecordRunnerFreeJump();
+                    return;
                 }
-                else
-                {
-                    runtimeUi.RecordRunnerInput(channel);
-                }
+                runtimeUi.RecordRunnerInput(channel);
                 bool choiceWasActive = hasLatestAppRunSnapshot && latestAppRunSnapshot.ChoiceActive;
                 runCore.HandleInput(channel, now);
                 runChoiceInputBlockUntil = BuildRunChoiceInputBlockUntil(
@@ -17356,7 +17348,7 @@ namespace GreedLast
 
         internal void RecordRunnerInput(GreedLastRunChannel channel) => RecordRunnerMotion(channel, jumpKey: false);
 
-        internal void RecordRunnerJumpInput() => RecordRunnerMotion(GreedLastRunChannel.Center, jumpKey: true);
+        internal void RecordRunnerFreeJump() => RecordRunnerMotion(GreedLastRunChannel.Center, jumpKey: true);
 
         private void RecordRunnerMotion(GreedLastRunChannel channel, bool jumpKey)
         {
@@ -25540,7 +25532,7 @@ namespace GreedLast
                             + "\n" + BuildLiveRunCoachLine(snapshot)
                         : Application.isMobilePlatform
                             ? "옆 함정은 반대 방향으로 피하고, 정면 함정은 중앙으로 대응하세요."
-                            : "바닥은 ↑ 점프, 천장은 ↓ 숙이기, 옆 함정은 반대 방향으로 피하세요.";
+                            : "↑/↓ 또는 가운데 탭으로 바닥은 점프하고 천장은 숙이세요. 옆 함정은 반대 방향으로 피하세요.";
                 return;
             }
 
@@ -26022,9 +26014,8 @@ namespace GreedLast
             string title = (keyboardHints ? "연습 " : "기초연습 ") + $"{step + 1}/3 · ";
             if (keyboardHints && snapshot.ActivePattern && snapshot.Pattern.IsValid)
             {
-                string hint = snapshot.Pattern.AvoidanceType == GreedLastAvoidanceType.Jump
-                    && snapshot.Pattern.ResponseChannel == GreedLastRunChannel.Center
-                    ? "↑" : BuildRunChannelInputHintForMode(snapshot.Pattern.ResponseChannel, true);
+                string hint = snapshot.Pattern.ResponseChannel == GreedLastRunChannel.Center
+                    ? "↑/↓" : BuildRunChannelInputHintForMode(snapshot.Pattern.ResponseChannel, true);
                 title += hint + " · ";
             }
             return title + lesson;
@@ -49923,8 +49914,8 @@ namespace GreedLast
 
         private static string BuildProjectedActionKeyHint(GreedLastPatternModel pattern)
         {
-            if (!Application.isMobilePlatform && pattern.AvoidanceType == GreedLastAvoidanceType.Jump
-                && pattern.ResponseChannel == GreedLastRunChannel.Center) return "↑";
+            if (pattern.ResponseChannel == GreedLastRunChannel.Center)
+                return Application.isMobilePlatform ? "가운데 탭" : "↑/↓";
             return BuildProjectedTrapInputHint(pattern.ResponseChannel);
         }
 
@@ -50515,6 +50506,7 @@ namespace GreedLast
                 SetLaneLabelRect(laneLabelTexts[i], cleanHeader);
                 laneCardAccents[i].enabled = pcCards;
             }
+            if (IsLiveRunControlWindow(snapshot)) ExtendCenterHitHeight();
 
             if (snapshot.ChoiceActive)
             {
@@ -50580,6 +50572,19 @@ namespace GreedLast
 
         private bool UsePcRunChoiceCards(GreedLastRunSnapshot snapshot)
             => pcForkChoices != null && UsePlayerRunControls && snapshot.ChoiceActive;
+
+        private void ExtendCenterHitHeight()
+        {
+            var lanes = (RectTransform)lanePreviewRoot.transform;
+            float height = lanes.anchorMax.y - lanes.anchorMin.y;
+            if (height <= 0f) return;
+
+            var hit = (RectTransform)laneHitButtons[1].transform;
+            // The lane panel is a slice of the safe area. Stretch only its live hit surface vertically.
+            hit.anchorMin = new Vector2(hit.anchorMin.x, -lanes.anchorMin.y / height);
+            hit.anchorMax = new Vector2(hit.anchorMax.x, (1f - lanes.anchorMin.y) / height);
+            hit.sizeDelta = new Vector2(hit.sizeDelta.x, 0f);
+        }
 
         private void SetLaneCardBounds(int index, bool compact, Vector2 cardSize, Vector2 hitSize)
         {

@@ -512,8 +512,8 @@ try {
             throw 'Between practice traps show the waiting hint without a timing board.'
         }
         $projectedBeat = ' · (지금|\d+박 전|다음 박|지금 박|지난 박|늦은 박|조금 늦음|보정 입력 대기|놓침|늦음 · Good 가능)$'
-        foreach ($practice in @(@{Name='trap'; Pattern='left_floor_perfect*'; Action='↑ · 점프'; Timing='정박'},
-            @{Name='practice-center'; Pattern='center_gate_clutch*'; Action='↓ · 숙이기'; Timing='클러치'},
+        foreach ($practice in @(@{Name='trap'; Pattern='left_floor_perfect*'; Action='↑/↓ · 점프'; Timing='정박'},
+            @{Name='practice-center'; Pattern='center_gate_clutch*'; Action='↑/↓ · 숙이기'; Timing='클러치'},
             @{Name='practice-right'; Pattern='right_blade_offbeat*'; Action='← · 비틀기'; Timing='엇박'})) {
             $view = $render.frames | Where-Object name -CEQ $practice.Name
             if ($view.pattern -cnotlike $practice.Pattern -or !$view.worldTrapVisible -or $view.timingBoardVisible -or
@@ -664,9 +664,12 @@ try {
                 @{Chapter=2; Channel='Center'; Route='변주 루트'; Gift='집중 축'; NextPhase='ChoiceSelecting'; NextChoice='Relic'; Input='Down'; Stacks='1,0,0'},
                 @{Chapter=3; Channel='Right'; Route='압박 루트'; Gift='연쇄 축'; NextPhase='RunPlaying'; NextChoice='None'; Input='Right'; Stacks='0,0,1'}
             )
-            if ($forks.Count -ne 3 * $cycles -or !$result.upDidNotConsumeSlide -or $result.exactUpJumps -lt 1 -or
-                $result.exactDownSlides -lt 1 -or $result.exactLeftResponses -lt 1 -or $result.exactRightResponses -lt 1) {
-                throw ('Missing live exits or Up, Down and side responses: ' + $phase)
+            if ($forks.Count -ne 3 * $cycles -or $result.exactUpJumps -lt 1 -or $result.exactDownJumps -lt 1 -or
+                $result.exactUpSlides -lt 1 -or $result.exactDownSlides -lt 1 -or
+                $result.exactHighTapJumps -lt 1 -or $result.exactLowTapJumps -lt 1 -or
+                $result.exactHighTapSlides -lt 1 -or $result.exactLowTapSlides -lt 1 -or
+                $result.exactLeftResponses -lt 1 -or $result.exactRightResponses -lt 1) {
+                throw ('Missing live exits or centered and side responses for the expected inputs: ' + $phase)
             }
             for ($i = 0; $i -lt $forks.Count; $i++) {
                 $fork = $forks[$i]
@@ -699,7 +702,9 @@ try {
                 throw ('Each route and automatic gift must remain in the appropriate record history: ' + $phase)
             }
             if (!$report.Contains('LiveForkChecks')) { $report.LiveForkChecks = [ordered]@{} }
-            $report.LiveForkChecks[$phase] = $result | Select-Object liveForkBoundaries,exactUpJumps,exactDownSlides,exactLeftResponses,exactRightResponses,upDidNotConsumeSlide
+            $report.LiveForkChecks[$phase] = $result | Select-Object liveForkBoundaries,
+                exactUpJumps,exactDownJumps,exactUpSlides,exactDownSlides,
+                exactHighTapJumps,exactLowTapJumps,exactHighTapSlides,exactLowTapSlides,exactLeftResponses,exactRightResponses
         }
         if ($checkTwoMinutes) {
             if ($result.infiniteSurvivalSeconds -lt 120 -or !$result.quitCallbackObserved) {
@@ -818,9 +823,9 @@ try {
                 if ($_.name -eq 'finish-escape') {
                     if ($_.exitSlotAlpha -le 0) { throw 'The normal escape stage must retain its visible exit marker.' }
                     if ($_.titleText -cne '마지막 관문') { throw 'The PC escape title must identify the final gate.' }
-                    if ($_.actionCue -cne '↓ · 숙이기' -or $_.actionCueLines -ne 1 -or $_.pcTimingCueLines -ne 1 -or
+                    if ($_.actionCue -cne '↑/↓ · 숙이기' -or $_.actionCueLines -ne 1 -or $_.pcTimingCueLines -ne 1 -or
                         $_.pcTimingCue -cnotmatch ('^클러치' + $projectedBeat) -or $_.pcCueGapPixels -lt 1) {
-                        throw 'The final gate must show a distinct down-arrow dodge and its live clutch beat.'
+                        throw 'The final gate must show both arrows for the slide and its live clutch beat.'
                     }
                     if ($_.comboBadge -cnotmatch '^콤보 \d+\s+연쇄' -or $_.comboBadgeLines -ne 1 -or
                         $_.comboToPausePixels -le 0 -or ($_.rewardPipsVisible -and $_.comboTextToPipsPixels -le 0)) {
@@ -888,8 +893,8 @@ try {
             }
             else {
                 $expectedAction = switch -CaseSensitive ($far.avoidance + '/' + $far.channel) {
-                    'Jump/Center' { '↑ · 점프' }
-                    'Slide/Center' { '↓ · 숙이기' }
+                    'Jump/Center' { '↑/↓ · 점프' }
+                    'Slide/Center' { '↑/↓ · 숙이기' }
                     'Twist/Left' { '→ · 비틀기' }
                     'Twist/Right' { '← · 비틀기' }
                     default { throw 'The first obstacle must have an authored avoidance and position.' }
