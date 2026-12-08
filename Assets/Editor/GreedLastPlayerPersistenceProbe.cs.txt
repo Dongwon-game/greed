@@ -234,10 +234,10 @@ namespace GreedLast.PlayerChecks
             public bool coreRetrieved;
         }
 
-        private static bool IsPersistencePlayer()
+        private static bool IsPersistenceProduct()
         {
             string product = Application.productName;
-            return !Application.isEditor && Application.companyName == ProbeCompany
+            return Application.companyName == ProbeCompany
                 && product.StartsWith(ProbeProductPrefix, StringComparison.Ordinal)
                 && Guid.TryParseExact(product.Substring(ProbeProductPrefix.Length), "N", out _);
         }
@@ -245,14 +245,14 @@ namespace GreedLast.PlayerChecks
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void MuteProbeOutput()
         {
-            // Preserve clip playback and game settings. Only the isolated player's final mix is muted.
-            if (IsPersistencePlayer()) AudioListener.volume = 0f;
+            // Mute the isolated product even when its disposable project is opened in the Editor.
+            if (IsPersistenceProduct()) AudioListener.volume = 0f;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Create()
         {
-            if (!IsPersistencePlayer()) return;
+            if (Application.isEditor || !IsPersistenceProduct()) return;
             new GameObject(nameof(GreedLastPlayerPersistenceProbe)).AddComponent<GreedLastPlayerPersistenceProbe>();
         }
 
@@ -273,7 +273,16 @@ namespace GreedLast.PlayerChecks
                     else { (top as IDisposable)?.Dispose(); stack.Pop(); }
                 }
                 catch (Exception error) { failure = error; }
-                if (failure != null) { Finish(false, failure.ToString()); yield break; }
+                if (failure != null)
+                {
+                    while (stack.Count > 0)
+                    {
+                        try { (stack.Pop() as IDisposable)?.Dispose(); }
+                        catch (Exception cleanup) { failure = new AggregateException(failure, cleanup); }
+                    }
+                    Finish(false, failure.ToString());
+                    yield break;
+                }
                 if (!moved) continue;
                 if (current is IEnumerator nested) stack.Push(nested);
                 else yield return current;
@@ -1525,10 +1534,19 @@ namespace GreedLast.PlayerChecks
         {
             Require(AudioSettings.GetConfiguration().speakerMode == AudioSpeakerMode.Stereo && AudioListener.volume == 0f,
                 "Use the private stereo project with its hardware output initially muted.");
-            Require(AudioRenderer.Start(), "Enter Unity's offline audio recording mode before changing listener gain.");
             int previousCaptureRate = Time.captureFramerate;
+            bool recording = false;
+            bool audioReset = false;
+            void MuteAfterAudioReset(bool deviceChanged)
+            {
+                AudioListener.volume = 0f;
+                audioReset = true;
+            }
+            AudioSettings.OnAudioConfigurationChanged += MuteAfterAudioReset;
             try
             {
+                recording = AudioRenderer.Start();
+                Require(recording && !audioReset, "Enter Unity's offline audio recording mode before changing listener gain.");
                 Time.captureFramerate = 60;
                 AudioListener.volume = 1f;
                 trigger?.Invoke();
@@ -1536,6 +1554,7 @@ namespace GreedLast.PlayerChecks
                 for (int frame = 0; frame < 16; frame++)
                 {
                     yield return null;
+                    Require(!audioReset, "The audio device changed during offline capture. Device output was muted.");
                     using var samples = new NativeArray<float>(AudioRenderer.GetSampleCountForCaptureFrame() * 2, Allocator.Temp);
                     Require(AudioRenderer.Render(samples), "Render the main stereo mix inside Unity.");
                     foreach (float sample in samples) peak = Mathf.Max(peak, Mathf.Abs(sample));
@@ -1546,8 +1565,9 @@ namespace GreedLast.PlayerChecks
             {
                 // Restore the probe's final mute before handing audio output back to the engine.
                 AudioListener.volume = 0f;
-                AudioRenderer.Stop();
+                if (recording) AudioRenderer.Stop();
                 Time.captureFramerate = previousCaptureRate;
+                AudioSettings.OnAudioConfigurationChanged -= MuteAfterAudioReset;
             }
         }
 
@@ -4047,10 +4067,11 @@ namespace GreedLast.PlayerChecks
         {
             if (!windowAwaitingClose || finished) return;
             finished = true;
-            result.succeeded = windowReady;
+            result.succeeded = windowReady && AudioListener.volume == 0f;
             result.quitCallbackObserved = true;
             result.completedUtc = DateTime.UtcNow.ToString("O");
-            result.error = windowReady ? string.Empty : "The interactive window closed before its required stages completed.";
+            result.error = !windowReady ? "The interactive window closed before its required stages completed."
+                : !result.succeeded ? "The persistence player lost its output mute." : string.Empty;
             if (phase != "practice-live" && phase != "practice-lobby-quit" && phase != "save"
                 && phase != "first-use" && phase != "live-normal")
                 result.scope = "Interactive isolated player OnApplicationQuit observed. The external UI evidence, not this callback, identifies the actual close trigger. Fresh processes verify persistence; not physical timing, audio or device performance.";
@@ -4062,6 +4083,12 @@ namespace GreedLast.PlayerChecks
         {
             if (finished) return;
             finished = true;
+            if (AudioListener.volume != 0f)
+            {
+                AudioListener.volume = 0f;
+                success = false;
+                error += " The persistence player lost its output mute.";
+            }
             result.succeeded = success;
             result.error = error;
             result.completedUtc = DateTime.UtcNow.ToString("O");

@@ -11159,6 +11159,12 @@ namespace GreedLast
 #if UNITY_EDITOR
         public const string EditorPlayModeCheckKey = "GreedLast.EditorTests.PlayModeCheck";
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void MuteEditorPlayModeCheck()
+        {
+            if (UnityEditor.SessionState.GetBool(EditorPlayModeCheckKey, false)) AudioListener.volume = 0f;
+        }
+
         public static void ResetPrototypeProgressForEditor()
         {
             GreedLastMockBackend.ClearPersistedProgressForEditor();

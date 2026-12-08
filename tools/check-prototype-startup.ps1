@@ -134,7 +134,8 @@ try {
         $report.CandidateSource = $candidate.SourceHead
         $report.ArchiveSHA256 = $verification.Package.Sha256
     }
-    $player = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList @('-batchmode','-nographics','-logFile', ('"' + $log + '"')) -WindowStyle Hidden -PassThru
+    # The regular build can play its lobby cue during this automated startup check.
+    $player = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList @('-batchmode','-nographics','-disableaudio','-logFile', ('"' + $log + '"')) -WindowStyle Hidden -PassThru
     $report.ProcessId = $player.Id
     $report.AliveFor20Seconds = !$player.WaitForExit(20000)
     if (!$report.AliveFor20Seconds) { throw 'The startup process exited before the 20-second observation completed.' }

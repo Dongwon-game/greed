@@ -27,6 +27,7 @@ namespace GreedLast.Editor
         {
             EditorApplication.playModeStateChanged += StateChanged;
             EditorApplication.update += Watchdog;
+            EditorApplication.quitting += RestoreListenerVolume;
         }
 
         [MenuItem("Greed Last/Run Engine Play Mode Lifecycle Check")]
@@ -91,9 +92,15 @@ namespace GreedLast.Editor
             SessionState.SetBool(Prefix + "inputSystemOnly", inputSystemOnly);
             SessionState.SetBool(Prefix + "trapCueOnly", trapCueOnly);
             SessionState.SetBool(Prefix + "menuComparisonOnly", menuComparisonOnly);
+            SessionState.SetFloat(Prefix + "listenerVolumeBefore", AudioListener.volume);
+            SessionState.SetBool(Prefix + "ownsListenerVolume", true);
             SessionState.SetBool(GreedLastApp.EditorPlayModeCheckKey, true);
-            EditorSceneManager.playModeStartScene = scene;
-            try { PreparePracticePreference(); BeginCycle(); }
+            try
+            {
+                EditorSceneManager.playModeStartScene = scene;
+                PreparePracticePreference();
+                BeginCycle();
+            }
             catch (Exception error)
             {
                 SessionState.SetString(Prefix + "error", error.ToString());
@@ -273,7 +280,15 @@ namespace GreedLast.Editor
             int cycleSeconds = SessionState.GetBool(Prefix + "fullLoop", false) ? 510
                 : SessionState.GetBool(Prefix + "multiTouchOnly", false) ? 100 : 240;
             SessionState.SetString(Prefix + "deadline", DateTime.UtcNow.AddSeconds(cycleSeconds).ToString("O"));
+            AudioListener.volume = 0f;
             EditorApplication.EnterPlaymode();
+        }
+
+        private static void RestoreListenerVolume()
+        {
+            if (!SessionState.GetBool(Prefix + "ownsListenerVolume", false)) return;
+            AudioListener.volume = SessionState.GetFloat(Prefix + "listenerVolumeBefore", 1f);
+            SessionState.EraseBool(Prefix + "ownsListenerVolume");
         }
 
         internal static void VerifyCanceledGate()
@@ -300,12 +315,7 @@ namespace GreedLast.Editor
             if (!SessionState.GetBool(GreedLastApp.EditorPlayModeCheckKey, false)) return;
             if (state == PlayModeStateChange.EnteredPlayMode)
             {
-                if (Application.isBatchMode && Application.companyName == "GreedLastPrototypeChecks"
-                    && Application.productName.StartsWith("EngineLoop-", StringComparison.Ordinal))
-                {
-                    // The exported editor fixture has its own process. Leave the user's editor audio untouched.
-                    AudioListener.volume = 0f;
-                }
+                AudioListener.volume = 0f;
                 SessionState.SetString(Prefix + "driverStartDeadline", DateTime.UtcNow.AddSeconds(15).ToString("O"));
                 var driver = new GameObject("GreedLastEngineLifecycleCheck").AddComponent<Driver>();
                 UnityEngine.Object.DontDestroyOnLoad(driver.gameObject);
@@ -348,7 +358,10 @@ namespace GreedLast.Editor
         private static void Finish()
         {
             if (!SessionState.GetBool(GreedLastApp.EditorPlayModeCheckKey, false)) return;
+            RestoreListenerVolume();
             var results = JsonUtility.FromJson<Results>(SessionState.GetString(Prefix + "reports", "{}"));
+            results.listenerVolumeBefore = SessionState.GetFloat(Prefix + "listenerVolumeBefore", 1f);
+            results.listenerVolumeAfter = AudioListener.volume;
             results.startedUtc = SessionState.GetString(Prefix + "startedUtc", string.Empty);
             results.completedUtc = DateTime.UtcNow.ToString("O");
             results.unityVersion = Application.unityVersion;
@@ -392,8 +405,10 @@ namespace GreedLast.Editor
             EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(
                 SessionState.GetString(Prefix + "previousScene", string.Empty));
             SessionState.SetBool(GreedLastApp.EditorPlayModeCheckKey, false);
+            if (results.listenerVolumeAfter != results.listenerVolumeBefore)
+                results.error = AppendFailure(results.error, "The editor listener volume was not restored.");
             results.succeeded = string.IsNullOrEmpty(results.error) && !results.practicePreferenceRestorationPending
-                && results.cycles.Count == 2;
+                && results.cycles.Count == 2 && results.cycles.TrueForAll(cycle => cycle.audioOutputMuted);
             if (results.succeeded && results.audioListenerOnly)
             {
                 results.succeeded = results.cycles.TrueForAll(cycle => cycle.audioListenerOwnershipCases == 4
@@ -573,10 +588,12 @@ namespace GreedLast.Editor
             public bool practicePreferenceRestorationPending;
             public int practicePreferenceValueBeforeCleanup;
             public string practicePreferenceBackup;
+            public float listenerVolumeBefore, listenerVolumeAfter;
         }
         [Serializable] private sealed class Cycle
         {
             public bool domainReloadDisabled;
+            public bool audioOutputMuted;
             public int growthCommandCases;
             public bool growthFirstCommandOnly, growthHeldReleaseCanceled, growthFreshTapRecovered;
             public bool growthEntryHeldTapCanceled;
@@ -760,6 +777,7 @@ namespace GreedLast.Editor
 
             private IEnumerator RunCycle()
             {
+                Require(AudioListener.volume == 0f, "Automatic editor Play mode must start muted.");
                 report.domainReloadObserved = DomainIdentity != SessionState.GetString(Prefix + "domainBeforeEntry", string.Empty);
                 Require(report.domainReloadObserved != report.domainReloadDisabled,
                     "The check must observe a real domain reload on its first cycle and retained statics on its second.");
@@ -5135,6 +5153,9 @@ namespace GreedLast.Editor
                 error = DisposeRoutines(activeRoutines, error);
                 completed = true;
                 Application.logMessageReceived -= CollectError;
+                report.audioOutputMuted = AudioListener.volume == 0f;
+                if (!report.audioOutputMuted)
+                    error = error ?? new InvalidOperationException("Automatic editor Play mode lost its mute.");
                 report.elapsedSeconds = Time.realtimeSinceStartup - startedAt;
                 if (error == null && !string.IsNullOrEmpty(loggedError)) error = new InvalidOperationException(loggedError);
                 var results = JsonUtility.FromJson<Results>(SessionState.GetString(Prefix + "reports", "{}"));
