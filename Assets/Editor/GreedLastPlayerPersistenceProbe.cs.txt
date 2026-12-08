@@ -3494,7 +3494,8 @@ namespace GreedLast.PlayerChecks
                         int verifiedInputs = jump
                             ? result.exactUpJumps + result.exactDownJumps + result.exactHighTapJumps + result.exactLowTapJumps
                             : result.exactUpSlides + result.exactDownSlides + result.exactHighTapSlides + result.exactLowTapSlides;
-                        if (verifiedInputs <= (int)CenterInput.LowTap) centerInput = (CenterInput)verifiedInputs;
+                        checkCenterInput = verifiedInputs <= (int)CenterInput.LowTap;
+                        if (checkCenterInput) centerInput = (CenterInput)verifiedInputs;
                     }
                     if (centerInput == CenterInput.Up) Call(app, "HandleUpArrowInput");
                     else if (centerInput == CenterInput.HighTap || centerInput == CenterInput.LowTap)
@@ -3507,11 +3508,12 @@ namespace GreedLast.PlayerChecks
                         if (checkCenterInput)
                         {
                             var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+                            string motion = Read<object>(ui, "runnerInputType").ToString();
                             Require(judged.SuccessCount == run.SuccessCount + 1
                                 && Read<GreedLastRunChannel>(ui, "runnerInputChannel") == GreedLastRunChannel.Center
                                 && Read<float>(ui, "runnerInputStartedAt") == Time.unscaledTime
-                                && Read<object>(ui, "runnerInputType").ToString() == (jump ? "Jump" : "Slide"),
-                                $"{centerInput} must record the matching center motion and earn an exact judgement for {run.Pattern.PatternId}.");
+                                && motion == (jump ? "Jump" : "Slide"),
+                                $"{centerInput} produced {motion} and {judged.SuccessCount - run.SuccessCount} exact responses for {run.Pattern.PatternId}.");
                             CountCenterResponse(centerInput, jump);
                         }
                         if (run.Pattern.ResponseChannel == GreedLastRunChannel.Left) result.exactLeftResponses++;
@@ -3551,6 +3553,7 @@ namespace GreedLast.PlayerChecks
                 position = position, pressPosition = position
             };
             var hits = new List<RaycastResult>();
+            Canvas.ForceUpdateCanvases();
             EventSystem.current.RaycastAll(pointer, hits);
             Require(center.isActiveAndEnabled && center.IsInteractable()
                 && hits.Count > 0 && hits[0].gameObject == center.gameObject,
