@@ -679,9 +679,11 @@ try {
                     $fork.nextPhase -cne $expectedFork.NextPhase -or $fork.nextChoice -cne $expectedFork.NextChoice -or
                     (@($fork.focusGained, $fork.survivalGained, $fork.chainGained) -join ',') -cne $expectedFork.Stacks -or
                     $fork.freshCountdown -or !$fork.earlySteeringOpen -or !$fork.lateSteeringLocked -or !$fork.lateSteeringRejected -or
-                    $fork.steeringDistance -ge $fork.entranceDistance -or $fork.committedDistance -lt $fork.entranceDistance -or
-                    $fork.distanceGained -lt 10 -or $fork.maxCameraDistanceError -gt 0.025 -or
-                    [Math]::Abs($fork.arrivalDistance - $fork.entranceDistance - 8) -gt 0.1 -or
+                    $fork.steeringDistance -ge $fork.steeringEndDistance -or $fork.committedDistance -lt $fork.steeringEndDistance -or
+                    $fork.previewSeconds -lt 5.6 -or $fork.distanceGained -lt 23.9 -or $fork.maxCameraDistanceError -gt 0.025 -or
+                    $fork.inputLateralShift -ge 0.15 -or $fork.maxLateralChangePerMeter -ge 2.5 -or
+                    $fork.maxFovChange -ge 1 -or $fork.cameraSeamStep -ge 1.5 -or
+                    [Math]::Abs($fork.arrivalDistance - $fork.exitDistance) -gt 0.1 -or
                     ($fork.channel -ceq 'Left' -and $fork.lateralOffset -ge -7.5) -or
                     ($fork.channel -ceq 'Center' -and [Math]::Abs($fork.lateralOffset) -ge 0.5) -or
                     ($fork.channel -ceq 'Right' -and $fork.lateralOffset -le 7.5)) {
@@ -714,19 +716,20 @@ try {
         }
         if ($phase -eq 'audio-boundaries') {
             if (!$result.audioBoundariesVerified -or $result.resumedBeatSeconds -le $result.pausedBeatSeconds -or
+                $result.effectsMixPeak -le 0.005 -or $result.backingMixPeak -le 0.005 -or
                 @($result.timingAccentClips | Select-Object -Unique).Count -ne 3 -or
                 @($result.importedAudioClips.name | Select-Object -Unique).Count -ne 10 -or
                 $result.clears -ne 0 -or $result.failures -ne 0 -or $result.abandons -ne 0 -or $result.infiniteRuns -ne 0 -or $result.candidate) {
                 throw 'Muted audio controls must be verified without settling any gameplay record.'
             }
-            $report.AudioBoundaries = $result | Select-Object pausedBeatSeconds,resumedBeatSeconds,timingAccentClips,importedAudioClips
+            $report.AudioBoundaries = $result | Select-Object effectsMixPeak,backingMixPeak,pausedBeatSeconds,resumedBeatSeconds,timingAccentClips,importedAudioClips
         }
         if ($filmNormal) {
             $samples = @($result.normalRunFrames)
             $clipFile = Join-Path $root 'normal-run.avi'
             if ($samples.Count -lt 240 -or !$result.terminalBeforeQuit -or !$result.record.valid -or
                 $result.record.successes -ne 27 -or $result.record.misses -ne 0 -or
-                $result.normalActiveSeconds -lt 55 -or $result.normalActiveSeconds -gt 75 -or
+                $result.normalActiveSeconds -lt 55 -or $result.normalActiveSeconds -gt 87 -or
                 $samples[0].choice -cne 'StartGift' -or $samples[-1].runPhase -cne 'ClearResolving' -or
                 $samples[-1].successes -ne 27) { throw 'The complete film must begin at the opening gift and end on the real one-minute clear.' }
             $choices = @($samples | Where-Object choice -CNE 'None' | Select-Object -ExpandProperty choice -Unique)
@@ -738,10 +741,10 @@ try {
             foreach ($fork in $forkFrames) {
                 $approach = @($fork.Group)
                 if ($approach.Count -lt 24 -or !($approach | Where-Object forkSignsVisible) -or
-                    $approach[-1].distance - $approach[0].distance -lt 10 -or $approach[-1].forkSteeringOpen -or
+                    $approach[-1].distance - $approach[0].distance -lt 22 -or $approach[-1].forkSteeringOpen -or
                     $approach[-1].forkProgress -lt 0.85 -or @($approach | Where-Object {
                         [Math]::Abs($_.cameraDistance - $_.distance) -gt 0.025 -or
-                        $_.forkSteeringOpen -ne ($_.distance -lt $_.forkEntranceDistance)
+                        $_.forkSteeringOpen -ne ($_.distance -lt $_.forkSteeringEndDistance)
                     }).Count -ne 0) {
                     throw ('The normal film must show moving scenery from the exit signs into the chosen passage: chapter ' + $fork.Name)
                 }

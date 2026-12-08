@@ -16280,6 +16280,7 @@ namespace GreedLast
         private Button[] pcForkButtons;
         private Text[] pcForkLabels;
         private bool showingWorldFork;
+        private bool stageTransitionForkGift;
         private RawImage pcLobbyBackdrop;
         private GameObject pcLobbyPanel;
         private Text pcLobbyUnlockHint;
@@ -32324,13 +32325,18 @@ namespace GreedLast
             }
 
             lastStagePresentationKey = stageKey;
-            string banner = string.IsNullOrEmpty(forkGift) ? BuildStagePresentationText(snapshot) : forkGift + " 획득";
+            bool gift = !string.IsNullOrEmpty(forkGift);
+            string banner = gift ? forkGift + " 획득" : BuildStagePresentationText(snapshot);
             if (string.IsNullOrEmpty(banner) || stageTransitionText == null)
             {
                 return;
             }
 
             stageTransitionText.text = banner;
+            stageTransitionForkGift = gift;
+            stageTransitionText.fontSize = gift ? 34 : 50;
+            SetAnchored(stageTransitionText.rectTransform, 0.5f, gift ? 0.81f : 0.665f,
+                gift ? 550f : 1000f, gift ? 64f : 104f);
             stageTransitionColor = BuildRunAtmosphereAccent(snapshot);
             float now = Time.unscaledTime;
             stageTransitionStartedAt = now + BuildStageTransitionStartDelay(choiceConfirmationUntil - now);
@@ -32503,7 +32509,7 @@ namespace GreedLast
             stageTransitionText.rectTransform.localScale = Vector3.one * BuildStageTransitionTextScale(age);
 
             Color32 lineColor = stageTransitionColor;
-            lineColor.a = (byte)Mathf.RoundToInt(210f * visibility);
+            lineColor.a = stageTransitionForkGift ? (byte)0 : (byte)Mathf.RoundToInt(210f * visibility);
             stageTransitionLine.color = lineColor;
             stageTransitionLine.rectTransform.localScale = new Vector3(BuildStageTransitionLineScaleX(fadeIn), 1f, 1f);
         }
@@ -32876,14 +32882,14 @@ namespace GreedLast
                     Vector2.zero, Vector2.zero, Vector2.one * 0.5f, new Vector2(326f, 232f));
                 exit.AddComponent<Image>().color = Color.clear;
                 Image signPlate = CreateRect("Plate", exit.transform, new Vector2(0.5f, 0.5f),
-                    new Vector2(0.5f, 0.5f), Vector2.one * 0.5f, new Vector2(287f, 108f)).AddComponent<Image>();
+                    new Vector2(0.5f, 0.5f), Vector2.one * 0.5f, new Vector2(258f, 105f)).AddComponent<Image>();
                 signPlate.color = PosterPanel;
                 signPlate.raycastTarget = false;
                 Button button = exit.AddComponent<Button>();
                 button.transition = Selectable.Transition.None;
                 AddLanePointerDown(exit, button, i);
                 pcForkButtons[i] = button;
-                Text sign = CreateText(exit.transform, "Route sign", string.Empty, 45, TextAnchor.MiddleCenter, FontStyle.Bold);
+                Text sign = CreateText(exit.transform, "Route sign", string.Empty, 42, TextAnchor.MiddleCenter, FontStyle.Bold);
                 sign.color = PosterIvory;
                 sign.raycastTarget = false;
                 sign.rectTransform.anchorMin = Vector2.zero;
@@ -32902,6 +32908,7 @@ namespace GreedLast
             if (pcForkChoices == null || runCorridor == null) return;
             bool choose = runCorridor.RouteChoiceVisible;
             bool traversing = runCorridor.RouteTraversalActive;
+            bool live = latestRunSnapshot.ForkApproachActive;
             if (latestRunSnapshot.Paused || latestRunSnapshot.ResumeCountdownActive)
             {
                 pcForkChoices.SetActive(false);
@@ -32913,9 +32920,10 @@ namespace GreedLast
                 showingWorldFork = true;
                 lanePreviewRoot.SetActive(false);
                 runProgressText.enabled = false;
-                if (latestRunSnapshot.ForkApproachActive)
+                if (live)
                 {
-                    titleText.text = choose ? "앞에 갈림길" : BuildRouteChoiceShortName(ForkLabel(latestRunSnapshot.ForkChannel)) + " 통로";
+                    titleText.text = BuildChapterExperienceTitle(latestRunSnapshot);
+                    returnLobbyButton.gameObject.SetActive(false);
                 }
                 else
                 {
@@ -32932,16 +32940,22 @@ namespace GreedLast
             if (!choose) return;
             for (int i = 0; i < pcForkButtons.Length; i++)
             {
-                if (!runCorridor.TryGetForkExitViewport(i, out Vector3 projected)) continue;
-                var anchor = new Vector2(Mathf.Clamp(projected.x, 0.105f, 0.895f), Mathf.Clamp(projected.y, 0.30f, 0.72f));
+                bool inFront = runCorridor.TryGetForkExitViewport(i, out Vector3 projected);
+                bool visible = inFront && (!live || (projected.x >= 0.055f && projected.x <= 0.945f));
+                pcForkButtons[i].gameObject.SetActive(visible);
+                if (!visible) continue;
+                var anchor = new Vector2(Mathf.Clamp(projected.x, 0.105f, 0.895f),
+                    Mathf.Clamp(projected.y, 0.30f, live ? 0.615f : 0.72f));
                 var rect = (RectTransform)pcForkButtons[i].transform;
                 rect.anchorMin = rect.anchorMax = anchor;
                 rect.anchoredPosition = Vector2.zero;
+                float size = live ? Mathf.Lerp(1f, 0.86f, Mathf.InverseLerp(12f, 34f, projected.z)) : 1f;
+                rect.localScale = Vector3.one * size;
                 GreedLastRunChannel channel = (GreedLastRunChannel)(i + 1);
                 pcForkLabels[i].text = BuildProjectedTrapInputHint(channel) + "  " + BuildRouteChoiceShortName(ForkLabel(channel));
-                if (latestRunSnapshot.ForkApproachActive)
+                if (live)
                     pcForkLabels[i].text += "\n" + GreedLastRunCore.GetForkGift(channel);
-                pcForkLabels[i].color = latestRunSnapshot.ForkApproachActive
+                pcForkLabels[i].color = live
                     && latestRunSnapshot.ForkChannel == channel ? PosterGold : PosterIvory;
             }
 

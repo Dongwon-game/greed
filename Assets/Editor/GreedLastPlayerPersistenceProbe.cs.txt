@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
@@ -46,6 +47,7 @@ namespace GreedLast.PlayerChecks
             public bool audioOutputMuted;
             public bool audioBoundariesVerified;
             public double pausedBeatSeconds, resumedBeatSeconds;
+            public float effectsMixPeak, backingMixPeak;
             public string[] timingAccentClips;
             public ImportedAudioClip[] importedAudioClips;
             public ChoiceBoundary[] choiceBoundaries;
@@ -128,7 +130,7 @@ namespace GreedLast.PlayerChecks
             public bool corePickupVisible;
             public bool trapTelegraphVisible, forkApproach, forkSteeringOpen, forkSignsVisible;
             public string pattern, runPhase, choice, avoidance, channel, forkChannel;
-            public float forkProgress, forkEntranceDistance, forkLateralOffset;
+            public float forkProgress, forkSteeringEndDistance, forkLateralOffset;
         }
 
         [Serializable]
@@ -170,7 +172,8 @@ namespace GreedLast.PlayerChecks
             public int chapter, focusGained, survivalGained, chainGained;
             public string channel, route, gift, nextPhase, nextChoice, input;
             public float distanceGained, cameraDistanceGained, lateralOffset, steeringProgress, rejectedProgress;
-            public float entranceDistance, steeringDistance, committedDistance, arrivalDistance, maxCameraDistanceError;
+            public float entranceDistance, exitDistance, steeringEndDistance, steeringDistance, committedDistance, arrivalDistance;
+            public float previewSeconds, inputLateralShift, maxLateralChangePerMeter, maxCameraDistanceError, maxFovChange, cameraSeamStep;
             public bool freshCountdown, earlySteeringOpen, lateSteeringLocked, lateSteeringRejected;
         }
 
@@ -1462,10 +1465,18 @@ namespace GreedLast.PlayerChecks
             Require(rhythm.mute && Read<float>(ui, "musicVolume") == 0.65f,
                 "Turning effects off must preserve the default music volume.");
             Call(ui, "SetSfxVolume", 1f);
+            yield return MeasureOfflineAudioMix(
+                () => Call(ui, "PlayClip", Resources.Load<AudioClip>(GreedLastRunMusic.ResourcePath + "EscapeExact"), 1f),
+                peak => result.effectsMixPeak = peak);
             Call(app, "RequestPracticeRun");
             yield return DriveCourse(untilFirstTrap: true);
             Require(!rhythm.mute && !RunState().Paused && clock.ReferenceSeconds > 0d,
                 "The real practice should advance its music clock as the first trap approaches.");
+            Call(ui, "SetSfxVolume", 0f);
+            yield return MeasureOfflineAudioMix(null, peak => result.backingMixPeak = peak);
+            Call(ui, "SetSfxVolume", 1f);
+            Require(result.effectsMixPeak > 0.005f && result.backingMixPeak > 0.005f,
+                $"Unity main mix must contain distinct effect and music output (effect peak {result.effectsMixPeak}, backing peak {result.backingMixPeak}).");
 
             var pendingAt = music.GetType().GetField("pendingAccentAt", Fields);
             // Seed a queued clip in the existing controller without executing an audio playback command.
@@ -1507,7 +1518,37 @@ namespace GreedLast.PlayerChecks
             Require(Read<float>(ui, "musicVolume") == 0f && !rhythm.mute && AudioListener.volume == 0f,
                 "Turning music off must leave effects enabled without unmuting the private listener.");
             result.audioBoundariesVerified = true;
-            result.scope = "Muted Windows player. Imported audio PCM, real music clock and source mute state, explicit app pause and focus callbacks, synthetic queued clip cancellation. No mixer samples or device audio playback.";
+            result.scope = "Muted private Windows player. Isolated offline Unity mixer samples for effects and live backing, imported PCM, real music clock, source mute state, explicit pause and focus callbacks, synthetic queued clip cancellation. No device audio playback.";
+        }
+
+        private static IEnumerator MeasureOfflineAudioMix(Action trigger, Action<float> reportPeak)
+        {
+            Require(AudioSettings.GetConfiguration().speakerMode == AudioSpeakerMode.Stereo && AudioListener.volume == 0f,
+                "Use the private stereo project with its hardware output initially muted.");
+            Require(AudioRenderer.Start(), "Enter Unity's offline audio recording mode before changing listener gain.");
+            int previousCaptureRate = Time.captureFramerate;
+            try
+            {
+                Time.captureFramerate = 60;
+                AudioListener.volume = 1f;
+                trigger?.Invoke();
+                float peak = 0f;
+                for (int frame = 0; frame < 16; frame++)
+                {
+                    yield return null;
+                    using var samples = new NativeArray<float>(AudioRenderer.GetSampleCountForCaptureFrame() * 2, Allocator.Temp);
+                    Require(AudioRenderer.Render(samples), "Render the main stereo mix inside Unity.");
+                    foreach (float sample in samples) peak = Mathf.Max(peak, Mathf.Abs(sample));
+                }
+                reportPeak(peak);
+            }
+            finally
+            {
+                // Restore the probe's final mute before handing audio output back to the engine.
+                AudioListener.volume = 0f;
+                AudioRenderer.Stop();
+                Time.captureFramerate = previousCaptureRate;
+            }
         }
 
         private static ImportedAudioClip VerifyImportedAudioClip(AudioClip clip, bool loop = false)
@@ -2262,7 +2303,7 @@ namespace GreedLast.PlayerChecks
                     forkSignsVisible = run.ForkApproachActive && corridor.RouteChoiceVisible,
                     forkChannel = run.ForkApproachActive ? run.ForkChannel.ToString() : string.Empty,
                     forkProgress = run.ForkProgress,
-                    forkEntranceDistance = run.ForkEntranceDistance,
+                    forkSteeringEndDistance = run.ForkSteeringEndDistance,
                     forkLateralOffset = run.ForkApproachActive ? corridor.MeasureForkLateralOffset() : 0f,
                     chapter = run.ChapterIndex,
                     successes = run.SuccessCount,
@@ -2364,8 +2405,8 @@ namespace GreedLast.PlayerChecks
                 result.normalActiveSeconds = cleared.ActiveRunSeconds;
                 Require(cleared.CoreRetrieved && cleared.EscapeSucceeded
                     && cleared.SuccessCount == GreedLastRunCore.NormalCoursePatternCount && cleared.MissCount == 0
-                    && result.normalActiveSeconds >= 55f && result.normalActiveSeconds <= 75f,
-                    $"The full normal course must clear all traps in about one active minute; actual={result.normalActiveSeconds:F2}s.");
+                    && result.normalActiveSeconds >= 55f && result.normalActiveSeconds <= 87f,
+                    $"The full normal course must clear all traps within the course budget including the approach to each fork; actual={result.normalActiveSeconds:F2}s.");
                 yield return HoldRunFilm(film, 1.5);
                 clip.Save("normal-run");
                 result.normalRunFrames = film.Frames.ToArray();
@@ -2410,7 +2451,8 @@ namespace GreedLast.PlayerChecks
                 }
                 if (Time.realtimeSinceStartupAsDouble < start + (double)Frames.Count / OffscreenRunClip.FrameRate) return;
                 RunClipFrame frame = clip.Sample(run, start, requireGround: false);
-                string boundary = run.ForkApproachActive ? "fork-" + frame.chapter
+                string boundary = run.ForkApproachActive
+                    ? (run.ForkExitDistance - run.Distance <= 3f ? "fork-gate-" : "fork-") + frame.chapter
                     : run.ChoiceActive ? frame.choice : frame.runPhase + "-" + frame.chapter;
                 if (run.PracticeMode && run.ActivePattern) boundary = frame.pattern;
                 clip.Capture(photographed.Add(boundary) ? name + "-" + boundary : null);
@@ -3590,23 +3632,49 @@ namespace GreedLast.PlayerChecks
         {
             var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
             var corridor = Read<GreedLastRunCorridor>(ui, "runCorridor");
+            Camera chase = Read<Camera>(corridor, "camera");
             float cameraStart = Read<float>(corridor, "renderedDistance");
             float maxCameraError = Mathf.Abs(cameraStart - started.Distance);
+            float startFov = chase.fieldOfView;
+            float maxFovChange = 0f;
+            float lastCourseDistance = started.Distance;
+            float lastLateral = started.ForkLateralPosition;
+            float maxLateralChangePerMeter = 0f;
+            Vector3 lastCameraPosition = chase.transform.localPosition;
+            float cameraSeamStep = 0f;
             GreedLastRunSnapshot SampleFork()
             {
                 GreedLastRunSnapshot run = RunState();
                 maxCameraError = Mathf.Max(maxCameraError,
                     Mathf.Abs(Read<float>(corridor, "renderedDistance") - run.Distance));
+                if (!run.ForkApproachActive)
+                {
+                    cameraSeamStep = Vector3.Distance(lastCameraPosition, chase.transform.localPosition);
+                    return run;
+                }
+                maxFovChange = Mathf.Max(maxFovChange, Mathf.Abs(chase.fieldOfView - startFov));
+                float forward = run.Distance - lastCourseDistance;
+                if (forward >= 0.04f)
+                {
+                    maxLateralChangePerMeter = Mathf.Max(maxLateralChangePerMeter,
+                        Mathf.Abs(run.ForkLateralPosition - lastLateral) / forward);
+                    lastCourseDistance = run.Distance;
+                    lastLateral = run.ForkLateralPosition;
+                }
+                lastCameraPosition = chase.transform.localPosition;
                 return run;
             }
+            float previewSeconds = (started.ForkExitDistance - started.Distance) / GreedLastRunCore.RunSpeedMetersPerSecond;
+            float steeringEndDistance = started.ForkSteeringEndDistance;
             Require(started.AutoFlow && started.ForkSteeringOpen && started.Distance < started.ForkEntranceDistance
-                && !started.CountdownActive && !started.ActivePattern,
-                "A live fork must open while the run moves between obstacles.");
+                && previewSeconds >= 5.6f && !started.CountdownActive && !started.ActivePattern,
+                "The runner must see the live fork from several seconds away while the course keeps moving.");
             yield return WaitFor(() => SampleFork().ForkProgress >= 0.10f || !RunState().ForkApproachActive,
                 settleFrame: false, film: film);
 
             GreedLastRunChannel selected = started.ChapterIndex == 1 ? GreedLastRunChannel.Left
                 : started.ChapterIndex == 2 ? GreedLastRunChannel.Center : GreedLastRunChannel.Right;
+            float lateralBeforeInput = RunState().ForkLateralPosition;
             if (selected == GreedLastRunChannel.Left)
             {
                 Button exit = Read<Button[]>(ui, "pcForkButtons")[0];
@@ -3623,23 +3691,26 @@ namespace GreedLast.PlayerChecks
                     Call(app, "HandleRunChannelInput", GreedLastRunChannel.Right);
                     Require(RunState().ForkChannel == GreedLastRunChannel.Right,
                         "The approach must permit changing lanes before steering locks.");
-                    float nextSteering = Time.realtimeSinceStartup + 0.08f;
-                    yield return null;
-                    yield return WaitFor(() => Time.realtimeSinceStartup >= nextSteering,
+                    yield return WaitFor(() => SampleFork().Distance >= started.ForkEntranceDistance + 2f
+                        || !RunState().ForkSteeringOpen,
                         settleFrame: false, film: film);
+                    lateralBeforeInput = RunState().ForkLateralPosition;
+                    Require(lateralBeforeInput > 0.1f && RunState().ForkSteeringOpen,
+                        "The runner must be able to change its mind after it has already started moving sideways.");
                 }
                 Call(app, "HandleRunChannelInput", selected);
             }
             GreedLastRunSnapshot steered = RunState();
-            Require(steered.ForkApproachActive && steered.ForkSteeringOpen && steered.Distance < started.ForkEntranceDistance
-                && steered.ForkChannel == selected && steered.Distance > started.Distance,
-                "Input must steer the runner while its course distance advances.");
+            float inputLateralShift = Mathf.Abs(steered.ForkLateralPosition - lateralBeforeInput);
+            Require(steered.ForkApproachActive && steered.ForkSteeringOpen && steered.Distance < steeringEndDistance
+                && steered.ForkChannel == selected && steered.Distance > started.Distance && inputLateralShift < 0.15f,
+                "A steering input must set direction while advancing without snapping the runner sideways.");
             yield return null;
-            yield return WaitFor(() => SampleFork().ForkProgress >= 0.65f || !RunState().ForkApproachActive,
+            yield return WaitFor(() => !SampleFork().ForkSteeringOpen,
                 settleFrame: false, film: film);
             GreedLastRunSnapshot committed = RunState();
-            Require(committed.ForkApproachActive && !committed.ForkSteeringOpen
-                && committed.Distance >= started.ForkEntranceDistance
+            Require(committed.ForkApproachActive && !committed.ForkSteeringOpen && committed.ForkChannel == selected
+                && committed.Distance >= steeringEndDistance
                 && committed.FocusGiftStacks == started.FocusGiftStacks && committed.SurvivalGiftStacks == started.SurvivalGiftStacks
                 && committed.ChainGiftStacks == started.ChainGiftStacks,
                 "The runner must keep moving through the committed exit before earning its gift.");
@@ -3663,20 +3734,25 @@ namespace GreedLast.PlayerChecks
                 cameraDistanceGained = Read<float>(corridor, "renderedDistance") - cameraStart,
                 lateralOffset = corridor.MeasureForkLateralOffset(),
                 steeringProgress = steered.ForkProgress, rejectedProgress = committed.ForkProgress,
-                entranceDistance = started.ForkEntranceDistance, steeringDistance = steered.Distance,
+                entranceDistance = started.ForkEntranceDistance, exitDistance = started.ForkExitDistance,
+                steeringEndDistance = steeringEndDistance, steeringDistance = steered.Distance,
                 committedDistance = committed.Distance, arrivalDistance = arrived.Distance, maxCameraDistanceError = maxCameraError,
+                previewSeconds = previewSeconds, inputLateralShift = inputLateralShift,
+                maxLateralChangePerMeter = maxLateralChangePerMeter, maxFovChange = maxFovChange, cameraSeamStep = cameraSeamStep,
                 freshCountdown = arrived.CountdownActive, earlySteeringOpen = steered.ForkSteeringOpen,
                 lateSteeringLocked = !committed.ForkSteeringOpen, lateSteeringRejected = lateSteeringRejected
             };
             result.liveForkBoundaries = (result.liveForkBoundaries ?? Array.Empty<LiveForkBoundary>()).Append(receipt).ToArray();
             bool relic = started.ChapterIndex == 2;
-            Require(lateSteeringRejected && receipt.distanceGained >= 10f && receipt.maxCameraDistanceError <= 0.025f
-                && Mathf.Abs(arrived.Distance - started.ForkEntranceDistance - 8f) <= 0.1f
+            Require(lateSteeringRejected && receipt.distanceGained >= 23.9f && receipt.maxCameraDistanceError <= 0.025f
+                && receipt.maxLateralChangePerMeter < 2.5f && receipt.maxFovChange < 1f && receipt.cameraSeamStep < 1.5f
+                && Mathf.Abs(arrived.Distance - receipt.exitDistance) <= 0.1f
                 && (selected == GreedLastRunChannel.Left ? receipt.lateralOffset < -7.5f
                     : selected == GreedLastRunChannel.Right ? receipt.lateralOffset > 7.5f : Mathf.Abs(receipt.lateralOffset) < 0.5f),
                 $"The camera and runner must advance into the committed exit: chapter {started.ChapterIndex}, "
                 + $"run +{receipt.distanceGained:F2}m, camera +{receipt.cameraDistanceGained:F2}m, "
-                + $"maximum camera distance error {receipt.maxCameraDistanceError:F3}m, lateral {receipt.lateralOffset:F2}m.");
+                + $"camera error {receipt.maxCameraDistanceError:F3}m, lateral {receipt.lateralOffset:F2}m, "
+                + $"steering slope {receipt.maxLateralChangePerMeter:F2}, zoom change {receipt.maxFovChange:F2}°, seam {receipt.cameraSeamStep:F2}m.");
             Require(!arrived.CountdownActive && arrived.ActiveRouteProfile == route
                 && arrived.JudgementText.Contains(gift + " 획득", StringComparison.Ordinal)
                 && receipt.focusGained == (selected == GreedLastRunChannel.Center ? 1 : 0)

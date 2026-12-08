@@ -15508,7 +15508,6 @@ namespace GreedLast.Editor
             StartBufferedPattern(core, ref run, ref clock);
             string[] routes = { "안정 루트", "변주 루트", "압박 루트" };
             string[] gifts = { "생존 축", "집중 축", "연쇄 축" };
-            const float passageLength = 8f;
             const float distanceTolerance = 0.02f;
             const float boundaryMargin = 0.05f;
             const float runSpeed = GreedLastRunCore.RunSpeedMetersPerSecond;
@@ -15521,54 +15520,66 @@ namespace GreedLast.Editor
                     "A chapter must show the upcoming fork before reaching it and keep running.");
                 float startDistance = run.Distance;
                 float entranceDistance = run.ForkEntranceDistance;
-                float exitDistance = entranceDistance + passageLength;
+                float exitDistance = run.ForkExitDistance;
+                float steeringEndDistance = run.ForkSteeringEndDistance;
                 float startedAt = clock;
-                Require(entranceDistance == Mathf.Ceil((startDistance + 3.8f) / passageLength) * passageLength,
-                    "The fork must start at the first corridor module boundary beyond the minimum preview distance.");
+                Require(entranceDistance - startDistance >= 8f && exitDistance - startDistance >= 24f
+                    && Mathf.Abs(run.ForkLateralPosition) < distanceTolerance,
+                    "The three routes must be announced with at least 24m to the gates while the runner stays centered.");
                 if (chapter == 1)
                 {
                     core.HandleInput(GreedLastRunChannel.Right, clock += 0.1f);
-                    core.Tick(clock += 0.2f);
-                    Require(run.ForkChannel == GreedLastRunChannel.Right && run.ForkProgress > 0f && run.Distance > startDistance,
-                        "The player must be able to select a route while approaching the fork.");
+                    Require(run.ForkChannel == GreedLastRunChannel.Right
+                        && Mathf.Abs(run.ForkLateralPosition) < distanceTolerance,
+                        "An early steering input must not teleport the runner sideways.");
+                    core.Tick(clock = startedAt + (entranceDistance + 2f - startDistance) / runSpeed);
+                    Require(run.ForkLateralPosition > 0.1f && run.ForkLateralPosition < 8f,
+                        "The player must gradually move right while approaching the fork.");
                     GreedLastRunSnapshot beforePause = run;
                     float pausedAt = clock;
                     core.TogglePause(clock);
                     core.Tick(clock += 3f);
-                    Require(run.Paused && run.ForkProgress == beforePause.ForkProgress && run.Distance == beforePause.Distance,
-                        "A paused fork must hold its progress and distance.");
+                    Require(run.Paused && run.ForkProgress == beforePause.ForkProgress && run.Distance == beforePause.Distance
+                        && run.ForkLateralPosition == beforePause.ForkLateralPosition,
+                        "A paused fork must hold forward and lateral position.");
                     core.TogglePause(clock);
                     core.Tick(clock += 2f);
                     Require(!run.Paused && run.ForkSteeringOpen && run.ForkEntranceDistance == entranceDistance
-                        && run.Distance == beforePause.Distance && run.ForkProgress == beforePause.ForkProgress,
+                        && run.Distance == beforePause.Distance && run.ForkProgress == beforePause.ForkProgress
+                        && run.ForkLateralPosition == beforePause.ForkLateralPosition,
                         "Resuming must restore the remaining fork approach.");
                     startedAt += clock - pausedAt;
+                    core.HandleInput(GreedLastRunChannel.Left, clock);
+                    Require(run.ForkChannel == GreedLastRunChannel.Left && run.ForkLateralPosition == beforePause.ForkLateralPosition,
+                        "The runner must be able to redirect from its current position after passing the start of the split.");
                 }
+                else if (chapter == 3)
+                    core.HandleInput(GreedLastRunChannel.Right, clock += 0.1f);
 
-                float entersAt = startedAt + (entranceDistance - startDistance) / runSpeed;
+                float steeringEndsAt = startedAt + (steeringEndDistance - startDistance) / runSpeed;
                 float endsAt = startedAt + (exitDistance - startDistance) / runSpeed;
                 GreedLastRunChannel expectedChannel = chapter == 1 ? GreedLastRunChannel.Left
                     : chapter == 2 ? GreedLastRunChannel.Center : GreedLastRunChannel.Right;
-                clock = entersAt - boundaryMargin;
-                if (chapter == 2) core.Tick(clock);
-                else core.HandleInput(expectedChannel, clock);
-                Require(run.ForkSteeringOpen && run.ForkChannel == expectedChannel
-                    && Mathf.Abs(run.Distance - (entranceDistance - boundaryMargin * runSpeed)) < distanceTolerance
-                    && Mathf.Abs(run.ForkProgress - (run.Distance - startDistance) / (exitDistance - startDistance)) < 0.001f,
-                    "Steering must remain open until reaching the fork at normal speed.");
-
-                clock = entersAt + boundaryMargin;
-                if (chapter == 1) core.HandleInput(GreedLastRunChannel.Right, clock);
+                clock = steeringEndsAt - boundaryMargin;
+                if (chapter == 2) core.HandleInput(GreedLastRunChannel.Right, clock);
                 else core.Tick(clock);
+                Require(run.ForkSteeringOpen && run.ForkChannel == (chapter == 2 ? GreedLastRunChannel.Right : expectedChannel)
+                    && Mathf.Abs(run.Distance - (steeringEndDistance - boundaryMargin * runSpeed)) < distanceTolerance
+                    && Mathf.Abs(run.ForkProgress - (run.Distance - startDistance) / (exitDistance - startDistance)) < 0.001f,
+                    "Steering must remain open along the split at ordinary running speed.");
+
+                clock = steeringEndsAt + boundaryMargin;
+                core.HandleInput(chapter == 3 ? GreedLastRunChannel.Left : GreedLastRunChannel.Right, clock);
                 Require(run.ForkApproachActive && !run.ForkSteeringOpen && run.ForkChannel == expectedChannel
-                    && Mathf.Abs(run.Distance - (entranceDistance + boundaryMargin * runSpeed)) < distanceTolerance,
-                    "Steering must lock at the entrance while the player continues at normal speed.");
+                    && Mathf.Abs(run.Distance - (steeringEndDistance + boundaryMargin * runSpeed)) < distanceTolerance,
+                    "The occupied lane must determine the route before the gate. A last-moment press cannot jump the runner to another route.");
 
                 core.Tick(clock = endsAt - boundaryMargin);
                 Require(run.ForkApproachActive && !run.ForkSteeringOpen && run.ForkProgress < 1f && run.ChapterIndex == chapter
                     && Mathf.Abs(run.Distance - (exitDistance - boundaryMargin * runSpeed)) < distanceTolerance
+                    && Mathf.Abs(run.ForkLateralPosition - ((int)expectedChannel - 2) * 8f) < 0.3f
                     && run.SurvivalGiftStacks + run.FocusGiftStacks + run.ChainGiftStacks == chapter - 1,
-                    "The next chapter and reward must wait until the player crosses the entire passage.");
+                    "The runner must pass through the physical gate before receiving the matching reward.");
 
                 clock = endsAt + boundaryMargin;
                 if (chapter == 2)
