@@ -5011,9 +5011,20 @@ namespace GreedLast.Editor
                         && (snapshot.LastCenterHit || snapshot.LastResult == GreedLastJudgementResult.Good))
                     {
                         int expected = snapshot.LastCenterHit ? run.CenterHitScoreGainPreview : run.GoodScoreGainPreview;
-                        Require(expected == snapshot.LastJudgementScoreGain,
+                        float inputGap = snapshot.LastInputTimingDeltaSeconds + run.Pattern.CoreSeconds
+                            - run.InputTimingOffsetSeconds - run.ElapsedSeconds;
+                        float focusBeforeInput = Mathf.Max(0f, run.FocusStateRemainingSeconds - Mathf.Max(0f, inputGap));
+                        bool focusExpiredAfterPreview = run.FocusStateActive && focusBeforeInput <= 0.01f;
+                        int awarded = snapshot.LastJudgementScoreGain;
+                        // The previous frame cannot predict whether the player responds before focus expires.
+                        int maximumExpiredBonus = focusExpiredAfterPreview
+                            ? (int)typeof(GreedLastRunCore).GetMethod("BuildFocusStateScoreBonus", BindingFlags.Static | BindingFlags.NonPublic)
+                                .Invoke(null, new object[] { awarded, true }) : 0;
+                        Require(focusExpiredAfterPreview
+                                ? awarded < expected && expected - awarded <= maximumExpiredBonus
+                                : expected == awarded,
                             "Engine center/Good reward previews must include the actual next chain and bundle gain: expected="
-                                + expected + ", actual=" + snapshot.LastJudgementScoreGain);
+                                + expected + ", actual=" + awarded + ", focus expired since preview=" + focusExpiredAfterPreview);
                         if (snapshot.LastResult == GreedLastJudgementResult.Good)
                         {
                             Require(run.GoodHealthGainPreview == snapshot.LastJudgementHealthChange,
@@ -5049,9 +5060,6 @@ namespace GreedLast.Editor
                             "Engine profile feedback must use its actual scoring component.");
                         report.engineResolvedBonusCases++;
                         if (snapshot.InfiniteThreatLevel > run.InfiniteThreatLevel) report.engineResolvedBonusThreatBoundaries++;
-                        float inputGap = snapshot.LastInputTimingDeltaSeconds + run.Pattern.CoreSeconds
-                            - run.InputTimingOffsetSeconds - run.ElapsedSeconds;
-                        float focusBeforeInput = Mathf.Max(0f, run.FocusStateRemainingSeconds - Mathf.Max(0f, inputGap));
                         Require(snapshot.LastJudgementStartedInFocusState == (focusBeforeInput > 0.01f),
                             "Engine focus provenance must distinguish activation from prior active state.");
                         if (snapshot.LastJudgementStartedInFocusState && snapshot.LastResult == GreedLastJudgementResult.Success)
