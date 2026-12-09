@@ -3288,6 +3288,11 @@ namespace GreedLast.Editor
             {
                 GreedLastMockBackend originalBackend = Read<GreedLastMockBackend>(app, "backend");
                 FieldInfo backendField = typeof(GreedLastApp).GetField("backend", BindingFlags.Instance | BindingFlags.NonPublic);
+                PropertyInfo recordPage = typeof(GreedLastRuntimeUi).GetProperty("BuildPcRecordPage",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                object originalRecordPage = recordPage.GetValue(ui);
+                MethodInfo buildRecordPage = typeof(GreedLastMockBackend).GetMethod("BuildPcRecordBoardPage",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
                 try
                 {
                     core.Exit();
@@ -3314,6 +3319,7 @@ namespace GreedLast.Editor
                             Require(Read<GreedLastRunRecord[]>(backend, "saveLoadoutSlots")[1].Distance == expected,
                                 "The engine must receive the actual recovered legacy distance.");
                             backendField.SetValue(app, backend);
+                            recordPage.SetValue(ui, buildRecordPage.CreateDelegate(recordPage.PropertyType, backend));
                             state.SetLobbyReady(backend.LoadLobby());
                             yield return null;
                             yield return TapTouch(Read<Button>(ui, "infiniteRecordButton"));
@@ -3344,6 +3350,7 @@ namespace GreedLast.Editor
                         finally
                         {
                             backendField.SetValue(app, originalBackend);
+                            recordPage.SetValue(ui, originalRecordPage);
                             state.SetLobbyReady(originalBackend.LoadLobby());
                             PlayerPrefs.DeleteKey(key);
                             PlayerPrefs.Save();
