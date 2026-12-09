@@ -47,6 +47,7 @@ namespace GreedLast.PlayerChecks
             public bool audioOutputMuted;
             public bool audioBoundariesVerified;
             public double pausedBeatSeconds, resumedBeatSeconds;
+            public float forkAccentEarlyInputSeconds;
             public float effectsMixPeak, backingMixPeak;
             public string[] timingAccentClips;
             public ImportedAudioClip[] importedAudioClips;
@@ -174,6 +175,7 @@ namespace GreedLast.PlayerChecks
             public float distanceGained, cameraDistanceGained, lateralOffset, steeringProgress, rejectedProgress;
             public float entranceDistance, exitDistance, steeringEndDistance, steeringDistance, committedDistance, arrivalDistance;
             public float previewSeconds, inputLateralShift, maxLateralChangePerMeter, maxCameraDistanceError, maxFovChange, cameraSeamStep;
+            public float forkSignMinimumGapPixels, forkSignMinimumMarginPixels;
             public bool freshCountdown, earlySteeringOpen, lateSteeringLocked, lateSteeringRejected;
         }
 
@@ -1526,8 +1528,50 @@ namespace GreedLast.PlayerChecks
             Call(ui, "CycleMusicVolume");
             Require(Read<float>(ui, "musicVolume") == 0f && !rhythm.mute && AudioListener.volume == 0f,
                 "Turning music off must leave effects enabled without unmuting the private listener.");
+
+            Call(app, "RequestReturnToLobby");
+            yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady);
+            // The audio phase runs without graphics. Exercise the same live fork state as the graphical Windows player.
+            core.ConfigureContinuousFork(true);
+            Call(app, "RequestNormalRun");
+            yield return WaitFor(() => state.CurrentState == GreedLastScreenState.RunCoreTest && !RunState().PracticeMode);
+            yield return DriveCourse(untilFirstTrap: true);
+            int chapterTarget = RunState().ChapterTarget;
+            AudioClip finalTrapAccent = null;
+            for (int step = 0; step < chapterTarget; step++)
+            {
+                bool isLastTrap = step == chapterTarget - 1;
+                yield return WaitFor(() =>
+                {
+                    GreedLastRunSnapshot run = RunState();
+                    float lead = isLastTrap ? Mathf.Min(0.07f, run.Pattern.SuccessWindowSeconds * 0.72f) : 0f;
+                    return run.ChapterIndex == 1 && run.ChapterProgress == step && run.ActivePattern
+                        && !run.Paused && !run.CountdownActive && run.CoreDeltaSeconds + core.InputTimingOffsetSeconds >= -lead;
+                }, settleFrame: false);
+
+                GreedLastRunSnapshot trap = RunState();
+                if (isLastTrap)
+                {
+                    result.forkAccentEarlyInputSeconds = -trap.CoreDeltaSeconds;
+                    Require(result.forkAccentEarlyInputSeconds > 0f,
+                        "Complete the last trap before its authored target accent.");
+                    finalTrapAccent = (AudioClip)Call(ui, "GetInstrumentTimingCue", trap.Pattern.TimingType);
+                    ArmSilentAccent(finalTrapAccent);
+                }
+                Call(app, "HandleRunChannelInput", trap.Pattern.ResponseChannel);
+                Require(RunState().SuccessCount == trap.SuccessCount + 1,
+                    "The actual normal course must accept every response in the first chapter.");
+            }
+            Require(RunState().ForkApproachActive && finalTrapAccent != null && accent.clip == finalTrapAccent
+                && (double)pendingAt.GetValue(music) > AudioSettings.dspTime,
+                "Entering a live fork must preserve the final trap's queued timing accent.");
+            double forkBeat = clock.ReferenceSeconds;
+            yield return WaitFor(() => RunState().ForkApproachActive && clock.ReferenceSeconds > forkBeat, settleFrame: false);
+            Call(app, "RequestToggleRunPause");
+            Require(RunState().ForkApproachActive && RunState().Paused && AccentCleared(),
+                "Pausing the live fork must cancel the queued accent.");
             result.audioBoundariesVerified = true;
-            result.scope = "Muted private Windows player. Isolated offline Unity mixer samples for effects and live backing, imported PCM, real music clock, source mute state, explicit pause and focus callbacks, synthetic queued clip cancellation. No device audio playback.";
+            result.scope = "Muted private Windows player. Offline Unity mixes for effects and live backing, imported PCM, real music clock, pause and focus callbacks, and seeded timing accent preservation from an early chapter clear into the live fork and cancellation on pause. No device audio playback.";
         }
 
         private static IEnumerator MeasureOfflineAudioMix(Action trigger, Action<float> reportPeak)
@@ -3691,13 +3735,15 @@ namespace GreedLast.PlayerChecks
                 "The runner must see the live fork from several seconds away while the course keeps moving.");
             yield return WaitFor(() => SampleFork().ForkProgress >= 0.10f || !RunState().ForkApproachActive,
                 settleFrame: false, film: film);
+            Button[] exitSigns = Read<Button[]>(ui, "pcForkButtons");
+            Vector2 earlySignLayout = MeasureForkSigns(exitSigns, started.ChapterIndex);
 
             GreedLastRunChannel selected = started.ChapterIndex == 1 ? GreedLastRunChannel.Left
                 : started.ChapterIndex == 2 ? GreedLastRunChannel.Center : GreedLastRunChannel.Right;
             float lateralBeforeInput = RunState().ForkLateralPosition;
             if (selected == GreedLastRunChannel.Left)
             {
-                Button exit = Read<Button[]>(ui, "pcForkButtons")[0];
+                Button exit = exitSigns[0];
                 Require(exit.isActiveAndEnabled && exit.IsInteractable(), "The live left exit must accept a pointer press.");
                 var pointer = new PointerEventData(EventSystem.current)
                     { pointerId = -1, button = PointerEventData.InputButton.Left };
@@ -3726,6 +3772,10 @@ namespace GreedLast.PlayerChecks
                 && steered.ForkChannel == selected && steered.Distance > started.Distance && inputLateralShift < 0.15f,
                 "A steering input must set direction while advancing without snapping the runner sideways.");
             yield return null;
+            yield return WaitFor(() => SampleFork().Distance >= steeringEndDistance - 1.5f,
+                settleFrame: false, film: film);
+            Require(RunState().ForkSteeringOpen, "The sign layout must be sampled while the runner can still steer.");
+            Vector2 lateSignLayout = MeasureForkSigns(exitSigns, started.ChapterIndex);
             yield return WaitFor(() => !SampleFork().ForkSteeringOpen,
                 settleFrame: false, film: film);
             GreedLastRunSnapshot committed = RunState();
@@ -3759,6 +3809,8 @@ namespace GreedLast.PlayerChecks
                 committedDistance = committed.Distance, arrivalDistance = arrived.Distance, maxCameraDistanceError = maxCameraError,
                 previewSeconds = previewSeconds, inputLateralShift = inputLateralShift,
                 maxLateralChangePerMeter = maxLateralChangePerMeter, maxFovChange = maxFovChange, cameraSeamStep = cameraSeamStep,
+                forkSignMinimumGapPixels = Mathf.Min(earlySignLayout.x, lateSignLayout.x),
+                forkSignMinimumMarginPixels = Mathf.Min(earlySignLayout.y, lateSignLayout.y),
                 freshCountdown = arrived.CountdownActive, earlySteeringOpen = steered.ForkSteeringOpen,
                 lateSteeringLocked = !committed.ForkSteeringOpen, lateSteeringRejected = lateSteeringRejected
             };
@@ -3782,6 +3834,30 @@ namespace GreedLast.PlayerChecks
                     : arrived.Phase == GreedLastRunPhase.RunPlaying && arrived.ChoiceKind == GreedLastChoiceKind.None
                         && arrived.ChapterIndex == started.ChapterIndex + 1),
                 "One matching gift must be granted on arrival, followed immediately by the next chapter or the relic.");
+        }
+
+        private static Vector2 MeasureForkSigns(Button[] signs, int chapter)
+        {
+            Canvas.ForceUpdateCanvases();
+            var corners = new Vector3[4];
+            float minimumGap = float.PositiveInfinity;
+            float minimumMargin = float.PositiveInfinity;
+            float previousRight = float.NegativeInfinity;
+            foreach (Button sign in signs)
+            {
+                Require(sign.isActiveAndEnabled && sign.IsInteractable(),
+                    $"All three fork signs must be visible and usable while steering in chapter {chapter}.");
+                ((RectTransform)sign.transform).GetWorldCorners(corners);
+                Vector2 lower = RectTransformUtility.WorldToScreenPoint(null, corners[0]);
+                Vector2 upper = RectTransformUtility.WorldToScreenPoint(null, corners[2]);
+                minimumGap = Mathf.Min(minimumGap, lower.x - previousRight);
+                minimumMargin = Mathf.Min(minimumMargin,
+                    lower.x, lower.y, Screen.width - upper.x, Screen.height - upper.y);
+                previousRight = upper.x;
+            }
+            Require(signs.Length == 3 && minimumGap >= 2f && minimumMargin >= 2f,
+                $"Fork signs in chapter {chapter} must remain inside the viewport and separate (gap {minimumGap:F1}px, margin {minimumMargin:F1}px).");
+            return new Vector2(minimumGap, minimumMargin);
         }
 
         private IEnumerator ObserveNativeChoiceKeys(GreedLastChoiceKind from, GreedLastChoiceKind to,

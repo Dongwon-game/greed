@@ -12951,9 +12951,14 @@ namespace GreedLast
             return now - lastInputAt >= repeatBlock;
         }
 
+        private bool CanUseUpArrowForRun() => IsRunState() && hasLatestAppRunSnapshot
+            && !latestAppRunSnapshot.ChoiceActive && !latestAppRunSnapshot.Paused
+            && !latestAppRunSnapshot.CountdownActive && !latestAppRunSnapshot.Stopped;
+
         private bool TryHandleLaneKeyboardInput()
         {
-            if (IsRunState() && Input.GetKeyDown(KeyCode.UpArrow))
+            // An Up press that cannot act must not preempt a simultaneous lane selection.
+            if (CanUseUpArrowForRun() && Input.GetKeyDown(KeyCode.UpArrow))
             {
                 HandleUpArrowInput();
                 return true;
@@ -14131,8 +14136,7 @@ namespace GreedLast
             if (!CanAcceptPlayerInput()) return;
             if (channel < GreedLastRunChannel.Left || channel > GreedLastRunChannel.Right) return;
             if (HasUnpresentedScreenTransition) return;
-            if (upArrow && (!IsRunState() || !hasLatestAppRunSnapshot || latestAppRunSnapshot.ChoiceActive
-                || latestAppRunSnapshot.CountdownActive || latestAppRunSnapshot.Stopped)) return;
+            if (upArrow && !CanUseUpArrowForRun()) return;
 
             if (stateMachine.CurrentState == GreedLastScreenState.InfiniteStartReady)
             {
@@ -18135,7 +18139,7 @@ namespace GreedLast
                 : "일반 런 탈출 후 조합을 저장하면 무한 런이 열립니다.";
 
             if (!onboardingComplete && !candidate)
-                SetButtonLabel(normalRunButton, "일반 런 · 약 1분", " (Enter)");
+                SetButtonLabel(normalRunButton, "일반 런 · 약 1분 20초", " (Enter)");
             SetButtonLabel(practiceRunButton, "기초 연습 · 함정 3개");
             if (candidate)
                 SetButtonLabel(infiniteButton, "무한 런 · 후보 저장 후");
@@ -18228,9 +18232,9 @@ namespace GreedLast
             }
             latestRunSnapshot = snapshot;
             hasRunSnapshot = true;
-            if (!IsLiveRunControlWindow(snapshot))
+            if (!IsLiveRunControlWindow(snapshot) && !ShouldCarryForkMusic(snapshot))
             {
-                if (!ShouldCarryForkMusic(snapshot)) runMusic?.Stop();
+                runMusic?.Stop();
                 runMusic?.StopTrapBeat();
             }
             // Publications can cross a trap boundary before the UI receives another Update.
@@ -26157,7 +26161,7 @@ namespace GreedLast
         {
             return (isMobilePlatform ? string.Empty : "Enter 또는 연습 버튼으로 시작하세요.\n")
                 + (isMobilePlatform ? "바닥과 천장 함정은 가운데를 탭하세요.\n옆 벽 함정은 반대쪽 영역을 누르세요."
-                    : "바닥과 천장 함정은 ↓로 점프하거나 숙입니다.\n옆 벽 함정은 반대쪽 화살표로 피하세요. 화면을 클릭해도 됩니다.")
+                    : "바닥과 천장 함정은 ↑/↓로 대응하세요. 바닥은 점프, 천장은 숙이기입니다.\n옆 벽 함정은 반대쪽 화살표로 피하세요. 화면을 클릭해도 됩니다.")
                 + "\n함정이 닿는 순간에 입력하세요.";
         }
 
@@ -32945,13 +32949,27 @@ namespace GreedLast
             }
 
             if (!choose) return;
+
+            const float signInset = 0.105f;
+            float signSpacing = 0f;
+            if (live)
+            {
+                float safeWidth = ((RectTransform)pcForkChoices.transform).rect.width;
+                float hitWidth = ((RectTransform)pcForkButtons[0].transform).rect.width;
+                signSpacing = Mathf.Min((1f - 2f * signInset) / (pcForkButtons.Length - 1),
+                    (hitWidth + 10f) / Mathf.Max(1f, safeWidth));
+            }
+            float nextAnchorX = signInset;
             for (int i = 0; i < pcForkButtons.Length; i++)
             {
                 bool inFront = runCorridor.TryGetForkExitViewport(i, out Vector3 projected);
-                bool visible = inFront && (!live || (projected.x >= 0.055f && projected.x <= 0.945f));
-                pcForkButtons[i].gameObject.SetActive(visible);
-                if (!visible) continue;
-                var anchor = new Vector2(Mathf.Clamp(projected.x, 0.105f, 0.895f),
+                pcForkButtons[i].gameObject.SetActive(inFront);
+                if (!inFront) continue;
+                // Keep edge-docked signs in gate order with room for their touch targets.
+                float maxAnchorX = 1f - signInset - signSpacing * (pcForkButtons.Length - 1 - i);
+                float anchorX = Mathf.Clamp(projected.x, nextAnchorX, maxAnchorX);
+                if (live) nextAnchorX = anchorX + signSpacing;
+                var anchor = new Vector2(anchorX,
                     Mathf.Clamp(projected.y, 0.30f, live ? 0.615f : 0.72f));
                 var rect = (RectTransform)pcForkButtons[i].transform;
                 rect.anchorMin = rect.anchorMax = anchor;

@@ -471,7 +471,9 @@ namespace GreedLast.Editor
                     && cycle.engineMenuFreshRecoveries == 16 && cycle.engineMenuOrphanCases == 6
                     && cycle.engineMenuOverflowTransitions == 2 && cycle.engineMenuCrossControlCases == 4);
                 if (results.succeeded && results.fullLoopIncluded)
-                    results.succeeded = results.cycles.TrueForAll(cycle => cycle.consecutiveMultiTouchChoiceCases == 4
+                    results.succeeded = results.cycles.TrueForAll(cycle => cycle.normalChoices == 8
+                        && (cycle.liveForksExpected
+                            ? cycle.liveForkCases == 3 : cycle.consecutiveMultiTouchChoiceCases == 4)
                         && cycle.multiTouchPreparationCases == 9 && cycle.multiTouchPreparationPreservedUses
                         && cycle.multiTouchConfirmationCases == 3 && cycle.multiTouchConfirmationsConsumedOnce
                         && cycle.liveBackPauseResume && cycle.heldPauseCommandCases == 2
@@ -708,6 +710,8 @@ namespace GreedLast.Editor
             public int engineMultiTouchBatches, engineTouchContacts;
             public int engineMouseClicks, engineTouchTaps, canceledEngineCommands;
             public int fullNormalJudgements, normalChoices, savedSlotIndex, actualInfiniteStarts;
+            public int liveForkCases;
+            public bool liveForksExpected;
             public bool fullNormalClear, candidateConsumedOnce, preparationCancelPreservedUses;
             public bool openingGiftEntranceDeferred, openingGiftEntranceReleased, openingGiftEntranceOnce;
             public int openingGiftEntranceWaitingFrames;
@@ -3442,6 +3446,8 @@ namespace GreedLast.Editor
                             Call(app, "HandleRunChannelInput", GreedLastRunChannel.Left);
                             Require(run.ChoiceActive && run.ChoiceKind == GreedLastChoiceKind.Node
                                 && Read<int>(core, "choiceHistoryCount") == history
+                                && run.ForkChannel == snapshot.ForkChannel
+                                && run.ForkLateralPosition == snapshot.ForkLateralPosition
                                 && run.Score == snapshot.Score && run.Health == snapshot.Health,
                                 "A gameplay lane key in the initial node publication frame must not choose an unseen route.");
                             report.initialChoiceBoundaryCases++;
@@ -3462,13 +3468,18 @@ namespace GreedLast.Editor
                         }
                         finally { core.SnapshotChanged -= onChoice; }
                         yield return null;
-                        yield return TapTouch(Read<Button[]>(ui, "laneButtons")[0]);
-                        Require(run.ChoiceActive && run.ChoiceKind == GreedLastChoiceKind.Gift,
-                            "A fresh next-frame node tap must choose the route exactly once.");
-                        yield return WaitSeconds(0.2f);
-                        yield return TapTouch(Read<Button[]>(ui, "laneButtons")[1]);
-                        Require(!run.ChoiceActive && !run.Stopped,
-                            "The following gift must remain selectable through its ordinary transition guard.");
+                        if (run.ForkApproachActive)
+                            yield return TraverseLiveFork();
+                        else
+                        {
+                            yield return TapTouch(Read<Button[]>(ui, "laneButtons")[0]);
+                            Require(run.ChoiceActive && run.ChoiceKind == GreedLastChoiceKind.Gift,
+                                "A fresh next-frame node tap must choose the route exactly once.");
+                            yield return WaitSeconds(0.2f);
+                            yield return TapTouch(Read<Button[]>(ui, "laneButtons")[1]);
+                            Require(!run.ChoiceActive && !run.Stopped,
+                                "The following gift must remain selectable through its ordinary transition guard.");
+                        }
                         Call(app, "RequestReturnToLobby");
                     }
                 }
@@ -3480,7 +3491,7 @@ namespace GreedLast.Editor
                     if (!ui.UsePlayerRunControls) ui.ToggleDevCleanView();
                 }
                 report.initialChoiceFreshInputRecovered = report.initialChoiceBoundaryCases == 2;
-                Debug.Log("Greed engine initial choice protection passed: two real clean/detailed first-chapter node boundaries after natural input omission, unseen lane keys ignored, fresh route/gift selection recovered. Personal progress and choice rewards unchanged.");
+                Debug.Log("Greed engine initial choice protection passed: two real clean/detailed first-chapter node boundaries after natural input omission, unseen lane keys ignored and fresh route selection recovered. Personal progress unchanged.");
             }
 
             private IEnumerator VerifyKeyboardTransitionFrames()
@@ -4204,6 +4215,7 @@ namespace GreedLast.Editor
                 }
                 report.openingGiftEntranceDeferred = report.openingGiftEntranceWaitingFrames > 0;
                 checkingFullLoopClock = true;
+                report.liveForksExpected = Read<bool>(core, "continuousForkEnabled");
                 float nextChoiceAt = Time.realtimeSinceStartup + 0.4f;
                 float deadline = Time.realtimeSinceStartup + 120f;
                 bool heldForClear = false;
@@ -4233,7 +4245,14 @@ namespace GreedLast.Editor
                             ? RequireRegisteredCommandPresses(back, 119) : Array.Empty<PointerEventData>();
                         heldForClear = true;
                     }
-                    if (run.ChoiceActive && Time.realtimeSinceStartup >= nextChoiceAt)
+                    if (run.ForkApproachActive && Time.realtimeSinceStartup >= nextChoiceAt)
+                    {
+                        yield return TraverseLiveFork();
+                        report.liveForkCases++;
+                        report.normalChoices += 2;
+                        nextChoiceAt = Time.realtimeSinceStartup + 0.4f;
+                    }
+                    else if (run.ChoiceActive && Time.realtimeSinceStartup >= nextChoiceAt)
                     {
                         GreedLastChoiceKind before = run.ChoiceKind;
                         if (before == GreedLastChoiceKind.Node
@@ -4277,7 +4296,7 @@ namespace GreedLast.Editor
                     }
                     yield return null;
                 }
-                Require(run.EscapeSucceeded && run.SaveEligible && run.Health > 0 && report.normalChoices >= 4,
+                Require(run.EscapeSucceeded && run.SaveEligible && run.Health > 0 && report.normalChoices == 8,
                     "The real-time normal loop must recover the core, pass the exit and retain one saveable result.");
                 Require(heldForClear, "The full clear must include commands held across its final trap.");
                 GreedLastRunSnapshot cleared = run;
@@ -4698,6 +4717,37 @@ namespace GreedLast.Editor
                 yield return TouchFrame();
                 Require(state.CurrentState == confirmedState,
                     "Releasing the second confirmation finger after transition must not invoke a new screen command.");
+            }
+
+            private IEnumerator TraverseLiveFork()
+            {
+                GreedLastRunSnapshot approach = run;
+                int history = Read<int>(core, "choiceHistoryCount");
+                Require(approach.ForkSteeringOpen && approach.Distance < approach.ForkEntranceDistance,
+                    "The engine must expose a live fork before the paths separate.");
+                Require(!(bool)Call(app, "CanUseUpArrowForRun"),
+                    "An Up press during a fork must leave the active lane command available.");
+                Button leftExit = Read<Button[]>(ui, "pcForkButtons")[0];
+                yield return TapTouch(leftExit);
+                Require(run.ForkSteeringOpen && run.ForkChannel == GreedLastRunChannel.Left
+                    && Read<int>(core, "choiceHistoryCount") == history,
+                    "The visible route sign must steer the live runner without immediately awarding the route or gift.");
+
+                float deadline = Time.realtimeSinceStartup + 10f;
+                while (run.ForkApproachActive)
+                {
+                    Require(!run.Paused && !run.Stopped && Time.realtimeSinceStartup < deadline
+                        && Read<int>(core, "choiceHistoryCount") == history,
+                        "The live fork must keep moving toward its gates without awarding unfinished choices.");
+                    yield return null;
+                }
+
+                bool relicNext = approach.ChapterIndex == 2;
+                Require(run.Distance >= approach.ForkExitDistance && run.ActiveRouteProfile == approach.ChoiceLeft
+                    && Read<int>(core, "choiceHistoryCount") == history + 2
+                    && run.ChoiceActive == relicNext
+                    && (!relicNext || run.ChoiceKind == GreedLastChoiceKind.Relic),
+                    "Crossing one gate must apply one route and gift, then continue the course or open its one relic.");
             }
 
             private IEnumerator VerifyConsecutiveChoiceTouches()

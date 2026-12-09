@@ -11038,7 +11038,7 @@ namespace GreedLast.Editor
             string mobileGuide = InvokeRuntimeUiLabel("BuildFirstPracticeInputGuide", true);
             Require(pcGuide.Contains("옆 벽 함정은 반대쪽 화살표", StringComparison.Ordinal)
                 && pcGuide.Contains("Enter 또는 연습 버튼", StringComparison.Ordinal)
-                && pcGuide.Contains("바닥과 천장 함정은 ↓", StringComparison.Ordinal)
+                && pcGuide.Contains("바닥과 천장 함정은 ↑/↓", StringComparison.Ordinal)
                 && pcGuide.Contains("클릭", StringComparison.Ordinal)
                 && pcGuide.Contains("함정이 닿는 순간", StringComparison.Ordinal)
                 && mobileGuide.Contains("영역", StringComparison.Ordinal)
