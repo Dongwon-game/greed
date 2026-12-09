@@ -200,7 +200,8 @@ try {
         $report.CandidateVerificationSHA256 = (Get-FileHash -LiteralPath $verificationPath).Hash
         $report.Succeeded=$true
     } else {
-    $timeout = if ($CueOnly -or $MenuOnly) { 600000 } else { 1200000 }
+    # Two full 630-second cycles plus editor startup and report publication.
+    $timeout = if ($CueOnly -or $MenuOnly) { 600000 } else { 1380000 }
     Invoke-OwnedEditor @('-batchmode','-force-d3d11','-projectPath',('"'+$copy+'"'),
         '-executeMethod','GreedLast.Editor.GreedLastEngineLoopBootstrap.Run','-greed-engine-id',$id,'-greed-engine-kind',$mode,
         '-logFile',('"'+(Join-Path $root 'engine.log')+'"')) $timeout 'engine'

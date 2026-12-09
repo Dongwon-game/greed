@@ -276,8 +276,8 @@ namespace GreedLast.Editor
             SessionState.SetString(Prefix + "domainBeforeEntry", DomainIdentity);
             SessionState.SetBool(Prefix + "driverStarted", false);
             SessionState.SetString(Prefix + "driverStartDeadline", string.Empty);
-            // Added natural choice courses and resume lead-ins retain their individual state/wait bounds.
-            int cycleSeconds = SessionState.GetBool(Prefix + "fullLoop", false) ? 510
+            // The full cycle needs time for the natural course and both saved-loadout starts.
+            int cycleSeconds = SessionState.GetBool(Prefix + "fullLoop", false) ? 630
                 : SessionState.GetBool(Prefix + "multiTouchOnly", false) ? 100 : 240;
             SessionState.SetString(Prefix + "deadline", DateTime.UtcNow.AddSeconds(cycleSeconds).ToString("O"));
             AudioListener.volume = 0f;
