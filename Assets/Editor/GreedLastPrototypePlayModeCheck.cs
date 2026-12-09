@@ -3856,17 +3856,27 @@ namespace GreedLast.Editor
                 Rect area = Read<Rect>(ui, "lastSafeArea");
                 int width = Read<int>(ui, "lastSafeAreaScreenWidth"), height = Read<int>(ui, "lastSafeAreaScreenHeight");
                 string detail = string.Join("\n", new string[40]).Replace("\n", "비교 기록 12345 / 마지막 1회\n");
+                string recordBody = string.Empty;
+                PropertyInfo recordPage = typeof(GreedLastRuntimeUi).GetProperty("BuildPcRecordPage",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                object previousRecordPage = recordPage.GetValue(ui);
+                Func<int, (string Overview, string Review, string PracticeName)> fixturePage =
+                    _ => (recordBody, string.Empty, string.Empty);
                 try
                 {
+                    // Windows record boards fetch their body from this callback before measuring overflow.
+                    recordPage.SetValue(ui, fixturePage);
                     for (int transition = 0; transition < 2; transition++)
                     {
+                        recordBody = "짧은 기록";
                         ui.Render(GreedLastPrototypeSmokeCheck.BuildUiScreenSnapshot(
-                            GreedLastScreenState.InfiniteRecordBoard, "기록", "짧은 기록", 0));
+                            GreedLastScreenState.InfiniteRecordBoard, "기록", recordBody, 0));
                         yield return null;
                         Require(!Read<ScrollRect>(ui, "menuDetailScroll").vertical,
                             "The engine menu transition must first disable scrolling for genuinely short text.");
+                        recordBody = detail;
                         ui.Render(GreedLastPrototypeSmokeCheck.BuildUiScreenSnapshot(
-                            GreedLastScreenState.InfiniteRecordBoard, "기록", detail, 0));
+                            GreedLastScreenState.InfiniteRecordBoard, "기록", recordBody, 0));
                         yield return null;
                         ScrollRect transitioned = Read<ScrollRect>(ui, "menuDetailScroll");
                         Require(transitioned.vertical, "Long text must restore the active scroll axis.");
@@ -3960,6 +3970,7 @@ namespace GreedLast.Editor
                 }
                 finally
                 {
+                    recordPage.SetValue(ui, previousRecordPage);
                     input.Touches = Array.Empty<Touch>();
                     Call(ui, "OnApplicationFocus", true);
                     Call(ui, "SetAppInputAvailable", true);
