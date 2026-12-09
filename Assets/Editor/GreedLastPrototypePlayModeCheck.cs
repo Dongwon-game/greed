@@ -4803,16 +4803,20 @@ namespace GreedLast.Editor
                 Button[] lanes = Read<Button[]>(ui, "laneButtons");
                 Vector2 first = ScreenPoint(lanes[chosenLane]);
                 Vector2 second = ScreenPoint(lanes[(chosenLane + 1) % 3]);
-                bool holdStart = expectedStep == 2 && Read<int>(app, "infinitePreparationStep") == 1;
+                bool holdStart = expectedStep == 2;
+                bool startWasReady = Read<int>(app, "infinitePreparationStep") == 2;
                 Button primary = Read<Button>(ui, "nextPatternButton");
                 Vector2 start = ScreenPoint(primary);
                 PointerEventData[] heldStart = null;
                 if (holdStart)
                 {
-                    // Establish the held start before the accepted relic choice cancels it.
+                    Require(primary.isActiveAndEnabled && primary.IsInteractable() == startWasReady,
+                        "The PC start control must be available only after gift and relic preparation.");
                     yield return TouchFrame(TouchAt(98, start, TouchPhase.Began));
                     yield return TouchFrame(TouchAt(98, start, TouchPhase.Stationary));
-                    heldStart = RequireRegisteredCommandPresses(primary, 98);
+                    if (startWasReady) heldStart = RequireRegisteredCommandPresses(primary, 98);
+                    else Require(Read<HashSet<PointerEventData>>(primary, "pendingPresses").Count == 0,
+                        "A press on the disabled start must remain unregistered before the relic opens it.");
                 }
                 yield return TouchFrame(holdStart
                     ? new[] { TouchAt(98, start, TouchPhase.Stationary), TouchAt(73, first, TouchPhase.Began), TouchAt(74, second, TouchPhase.Began) }
@@ -4820,7 +4824,7 @@ namespace GreedLast.Editor
                 yield return TouchFrame(holdStart
                     ? new[] { TouchAt(98, start, TouchPhase.Stationary), TouchAt(73, first, TouchPhase.Stationary), TouchAt(74, second, TouchPhase.Stationary) }
                     : new[] { TouchAt(73, first, TouchPhase.Stationary), TouchAt(74, second, TouchPhase.Stationary) });
-                if (holdStart) RequireCanceledCommandPresses(primary, heldStart);
+                if (heldStart != null) RequireCanceledCommandPresses(primary, heldStart);
                 yield return WaitSeconds(0.4f);
                 Require(state.CurrentState == GreedLastScreenState.InfiniteStartReady
                     && Read<int>(app, "infinitePreparationStep") == expectedStep
@@ -4839,7 +4843,7 @@ namespace GreedLast.Editor
                     && Read<int[]>(backend, "saveLoadoutUsesRemaining")[report.savedSlotIndex] == uses,
                     "Releasing preparation fingers must preserve the selected gift, relic and remaining starts.");
                 report.multiTouchPreparationCases++;
-                if (holdStart)
+                if (heldStart != null)
                 {
                     report.heldPreparationStartCases++;
                     report.heldPreparationStartsPreservedUses = report.heldPreparationStartCases == 3;
