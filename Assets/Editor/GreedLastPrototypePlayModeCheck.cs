@@ -3459,8 +3459,9 @@ namespace GreedLast.Editor
                             while (!observed)
                             {
                                 Require(!run.Stopped && Time.realtimeSinceStartup < deadline,
-                                    "The real first chapter must reach its node choice without clock edits or shortcuts.");
-                                if (run.SuccessCount + run.GoodCount < 2 && run.ActivePattern && !run.CountdownActive
+                                    $"The first chapter must reach its node choice (phase {run.Phase}, progress {run.ChapterProgress}/{run.ChapterTarget}, health {run.Health}, misses {run.MissCount}).");
+                                // Leave the last obstacle unanswered to exercise natural publication on a miss.
+                                if (run.ChapterProgress < run.ChapterTarget - 1 && run.ActivePattern && !run.CountdownActive
                                     && run.ElapsedSeconds + core.InputTimingOffsetSeconds >= run.Pattern.CoreSeconds)
                                     yield return TapTouch(Read<Button[]>(ui, "laneButtons")[(int)run.Pattern.ResponseChannel - 1]);
                                 yield return null;
