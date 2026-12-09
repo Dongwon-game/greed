@@ -4277,7 +4277,12 @@ namespace GreedLast.Editor
                         if (before == GreedLastChoiceKind.Node
                             || (before == GreedLastChoiceKind.Gift && run.ChapterIndex == 2))
                             yield return VerifyConsecutiveChoiceTouches();
-                        else yield return TapTouch(Read<Button[]>(ui, "laneButtons")[0]);
+                        else
+                        {
+                            // The center relic checks capped health and focus after two live recovery routes.
+                            int lane = report.liveForksExpected && before == GreedLastChoiceKind.Relic ? 1 : 0;
+                            yield return TapTouch(Read<Button[]>(ui, "laneButtons")[lane]);
+                        }
                         Require(!run.ChoiceActive || run.ChoiceKind != before,
                             "One engine touch must resolve exactly the current readable choice.");
                         if (before == GreedLastChoiceKind.StartGift)
