@@ -6,7 +6,7 @@
 
 현재 Unity 프로젝트는 `C:\Users\ehddn\OneDrive\문서\ChatGPT\greed`다. Windows 체험본은 이 폴더의 `Builds/PCReview-current.json`에 기록한 실행 파일과 ZIP을 사용한다. 해당 파일이 없다면 새 체험본 배포가 끝난 상태가 아니므로 Unity에서 시작하거나 [확인 이력](GreedLast_Prototype_CheckHistory.md)의 실제 검증된 사본 위치를 확인한다.
 
-Unity Hub의 **Greed - PC 플레이**에서 `Assets/Scenes/GreedLast_Boot.unity`를 열어 Play한다. 12월 8일 검증한 Windows 후보는 바닥과 천장 함정의 공통 가운데 입력과 멀리서 보이는 연속 갈림길을 포함한다. 비개발 후보는 작업 사본의 `Logs/EngineLoopChecks/5ff4725669de4250948ddd5308683745/Project/Builds/GreedLastPrototype`에 있다. 기존 배포 링크의 Windows 체험본과 ZIP은 `53c3c31`이다. [12월 8일 검증](GreedLast_Prototype_CheckHistory.md#2026-12-08-멀리서-보이는-갈림길과-unity-소리)
+Unity Hub의 **Greed - PC 플레이**에서 `Assets/Scenes/GreedLast_Boot.unity`를 열어 Play한다. 12월 9일 검증한 게임 `e904055`는 바닥과 천장 함정의 공통 가운데 입력, 연속 갈림길의 4:3 표지 표시, 마지막 함정에서 갈림길로 이어지는 악기음을 포함한다. 최신 비개발 후보 ZIP `GreedLast-PC-20261209-e904055.zip`은 작업 사본 옆 `validation-greed/Logs/EngineLoopChecks/217179aead94441a82f3ab95113e9eef`에 있다. 기존 배포 링크의 Windows 체험본과 ZIP은 `53c3c31`이다. [12월 9일 검증](GreedLast_Prototype_CheckHistory.md#2026-12-09-갈림길-표지와-마지막-함정의-악기음)
 
 실행 파일만 떼어 전달하지 않고 ZIP을 푼 전체 폴더를 유지한다. 공개 GitHub에는 실행 파일/ZIP과 개인 저장이 없고 소스·그림·문서만 있다. 포맷 전 `C:\Projectunity\greed last`와 Demo31 파일명은 과거 기록이며 현재 PC의 실행 경로가 아니다.
 
