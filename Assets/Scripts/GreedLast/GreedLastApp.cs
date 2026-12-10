@@ -16286,6 +16286,7 @@ namespace GreedLast
         private CanvasGroup prototypeRunCorridorBackdropCanvasGroup;
         private RawImage runCorridorImage;
         private GreedLastRunCorridor runCorridor;
+        private static readonly Vector2 ForkSignPlateSize = new Vector2(258f, 105f);
         private GameObject pcForkChoices;
         private Button[] pcForkButtons;
         private Text[] pcForkLabels;
@@ -32900,7 +32901,7 @@ namespace GreedLast
                     Vector2.zero, Vector2.zero, Vector2.one * 0.5f, new Vector2(326f, 232f));
                 exit.AddComponent<Image>().color = Color.clear;
                 Image signPlate = CreateRect("Plate", exit.transform, new Vector2(0.5f, 0.5f),
-                    new Vector2(0.5f, 0.5f), Vector2.one * 0.5f, new Vector2(258f, 105f)).AddComponent<Image>();
+                    new Vector2(0.5f, 0.5f), Vector2.one * 0.5f, ForkSignPlateSize).AddComponent<Image>();
                 signPlate.color = PosterPanel;
                 signPlate.raycastTarget = false;
                 Button button = exit.AddComponent<Button>();
@@ -32957,13 +32958,21 @@ namespace GreedLast
             if (!choose) return;
 
             const float signInset = 0.105f;
+            var signArea = (RectTransform)pcForkChoices.transform;
             float signSpacing = 0f;
+            bool avoidGauges = live && runGaugeRoot.activeInHierarchy;
+            Vector2 gaugeMin = Vector2.zero, gaugeMax = Vector2.zero;
             if (live)
             {
-                float safeWidth = ((RectTransform)pcForkChoices.transform).rect.width;
                 float hitWidth = ((RectTransform)pcForkButtons[0].transform).rect.width;
                 signSpacing = Mathf.Min((1f - 2f * signInset) / (pcForkButtons.Length - 1),
-                    (hitWidth + 10f) / Mathf.Max(1f, safeWidth));
+                    (hitWidth + 10f) / Mathf.Max(1f, signArea.rect.width));
+            }
+            if (avoidGauges)
+            {
+                var gauges = (RectTransform)runGaugeRoot.transform;
+                gaugeMin = signArea.InverseTransformPoint(gauges.TransformPoint(gauges.rect.min));
+                gaugeMax = signArea.InverseTransformPoint(gauges.TransformPoint(gauges.rect.max));
             }
             float nextAnchorX = signInset;
             for (int i = 0; i < pcForkButtons.Length; i++)
@@ -32975,12 +32984,21 @@ namespace GreedLast
                 float maxAnchorX = 1f - signInset - signSpacing * (pcForkButtons.Length - 1 - i);
                 float anchorX = Mathf.Clamp(projected.x, nextAnchorX, maxAnchorX);
                 if (live) nextAnchorX = anchorX + signSpacing;
-                var anchor = new Vector2(anchorX,
-                    Mathf.Clamp(projected.y, 0.30f, live ? 0.69f : 0.72f));
+                float anchorY = Mathf.Clamp(projected.y, 0.30f, live ? 0.69f : 0.72f);
+                float size = live ? Mathf.Lerp(1f, 0.86f, Mathf.InverseLerp(12f, 34f, projected.z)) : 1f;
+                if (avoidGauges)
+                {
+                    Vector2 half = ForkSignPlateSize * (size * 0.5f);
+                    float centerX = Mathf.Lerp(signArea.rect.xMin, signArea.rect.xMax, anchorX);
+                    float sideGap = Mathf.Max(gaugeMin.x - centerX - half.x, centerX - half.x - gaugeMax.x);
+                    float nearGauges = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 36f, sideGap));
+                    float belowGauges = Mathf.InverseLerp(signArea.rect.yMin, signArea.rect.yMax, gaugeMin.y - half.y - 12f);
+                    anchorY = Mathf.Lerp(anchorY, Mathf.Min(anchorY, belowGauges), nearGauges);
+                }
+                var anchor = new Vector2(anchorX, anchorY);
                 var rect = (RectTransform)pcForkButtons[i].transform;
                 rect.anchorMin = rect.anchorMax = anchor;
                 rect.anchoredPosition = Vector2.zero;
-                float size = live ? Mathf.Lerp(1f, 0.86f, Mathf.InverseLerp(12f, 34f, projected.z)) : 1f;
                 rect.localScale = Vector3.one * size;
                 GreedLastRunChannel channel = (GreedLastRunChannel)(i + 1);
                 pcForkLabels[i].text = BuildProjectedTrapInputHint(channel) + "  " + BuildRouteChoiceShortName(ForkLabel(channel));

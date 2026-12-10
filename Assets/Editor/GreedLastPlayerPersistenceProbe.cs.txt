@@ -176,6 +176,7 @@ namespace GreedLast.PlayerChecks
             public float entranceDistance, exitDistance, steeringEndDistance, steeringDistance, committedDistance, arrivalDistance;
             public float previewSeconds, inputLateralShift, maxLateralChangePerMeter, maxCameraDistanceError, maxFovChange, cameraSeamStep;
             public float forkSignMinimumGapPixels, forkSignMinimumMarginPixels, forkSignHeadClearancePixels;
+            public float forkSignGaugeClearancePixels;
             public bool freshCountdown, earlySteeringOpen, lateSteeringLocked, lateSteeringRejected;
         }
 
@@ -3746,7 +3747,8 @@ namespace GreedLast.PlayerChecks
             yield return WaitFor(() => SampleFork().ForkProgress >= 0.10f || !RunState().ForkApproachActive,
                 settleFrame: false, film: film);
             Button[] exitSigns = Read<Button[]>(ui, "pcForkButtons");
-            var earlySignLayout = MeasureForkSigns(exitSigns, chase, head, started.ChapterIndex);
+            var gauges = (RectTransform)Read<GameObject>(ui, "runGaugeRoot").transform;
+            var earlySignLayout = MeasureForkSigns(exitSigns, chase, head, gauges, started.ChapterIndex);
 
             GreedLastRunChannel selected = started.ChapterIndex == 1 ? GreedLastRunChannel.Left
                 : started.ChapterIndex == 2 ? GreedLastRunChannel.Center : GreedLastRunChannel.Right;
@@ -3785,7 +3787,7 @@ namespace GreedLast.PlayerChecks
             yield return WaitFor(() => SampleFork().Distance >= steeringEndDistance - 1.5f,
                 settleFrame: false, film: film);
             Require(RunState().ForkSteeringOpen, "The sign layout must be sampled while the runner can still steer.");
-            var lateSignLayout = MeasureForkSigns(exitSigns, chase, head, started.ChapterIndex);
+            var lateSignLayout = MeasureForkSigns(exitSigns, chase, head, gauges, started.ChapterIndex);
             yield return WaitFor(() => !SampleFork().ForkSteeringOpen,
                 settleFrame: false, film: film);
             GreedLastRunSnapshot committed = RunState();
@@ -3822,6 +3824,7 @@ namespace GreedLast.PlayerChecks
                 forkSignMinimumGapPixels = Mathf.Min(earlySignLayout.gap, lateSignLayout.gap),
                 forkSignMinimumMarginPixels = Mathf.Min(earlySignLayout.margin, lateSignLayout.margin),
                 forkSignHeadClearancePixels = Mathf.Min(earlySignLayout.headClearance, lateSignLayout.headClearance),
+                forkSignGaugeClearancePixels = Mathf.Min(earlySignLayout.gaugeClearance, lateSignLayout.gaugeClearance),
                 freshCountdown = arrived.CountdownActive, earlySteeringOpen = steered.ForkSteeringOpen,
                 lateSteeringLocked = !committed.ForkSteeringOpen, lateSteeringRejected = lateSteeringRejected
             };
@@ -3847,15 +3850,19 @@ namespace GreedLast.PlayerChecks
                 "One matching gift must be granted on arrival, followed immediately by the next chapter or the relic.");
         }
 
-        private static (float gap, float margin, float headClearance) MeasureForkSigns(
-            Button[] signs, Camera chase, Transform head, int chapter)
+        private static (float gap, float margin, float headClearance, float gaugeClearance) MeasureForkSigns(
+            Button[] signs, Camera chase, Transform head, RectTransform gauges, int chapter)
         {
             Canvas.ForceUpdateCanvases();
             var corners = new Vector3[4];
             float minimumGap = float.PositiveInfinity;
             float minimumMargin = float.PositiveInfinity;
             float minimumHeadClearance = float.PositiveInfinity;
+            float minimumGaugeClearance = float.PositiveInfinity;
             float previousRight = float.NegativeInfinity;
+            gauges.GetWorldCorners(corners);
+            Vector2 gaugeLower = RectTransformUtility.WorldToScreenPoint(null, corners[0]);
+            Vector2 gaugeUpper = RectTransformUtility.WorldToScreenPoint(null, corners[2]);
             // The posed head and the raised hair occupy this region in the actual corridor camera.
             Vector3 crown = head.TransformPoint(new Vector3(0f, 0.18f, -0.12f));
             Vector3 headLeft = chase.WorldToViewportPoint(crown - chase.transform.right * 0.23f);
@@ -3878,12 +3885,17 @@ namespace GreedLast.PlayerChecks
                 float headClearance = Mathf.Max(plateLower.y - headLeft.y * Screen.height,
                     headLeft.x * Screen.width - plateUpper.x, plateLower.x - headRight.x * Screen.width);
                 minimumHeadClearance = Mathf.Min(minimumHeadClearance, headClearance);
+                float gaugeClearance = Mathf.Max(plateLower.y - gaugeUpper.y, gaugeLower.y - plateUpper.y,
+                    gaugeLower.x - plateUpper.x, plateLower.x - gaugeUpper.x);
+                minimumGaugeClearance = Mathf.Min(minimumGaugeClearance, gaugeClearance);
             }
             Require(signs.Length == 3 && minimumGap >= 2f && minimumMargin >= 2f,
                 $"Fork signs in chapter {chapter} must remain inside the viewport and separate (gap {minimumGap:F1}px, margin {minimumMargin:F1}px).");
             Require(minimumHeadClearance >= 2f,
                 $"Fork signs in chapter {chapter} must leave the runner's head clear ({minimumHeadClearance:F1}px).");
-            return (minimumGap, minimumMargin, minimumHeadClearance);
+            Require(minimumGaugeClearance >= 2f,
+                $"Fork signs in chapter {chapter} must leave the health and focus gauges clear ({minimumGaugeClearance:F1}px).");
+            return (minimumGap, minimumMargin, minimumHeadClearance, minimumGaugeClearance);
         }
 
         private IEnumerator ObserveNativeChoiceKeys(GreedLastChoiceKind from, GreedLastChoiceKind to,
