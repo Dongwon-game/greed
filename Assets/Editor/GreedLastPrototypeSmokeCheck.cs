@@ -19,9 +19,18 @@ namespace GreedLast.Editor
                 if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
                     errors.Add(message);
             };
+            float listenerVolume = AudioListener.volume;
             Application.logMessageReceived += collectErrors;
-            try { RunChecks(); }
-            finally { Application.logMessageReceived -= collectErrors; }
+            try
+            {
+                AudioListener.volume = 0f;
+                RunChecks();
+            }
+            finally
+            {
+                AudioListener.volume = listenerVolume;
+                Application.logMessageReceived -= collectErrors;
+            }
             Require(errors.Count == 0, "The smoke check emitted Unity errors: " + string.Join(" | ", errors));
             LogSuccessfulCheck();
         }

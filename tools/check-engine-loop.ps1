@@ -107,7 +107,7 @@ function Write-EngineProgress([string]$Phase, [string]$Event, [Diagnostics.Proce
 
 function Invoke-OwnedEditor([string[]]$Arguments, [int]$Timeout, [string]$Kind) {
     Write-EngineProgress $Kind 'launching'
-    $p = Start-Process -FilePath $unity -ArgumentList $Arguments -WindowStyle Hidden -PassThru
+    $p = Start-Process -FilePath $unity -ArgumentList (@('-disableaudio') + $Arguments) -WindowStyle Hidden -PassThru
     $entry = [pscustomobject]@{Kind=$Kind;PID=$p.Id;ExitCode=$null;Stopped=$false;TimedOut=$false}
     $processes.Add($entry)
     try {

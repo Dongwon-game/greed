@@ -240,6 +240,8 @@ function Assert-CleanPlayerLog([string]$path) {
 
 function Invoke-OwnedProcess([string]$file, [string[]]$arguments, [int]$timeout, [string]$kind, [int]$expectedExit = 0, [bool]$interactive = $false) {
     $style = if ($interactive) { 'Normal' } else { 'Hidden' }
+    # The offline mix phase needs the engine; its probe owns the listener and capture mute.
+    if ($kind -ne 'audio-boundaries') { $arguments = @('-disableaudio') + $arguments }
     $p = Start-Process -FilePath $file -ArgumentList $arguments -WindowStyle $style -PassThru
     $entry = [pscustomobject]@{Kind=$kind; ProcessId=$p.Id; ExitCode=$null; ExpectedExitCode=$expectedExit; Stopped=$false; TimedOut=$false}
     $processes.Add($entry)
