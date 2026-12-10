@@ -16286,7 +16286,8 @@ namespace GreedLast
         private CanvasGroup prototypeRunCorridorBackdropCanvasGroup;
         private RawImage runCorridorImage;
         private GreedLastRunCorridor runCorridor;
-        private static readonly Vector2 ForkSignPlateSize = new Vector2(258f, 105f);
+        // Leave room below the HUD for the three projected fork plates.
+        private const float CorridorHudLift = 0.045f;
         private GameObject pcForkChoices;
         private Button[] pcForkButtons;
         private Text[] pcForkLabels;
@@ -23116,7 +23117,7 @@ namespace GreedLast
         {
             bool corridorVisible = runCorridorImage != null && runCorridorImage.enabled;
             SetAnchored(runHudText.rectTransform, corridorVisible ? GetCorridorHudCenterRatio() : 0.5f,
-                y + (corridorVisible ? 0.50f : 0f), width, height);
+                y + (corridorVisible ? 0.50f + CorridorHudLift : 0f), width, height);
         }
 
         private float GetCorridorHudCenterRatio()
@@ -32901,7 +32902,7 @@ namespace GreedLast
                     Vector2.zero, Vector2.zero, Vector2.one * 0.5f, new Vector2(326f, 232f));
                 exit.AddComponent<Image>().color = Color.clear;
                 Image signPlate = CreateRect("Plate", exit.transform, new Vector2(0.5f, 0.5f),
-                    new Vector2(0.5f, 0.5f), Vector2.one * 0.5f, ForkSignPlateSize).AddComponent<Image>();
+                    new Vector2(0.5f, 0.5f), Vector2.one * 0.5f, new Vector2(258f, 105f)).AddComponent<Image>();
                 signPlate.color = PosterPanel;
                 signPlate.raycastTarget = false;
                 Button button = exit.AddComponent<Button>();
@@ -32960,19 +32961,11 @@ namespace GreedLast
             const float signInset = 0.105f;
             var signArea = (RectTransform)pcForkChoices.transform;
             float signSpacing = 0f;
-            bool avoidGauges = live && runGaugeRoot.activeInHierarchy;
-            Vector2 gaugeMin = Vector2.zero, gaugeMax = Vector2.zero;
             if (live)
             {
                 float hitWidth = ((RectTransform)pcForkButtons[0].transform).rect.width;
                 signSpacing = Mathf.Min((1f - 2f * signInset) / (pcForkButtons.Length - 1),
                     (hitWidth + 10f) / Mathf.Max(1f, signArea.rect.width));
-            }
-            if (avoidGauges)
-            {
-                var gauges = (RectTransform)runGaugeRoot.transform;
-                gaugeMin = signArea.InverseTransformPoint(gauges.TransformPoint(gauges.rect.min));
-                gaugeMax = signArea.InverseTransformPoint(gauges.TransformPoint(gauges.rect.max));
             }
             float nextAnchorX = signInset;
             for (int i = 0; i < pcForkButtons.Length; i++)
@@ -32986,15 +32979,6 @@ namespace GreedLast
                 if (live) nextAnchorX = anchorX + signSpacing;
                 float anchorY = Mathf.Clamp(projected.y, 0.30f, live ? 0.69f : 0.72f);
                 float size = live ? Mathf.Lerp(1f, 0.86f, Mathf.InverseLerp(12f, 34f, projected.z)) : 1f;
-                if (avoidGauges)
-                {
-                    Vector2 half = ForkSignPlateSize * (size * 0.5f);
-                    float centerX = Mathf.Lerp(signArea.rect.xMin, signArea.rect.xMax, anchorX);
-                    float sideGap = Mathf.Max(gaugeMin.x - centerX - half.x, centerX - half.x - gaugeMax.x);
-                    float nearGauges = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 36f, sideGap));
-                    float belowGauges = Mathf.InverseLerp(signArea.rect.yMin, signArea.rect.yMax, gaugeMin.y - half.y - 12f);
-                    anchorY = Mathf.Lerp(anchorY, Mathf.Min(anchorY, belowGauges), nearGauges);
-                }
                 var anchor = new Vector2(anchorX, anchorY);
                 var rect = (RectTransform)pcForkButtons[i].transform;
                 rect.anchorMin = rect.anchorMax = anchor;
@@ -33141,7 +33125,7 @@ namespace GreedLast
             if (runHudText != null && (visibilityChanged || visible && !Mathf.Approximately(runHudText.rectTransform.anchorMin.x, hudCenter)))
             {
                 RectTransform hud = runHudText.rectTransform;
-                float previousOffset = wasVisible ? 0.50f : 0f;
+                float previousOffset = wasVisible ? 0.50f + CorridorHudLift : 0f;
                 PositionRunHud(hud.anchorMin.y - previousOffset, hud.sizeDelta.x, hud.sizeDelta.y);
             }
             if (runnerPresentationRoot == null) return;
@@ -33181,7 +33165,7 @@ namespace GreedLast
             Vector2 size = runCorridorImage.rectTransform.rect.size;
             if (runGaugeRoot != null)
                 ((RectTransform)runGaugeRoot.transform).anchoredPosition = visible
-                    ? new Vector2(size.x * (hudCenter - 0.5f), size.y * 0.365f) : Vector2.zero;
+                    ? new Vector2(size.x * (hudCenter - 0.5f), size.y * (0.365f + CorridorHudLift)) : Vector2.zero;
         }
 
         private bool IsPracticeFinishMotionVisible()
