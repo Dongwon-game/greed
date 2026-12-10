@@ -12,6 +12,8 @@ namespace GreedLast
         private const float CameraFollowDistance = 2.78f;
         private const float ChaseFieldOfView = 56f;
         private const float ForkExitSpacing = GreedLastRunCore.ForkLaneSpacingMeters;
+        private const float ForkPortalInset = 0.48f;
+        private const float LiveForkPortalHeight = 3.3f;
         private const int LiveForkModuleCount = (int)(GreedLastRunCore.ForkSteeringLengthMeters / ModuleLength);
         private const int BranchPreviewLength = 3;
         private const float ForkTravelSpeed = 11f;
@@ -499,8 +501,9 @@ namespace GreedLast
             if (!RouteChoiceVisible || index < 0 || index >= forkExitSleeves.GetLength(0)) return false;
             float forkStart = forkModule * ModuleLength;
             RunRoute.Pose entry = route.Sample(forkStart);
-            Vector3 sign = entry.Position + entry.Rotation * new Vector3(ForkExitX(index),
-                liveForkGeometry ? 1.65f : 2.45f, ForkGateDistance - forkStart);
+            float signHeight = liveForkGeometry ? LiveForkPortalHeight - 0.19f : 2.45f;
+            float signDistance = ForkGateDistance - forkStart - (liveForkGeometry ? ForkPortalInset : 0f);
+            Vector3 sign = entry.Position + entry.Rotation * new Vector3(ForkExitX(index), signHeight, signDistance);
             viewport = camera.WorldToViewportPoint(stage.transform.TransformPoint(sign));
             return viewport.z > 0f;
         }
@@ -948,7 +951,8 @@ namespace GreedLast
                 for (int i = 0; i < signs.Length; i++)
                 {
                     float x = ForkExitX(i);
-                    AddPortal(mesh, x, ModuleLength - 0.48f, live ? 3.18f : 3.68f, live ? 3.3f : 4.95f, Plum, signs[i]);
+                    AddPortal(mesh, x, ModuleLength - ForkPortalInset, live ? 3.18f : 3.68f,
+                        live ? LiveForkPortalHeight : 4.95f, Plum, signs[i]);
                     mesh.Box(new Vector3(x, 0.025f, ModuleLength - 0.20f), new Vector3(5.3f, 0.040f, 0.34f), signs[i]);
                 }
             }

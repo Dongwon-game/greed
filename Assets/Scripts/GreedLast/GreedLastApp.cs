@@ -28359,6 +28359,7 @@ namespace GreedLast
             SetAnchored(judgementFeedbackText.rectTransform, 0.5f, 0.385f, 850f, 126f);
             judgementFeedbackText.color = new Color32(255, 238, 181, 0);
             judgementFeedbackText.raycastTarget = false;
+            if (IsWindowsDesktop) AddRunGuideOutline(judgementFeedbackText);
 
             stageTransitionText = CreateText(rootPanel.transform, "StageTransition", string.Empty, 50, TextAnchor.MiddleCenter, FontStyle.Bold);
             SetAnchored(stageTransitionText.rectTransform, 0.5f, 0.665f, 1000f, 104f);
@@ -29852,15 +29853,20 @@ namespace GreedLast
 
             if (IsWindowsDesktop)
             {
-                var outline = activeActionCueText.gameObject.AddComponent<Outline>();
-                outline.effectColor = WithAlpha(PosterInk, 235);
-                outline.effectDistance = new Vector2(3f, -3f);
+                AddRunGuideOutline(activeActionCueText);
                 AddRunGuideShadow(timingGuideText);
             }
         }
 
         private static bool IsWindowsDesktop => Application.platform == RuntimePlatform.WindowsPlayer
             || Application.platform == RuntimePlatform.WindowsEditor;
+
+        private static void AddRunGuideOutline(Text guide)
+        {
+            var outline = guide.gameObject.AddComponent<Outline>();
+            outline.effectColor = WithAlpha(PosterInk, 235);
+            outline.effectDistance = new Vector2(3f, -3f);
+        }
 
         private static void AddRunGuideShadow(Text guide)
         {
@@ -32970,7 +32976,7 @@ namespace GreedLast
                 float anchorX = Mathf.Clamp(projected.x, nextAnchorX, maxAnchorX);
                 if (live) nextAnchorX = anchorX + signSpacing;
                 var anchor = new Vector2(anchorX,
-                    Mathf.Clamp(projected.y, 0.30f, live ? 0.615f : 0.72f));
+                    Mathf.Clamp(projected.y, 0.30f, live ? 0.69f : 0.72f));
                 var rect = (RectTransform)pcForkButtons[i].transform;
                 rect.anchorMin = rect.anchorMax = anchor;
                 rect.anchoredPosition = Vector2.zero;
