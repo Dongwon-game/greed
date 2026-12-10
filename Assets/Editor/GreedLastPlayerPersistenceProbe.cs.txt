@@ -125,7 +125,7 @@ namespace GreedLast.PlayerChecks
             public Vector3 cameraPosition;
             public Vector3 worldTrapViewport;
             public Vector3 runnerPosition, runnerLeftFoot, runnerRightFoot;
-            public float runnerHipHeight;
+            public float runnerHipHeight, runnerStrideDistance;
             public int chapter, successes, misses;
             public bool paused, resumeCountdown, worldTrapVisible, timingBoardVisible, runnerInScene, practiceResultVisible;
             public bool corePickupVisible;
@@ -2396,6 +2396,7 @@ namespace GreedLast.PlayerChecks
                     frame.runnerInScene = runnerSkin.enabled && runnerSkin.gameObject.activeInHierarchy && runnerSkin.bones.Length > 0;
                     frame.runnerPosition = runnerRoot.localPosition;
                     frame.runnerHipHeight = runnerHips.localPosition.y;
+                    frame.runnerStrideDistance = corridor.RunnerStrideDistance;
                     Transform stage = runnerRoot.parent;
                     frame.runnerLeftFoot = stage.InverseTransformPoint(runnerLeftFoot.position);
                     frame.runnerRightFoot = stage.InverseTransformPoint(runnerRightFoot.position);

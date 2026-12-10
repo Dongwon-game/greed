@@ -85,11 +85,13 @@ namespace GreedLast
         private float forkRunnerYaw;
         private float forkChaseLateral;
         private Vector3 renderedRunnerPosition;
+        private float runnerStrideOffset;
 
         internal Texture Texture => target;
         internal Sprite ContactShadow { get; }
         internal Vector3 RunnerGroundViewport { get; private set; }
         internal float RunnerHeading { get; private set; }
+        internal float RunnerStrideDistance => renderedDistance + runnerStrideOffset;
         internal bool HasRunnerModel => runnerModel != null;
         internal bool HasRunnerGroundShadow => runnerModel?.HasGroundShadow == true;
         internal bool CorePickupVisible => resonanceCore.gameObject.activeSelf;
@@ -251,7 +253,9 @@ namespace GreedLast
                 route.Clear();
                 trackingTurn = false;
                 ResetFork();
+                runnerStrideOffset = 0f;
             }
+            bool wasMovingFork = movingForkInFlight;
             bool forkChanged = UpdateFork(run, courseDistance, lobby);
             float distance = courseDistance + forkDistanceOffset;
             if (RouteChoiceVisible || RouteTraversalActive)
@@ -266,7 +270,7 @@ namespace GreedLast
             bool freezeRunner = renderedDistance >= 0f && distance >= renderedDistance
                 && (run.Paused || run.ResumeCountdownActive);
             bool poseChanged = runnerModel != null && !freezeRunner
-                && (changedView || resultSettled && renderedResultBlend < 1f
+                && (resetRoute || resultSettled && renderedResultBlend < 1f
                     || distance != renderedDistance || renderedRunning != running || renderedResponse != responseProgress);
             float nextFieldOfView = Mathf.MoveTowards(camera.fieldOfView,
                 RouteChoiceVisible && !liveForkGeometry ? 63f : ChaseFieldOfView,
@@ -287,6 +291,15 @@ namespace GreedLast
             float followDistance = Mathf.Lerp(CameraFollowDistance, 3.95f, compositionBlend);
             Vector3 eye = route.Sample(distance - followDistance).Position;
             RunRoute.Pose runner = SampleRunnerPose(distance);
+            float forwardStep = distance - renderedDistance;
+            if (poseChanged && !resetRoute && renderedDistance >= 0f && forwardStep > 0f
+                && (wasMovingFork || movingForkInFlight))
+            {
+                // Diagonal steering covers more ground than the course clock advances.
+                Vector3 step = runner.Position - renderedRunnerPosition;
+                step.y = 0f;
+                runnerStrideOffset += Mathf.Max(0f, step.magnitude - forwardStep);
+            }
             renderedRunnerPosition = runner.Position;
             bool retrieving = retrieval >= 0f && retrieval < 0.94f;
             if (resonanceCore.gameObject.activeSelf != retrieving) resonanceCore.gameObject.SetActive(retrieving);
@@ -300,7 +313,8 @@ namespace GreedLast
             }
             if (poseChanged)
             {
-                runnerModel.Pose(runner.Position, runner.Rotation, distance, running, response, responseProgress, responseDirection, missed);
+                runnerModel.Pose(runner.Position, runner.Rotation, distance + runnerStrideOffset,
+                    running, response, responseProgress, responseDirection, missed);
                 renderedRunning = running;
                 renderedResponse = responseProgress;
             }

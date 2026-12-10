@@ -740,6 +740,8 @@ try {
                 !($samples.runPhase -ccontains 'EscapeRunning')) { throw 'Missing opening gift, live forks, relic, chapter or escape footage.' }
             $forkFrames = @($samples | Where-Object forkApproach | Group-Object chapter)
             if (($forkFrames.Name -join ',') -cne '1,2,3') { throw 'The normal film must record all three live forks.' }
+            $diagonalStrideSamples = 0
+            $maxDiagonalStrideError = 0.0
             foreach ($fork in $forkFrames) {
                 $approach = @($fork.Group)
                 if ($approach.Count -lt 24 -or !($approach | Where-Object forkSignsVisible) -or
@@ -750,6 +752,22 @@ try {
                     }).Count -ne 0) {
                     throw ('The normal film must show moving scenery from the exit signs into the chosen passage: chapter ' + $fork.Name)
                 }
+                for ($i = 1; $i -lt $approach.Count; $i++) {
+                    $before = $approach[$i - 1]
+                    $after = $approach[$i]
+                    $forward = $after.cameraDistance - $before.cameraDistance
+                    if ($forward -lt 0.20 -or $forward -gt 0.50 -or
+                        [Math]::Abs($after.forkLateralOffset - $before.forkLateralOffset) -le 0.12) { continue }
+                    $dx = $after.runnerPosition.x - $before.runnerPosition.x
+                    $dz = $after.runnerPosition.z - $before.runnerPosition.z
+                    $stride = $after.runnerStrideDistance - $before.runnerStrideDistance
+                    $errorMetres = [Math]::Abs($stride - [Math]::Sqrt($dx * $dx + $dz * $dz))
+                    $maxDiagonalStrideError = [Math]::Max($maxDiagonalStrideError, $errorMetres)
+                    $diagonalStrideSamples++
+                }
+            }
+            if ($diagonalStrideSamples -lt 10 -or $maxDiagonalStrideError -gt 0.02) {
+                throw "The runner's stride must match diagonal ground travel ($diagonalStrideSamples samples, $maxDiagonalStrideError m maximum error)."
             }
             $pickup = @($samples | Where-Object runPhase -CEQ 'CoreRetrieve')
             if ($pickup.Count -lt 3 -or !($pickup | Where-Object corePickupVisible) -or
@@ -766,6 +784,7 @@ try {
             $report.NormalRunClip = @{Path=$clipFile; SHA256=(Get-FileHash -LiteralPath $clipFile -Algorithm SHA256).Hash;
                 Frames=$samples.Count; FrameRate=12; Seconds=$samples[-1].seconds; ActiveSeconds=$result.normalActiveSeconds;
                 Choices=$choices; Chapters=$chapters; LiveForkFrames=@($forkFrames | ForEach-Object Count);
+                DiagonalStrideSamples=$diagonalStrideSamples; MaxDiagonalStrideError=$maxDiagonalStrideError;
                 SamplesSHA256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
         }
         if ($phase -in @('save','first-use','live-normal') -and !$result.quitCallbackObserved) {
