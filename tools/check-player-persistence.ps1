@@ -684,6 +684,7 @@ try {
                     $fork.inputLateralShift -ge 0.15 -or $fork.maxLateralChangePerMeter -ge 2.5 -or
                     $fork.maxFovChange -ge 1 -or $fork.cameraSeamStep -ge 1.5 -or
                     $fork.forkSignMinimumGapPixels -lt 2 -or $fork.forkSignMinimumMarginPixels -lt 2 -or
+                    $fork.forkSignHeadClearancePixels -lt 2 -or
                     [Math]::Abs($fork.arrivalDistance - $fork.exitDistance) -gt 0.1 -or
                     ($fork.channel -ceq 'Left' -and $fork.lateralOffset -ge -7.5) -or
                     ($fork.channel -ceq 'Center' -and [Math]::Abs($fork.lateralOffset) -ge 0.5) -or
