@@ -242,6 +242,9 @@ function Assert-RunInputRoutes {
 
     $keyboard = @($Methods | Where-Object Name -CEQ 'TryHandleLaneKeyboardInput')
     if ($keyboard.Count -ne 1) { throw 'Live keyboard routing missing.' }
+    $upTarget = "System.Void GreedLast.GreedLastApp::$upHandler()"
+    $frameRouter = @($Methods | Where-Object { $_.Name -ceq 'TryHandleLaneKeyboardFrame' -and $_.Parameters.Count -eq 5 })
+    $keyboardTarget = if ($frameRouter.Count -eq 1) { $frameRouter[0].FullName } else { $upTarget }
     $instructions = @($keyboard[0].Body.Instructions)
     $upKeys = @(for ($i = 1; $i -lt $instructions.Count; $i++) {
         if ($instructions[$i].OpCode.Code.ToString() -eq 'Call' -and
@@ -249,10 +252,20 @@ function Assert-RunInputRoutes {
             $instructions[$i - 1].Operand -eq 273) { $instructions[$i] }
     })
     $upCalls = @($instructions | Where-Object { $_.OpCode.Code.ToString() -eq 'Call' -and
-        $_.Operand.FullName -ceq "System.Void GreedLast.GreedLastApp::$upHandler()" })
+        $_.Operand.FullName -ceq $keyboardTarget })
     if ($upKeys.Count -ne 1 -or $upCalls.Count -ne 1 -or
         [Array]::IndexOf($instructions, $upKeys[0]) -ge [Array]::IndexOf($instructions, $upCalls[0])) {
         throw 'The live Up Arrow check must lead to the guarded center input.'
+    }
+    if ($frameRouter.Count -eq 1) {
+        $frameInstructions = @($frameRouter[0].Body.Instructions)
+        $calls = @($frameInstructions | Where-Object { $_.OpCode.Code.ToString() -eq 'Call' })
+        $upGate = @($calls | Where-Object { $_.Operand.FullName -ceq 'System.Boolean GreedLast.GreedLastApp::CanUseUpArrowForRun()' })
+        $upCommand = @($calls | Where-Object { $_.Operand.FullName -ceq $upTarget })
+        if ($upGate.Count -ne 1 -or $upCommand.Count -ne 1 -or
+            [Array]::IndexOf($frameInstructions, $upGate[0]) -ge [Array]::IndexOf($frameInstructions, $upCommand[0])) {
+            throw 'The keyboard frame router must check gameplay state before requesting the center input.'
+        }
     }
 }
 
