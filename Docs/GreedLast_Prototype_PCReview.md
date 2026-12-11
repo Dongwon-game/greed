@@ -4,9 +4,9 @@
 
 ## 실행
 
-현재 Unity 프로젝트는 `C:\Users\ehddn\OneDrive\문서\ChatGPT\greed`다. 기존 배포본의 실행 파일과 ZIP은 이 폴더의 `Builds/PCReview-current.json`에 기록되어 있다. 최신 게임을 시험하려면 아래 Unity 프로젝트나 12월 10일 Windows 후보를 사용한다.
+현재 Unity 프로젝트는 `C:\Users\ehddn\OneDrive\문서\ChatGPT\greed`다. 기존 배포본의 실행 파일과 ZIP은 이 폴더의 `Builds/PCReview-current.json`에 기록되어 있다. 최신 게임을 시험하려면 아래 Unity 프로젝트나 12월 11일 Windows 후보를 사용한다.
 
-Unity Hub의 **Greed - PC 플레이**에서 `Assets/Scenes/GreedLast_Boot.unity`를 열어 Play한다. 12월 10일 검증한 게임은 갈림길 표지와 주자·게이지의 간격, 조향 중 발 디딤, 정확 판정 글자의 대비를 개선했다. 최신 비개발 후보 ZIP `GreedLast-PC-20261210-85ea268.zip`은 작업 사본 옆 `validation-greed/Logs/EngineLoopChecks/a42c760f76bf4e0abbcffc7068bf55d0`에 있다. 기존 배포 링크의 Windows 체험본과 ZIP은 `53c3c31`이다. [12월 10일 검증](GreedLast_Prototype_CheckHistory.md#2026-12-10-갈림길-표지판정-가독성과-주자-보폭)
+Unity Hub의 **Greed - PC 플레이**에서 `Assets/Scenes/GreedLast_Boot.unity`를 열어 Play한다. 12월 11일 검증한 게임은 갈림길에서 이어 달리는 조향과 중단 복귀, 동작별 복기, 무한 생존 시계와 결과의 조합·기록 안내를 포함한다. 최신 비개발 후보 ZIP `GreedLast-PC-20261211-18c29eb.zip`은 작업 사본 옆 `validation-greed/Logs/EngineLoopChecks/8d57a4d6e3b14893a8ed4f13113c9b60`에 있다. 기존 배포 링크의 Windows 체험본과 ZIP은 `53c3c31`이다. [12월 11일 검증](GreedLast_Prototype_CheckHistory.md#2026-12-11-첫-동선갈림길무한-결과의-완성-점검)
 
 실행 파일만 떼어 전달하지 않고 ZIP을 푼 전체 폴더를 유지한다. 공개 GitHub에는 실행 파일/ZIP과 개인 저장이 없고 소스·그림·문서만 있다. 포맷 전 `C:\Projectunity\greed last`와 Demo31 파일명은 과거 기록이며 현재 PC의 실행 경로가 아니다.
 
