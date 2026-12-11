@@ -2020,6 +2020,18 @@ namespace GreedLast
             return BuildInfiniteRunResultSummaryText(record, "무한모드 종료 / 기록 저장");
         }
 
+        internal string BuildInfiniteBestStatus(GreedLastInfiniteRunRecord record, bool registered)
+        {
+            if (!record.IsValid) return "기록 없음";
+            // A background transition may already have registered the active result.
+            if (registered)
+                return lastInfiniteRunWasNewBest
+                    ? previousBestBeforeLastInfiniteRun.IsValid ? "신기록" : "첫 최고 기록"
+                    : "최고 기록 유지";
+            if (!bestInfiniteRunRecord.IsValid) return "첫 최고 기록";
+            return IsBetterInfiniteRecord(record, bestInfiniteRunRecord) ? "신기록" : "최고 기록 유지";
+        }
+
         internal string BuildPcRunReview(GreedLastRunRecord record)
         {
             return record.IsValid
@@ -11146,6 +11158,7 @@ namespace GreedLast
         private string pendingRefillRunReviewContext = string.Empty;
         private GreedLastRunSnapshot latestAppRunSnapshot;
         private bool hasLatestAppRunSnapshot;
+        private bool forkSteeringInputReceived;
         private int runCommandTransitionFrame = -1;
         private int runChoiceTransitionFrame = -1;
         private int runPatternTransitionFrame = -1;
@@ -11458,6 +11471,7 @@ namespace GreedLast
                 && GreedLastRunCore.IsRotationPattern(latestAppRunSnapshot.Pattern)
                 && (!IsLiveRotationInputWindow(snapshot)
                     || !GreedLastRunCore.IsRotationPattern(snapshot.Pattern));
+            if (!snapshot.ForkApproachActive) forkSteeringInputReceived = false;
             latestAppRunSnapshot = snapshot;
             hasLatestAppRunSnapshot = true;
             if (leavingRotation)
@@ -11472,7 +11486,8 @@ namespace GreedLast
                 PublishRotationTiltGateState();
                 bool infiniteResult = snapshot.Stopped && snapshot.InfiniteMode;
                 runtimeUi.SetInfiniteResultActions(infiniteResult && CanRetryInfiniteRun(),
-                    !infiniteResult || backend.HasAnyUsableSaveLoadoutSlot());
+                    !infiniteResult || backend.HasAnyUsableSaveLoadoutSlot(),
+                    infiniteResult ? backend.BuildInfiniteBestStatus(runCore.CreateInfiniteRunRecord(), runResultRegistered) : string.Empty);
                 runtimeUi.RenderRun(snapshot);
             }
         }
@@ -12964,12 +12979,23 @@ namespace GreedLast
                 return true;
             }
             GreedLastRunChannel channel = ReadPressedLaneKeyboardChannel();
-            if (channel == GreedLastRunChannel.None && IsRunState() && hasLatestAppRunSnapshot
-                && latestAppRunSnapshot.ForkSteeringOpen && !latestAppRunSnapshot.Paused)
+            bool readHeld = channel == GreedLastRunChannel.None && hasLatestAppRunSnapshot
+                && latestAppRunSnapshot.ForkSteeringOpen && !forkSteeringInputReceived;
+            return TryHandleLaneKeyboardFrame(channel,
+                readHeld && (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)),
+                readHeld && (Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S)),
+                readHeld && (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)));
+        }
+
+        private bool TryHandleLaneKeyboardFrame(GreedLastRunChannel channel, bool leftHeld, bool centerHeld, bool rightHeld)
+        {
+            // A direction carried into the fork is useful once. Fresh keys and clicks own later changes.
+            if (channel == GreedLastRunChannel.None && !forkSteeringInputReceived && IsRunState()
+                && hasLatestAppRunSnapshot && latestAppRunSnapshot.ForkSteeringOpen && !latestAppRunSnapshot.Paused)
             {
-                if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) channel = GreedLastRunChannel.Left;
-                else if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) channel = GreedLastRunChannel.Right;
-                else if (Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S)) channel = GreedLastRunChannel.Center;
+                if (leftHeld) channel = GreedLastRunChannel.Left;
+                else if (rightHeld) channel = GreedLastRunChannel.Right;
+                else if (centerHeld) channel = GreedLastRunChannel.Center;
                 if (channel == latestAppRunSnapshot.ForkChannel) return false;
             }
             if (channel == GreedLastRunChannel.None) return false;
@@ -14200,7 +14226,10 @@ namespace GreedLast
                 {
                     // Steering belongs to the approach. A lane press must not carry into a following relic or trap.
                     if (latestAppRunSnapshot.ForkSteeringOpen)
+                    {
+                        forkSteeringInputReceived = true;
                         runCore.HandleInput(channel, now);
+                    }
                     return;
                 }
 
@@ -16403,6 +16432,7 @@ namespace GreedLast
         private Button infiniteRetryButton;
         private bool infiniteRetryAvailable;
         private bool infiniteResultHasUsableSlot = true;
+        private string infiniteResultBestStatus;
         private Button[] devShortcutButtons;
         private Button[] timingOffsetButtons;
         private Button[] sfxVolumeButtons;
@@ -16761,8 +16791,9 @@ namespace GreedLast
         private CultureInfo cachedCompactHudCulture;
         private int cachedCompactHudScore, cachedCompactHudCombo;
         private int cachedCompactHudSuccess, cachedCompactHudGood, cachedCompactHudMiss;
-        private float cachedCompactHudDistance;
-        private string cachedCompactHudPrefix, cachedCompactHudSuffix, cachedCompactHudDistanceText, cachedCompactHudText;
+        private bool cachedCompactHudInfinite;
+        private float cachedCompactHudProgress;
+        private string cachedCompactHudPrefix, cachedCompactHudSuffix, cachedCompactHudProgressText, cachedCompactHudText;
         private readonly List<CanvasGroup> devCleanViewGroups = new List<CanvasGroup>();
         private readonly List<CanvasGroup> liveSettingCleanViewGroups = new List<CanvasGroup>();
 
@@ -16784,10 +16815,11 @@ namespace GreedLast
         public event Action QuitRequested;
         public event Action InfiniteRetryRequested;
 
-        internal void SetInfiniteResultActions(bool retryAvailable, bool hasUsableSlot)
+        internal void SetInfiniteResultActions(bool retryAvailable, bool hasUsableSlot, string bestStatus)
         {
             infiniteRetryAvailable = retryAvailable;
             infiniteResultHasUsableSlot = hasUsableSlot;
+            infiniteResultBestStatus = bestStatus;
         }
 
         internal void SetInfinitePreparationPreview(GreedLastInfinitePreparationPreview preview)
@@ -16979,41 +17011,49 @@ namespace GreedLast
             CultureInfo culture = CultureInfo.CurrentCulture;
             // Mutable number formats can change without replacing the culture object.
             if (!culture.IsReadOnly || !culture.NumberFormat.IsReadOnly) return BuildCompactLiveRunHud(snapshot);
+            float progress = snapshot.InfiniteMode ? Mathf.Floor(snapshot.ActiveRunSeconds) : snapshot.Distance;
             bool sameTotals = cachedCompactHudText != null && ReferenceEquals(cachedCompactHudCulture, culture)
+                && cachedCompactHudInfinite == snapshot.InfiniteMode
                 && cachedCompactHudScore == snapshot.Score && cachedCompactHudCombo == snapshot.Combo
                 && cachedCompactHudSuccess == snapshot.SuccessCount && cachedCompactHudGood == snapshot.GoodCount
                 && cachedCompactHudMiss == snapshot.MissCount;
-            if (sameTotals && cachedCompactHudDistance.Equals(snapshot.Distance)) return cachedCompactHudText;
-            string distance = snapshot.Distance.ToString("0.0");
-            if (sameTotals && distance == cachedCompactHudDistanceText)
+            if (sameTotals && cachedCompactHudProgress.Equals(progress)) return cachedCompactHudText;
+            string progressText = snapshot.InfiniteMode ? FormatSurvivalClock((int)progress) : progress.ToString("0.0");
+            if (sameTotals && progressText == cachedCompactHudProgressText)
             {
-                cachedCompactHudDistance = snapshot.Distance;
+                cachedCompactHudProgress = progress;
                 return cachedCompactHudText;
             }
             if (!sameTotals)
             {
                 cachedCompactHudCulture = culture;
+                cachedCompactHudInfinite = snapshot.InfiniteMode;
                 cachedCompactHudScore = snapshot.Score;
                 cachedCompactHudCombo = snapshot.Combo;
                 cachedCompactHudSuccess = snapshot.SuccessCount;
                 cachedCompactHudGood = snapshot.GoodCount;
                 cachedCompactHudMiss = snapshot.MissCount;
                 cachedCompactHudPrefix = snapshot.Score.ToString("N0") + "점 · ";
-                cachedCompactHudSuffix = "m · 콤보 " + snapshot.Combo
+                cachedCompactHudSuffix = (snapshot.InfiniteMode ? " · 콤보 " : "m · 콤보 ") + snapshot.Combo
                     + "\n정확 " + snapshot.SuccessCount + " · Good " + snapshot.GoodCount + " · Miss " + snapshot.MissCount;
             }
-            cachedCompactHudDistance = snapshot.Distance;
-            cachedCompactHudDistanceText = distance;
-            cachedCompactHudText = cachedCompactHudPrefix + distance + cachedCompactHudSuffix;
+            cachedCompactHudProgress = progress;
+            cachedCompactHudProgressText = progressText;
+            cachedCompactHudText = cachedCompactHudPrefix + progressText + cachedCompactHudSuffix;
             return cachedCompactHudText;
         }
 
         private static string BuildCompactLiveRunHud(GreedLastRunSnapshot snapshot)
         {
-            return snapshot.Score.ToString("N0") + "점 · " + snapshot.Distance.ToString("0.0")
-                + "m · 콤보 " + snapshot.Combo
+            string progress = snapshot.InfiniteMode ? FormatSurvivalClock(Mathf.FloorToInt(snapshot.ActiveRunSeconds))
+                : snapshot.Distance.ToString("0.0") + "m";
+            return snapshot.Score.ToString("N0") + "점 · " + progress
+                + " · 콤보 " + snapshot.Combo
                 + "\n정확 " + snapshot.SuccessCount + " · Good " + snapshot.GoodCount + " · Miss " + snapshot.MissCount;
         }
+
+        private static string FormatSurvivalClock(int seconds)
+            => $"생존 {seconds / 60}:{seconds % 60:00}";
 
         private static void SetCleanViewGroupsVisible(List<CanvasGroup> groups, bool visible, CanvasGroup visibleException = null)
         {
@@ -17757,7 +17797,10 @@ namespace GreedLast
                     690f,
                     onboardingComplete ? 82f : 92f);
                 string selectedSlotSummary = BuildSelectedSaveSlotButtonSummary(snapshot);
-                SetButtonLabel(practiceRunButton, BuildLobbyPracticeButtonLabel(snapshot));
+                string practiceLabel = BuildLobbyPracticeButtonLabel(snapshot);
+                if (pcLobby && (practiceLabel == "기초 연습" || practiceLabel == "기초 연습 다시 하기"))
+                    practiceLabel = "기초 연습 · 함정 3개";
+                SetButtonLabel(practiceRunButton, practiceLabel);
                 SetButtonLabel(normalRunButton, BuildLobbyNormalRunButtonLabel(snapshot));
                 SetButtonLabel(saveLoadoutButton, BuildLobbySaveLoadoutButtonLabel(snapshot, selectedSlotSummary));
                 SetButtonLabel(infiniteButton, BuildLobbyInfiniteButtonLabel(snapshot, selectedSlotSummary));
@@ -18142,7 +18185,6 @@ namespace GreedLast
 
             if (!onboardingComplete && !candidate)
                 SetButtonLabel(normalRunButton, "일반 런 · 약 1분 20초", " (Enter)");
-            SetButtonLabel(practiceRunButton, "기초 연습 · 함정 3개");
             if (candidate)
                 SetButtonLabel(infiniteButton, "무한 런 · 후보 저장 후");
             else if (!canManage)
@@ -18168,7 +18210,8 @@ namespace GreedLast
             SetButtonFontSize(infiniteRecordButton, 40);
             SetButtonFontSize(lobbyQuitButton, 38);
 
-            SetButtonTone(practiceRunButton, ButtonNormalColor, ButtonHighlightedColor, ButtonPressedColor);
+            if (!onboardingComplete)
+                SetButtonTone(practiceRunButton, ButtonNormalColor, ButtonHighlightedColor, ButtonPressedColor);
             if (candidate)
                 SetButtonTone(saveLoadoutButton, ButtonConfirmColor, ButtonHighlightedColor, ButtonConfirmPressedColor);
             else if (!onboardingComplete)
@@ -18424,8 +18467,11 @@ namespace GreedLast
             {
                 pcRunResultTitle.text = "무한 런 결과";
                 pcRunResultScore.text = points + " · " + BuildInfiniteSnapshotGrade(snapshot) + " 등급";
-                pcRunResultSummary.text = distance + " · " + snapshot.InfiniteSectionsCleared + "구간 완주"
-                    + counts + "\n최대 콤보 " + snapshot.MaxCombo + " · 최고 위협 " + snapshot.MaxInfiniteThreatLevel;
+                pcRunResultSummary.text = FormatSurvivalClock(Mathf.FloorToInt(snapshot.ActiveRunSeconds))
+                    + " · " + distance + " · " + snapshot.InfiniteSectionsCleared + "구간 완주"
+                    + "\n조합 " + FormatActiveInfiniteLoadoutName(snapshot.ActiveInfiniteLoadoutName)
+                    + (string.IsNullOrEmpty(infiniteResultBestStatus) ? string.Empty : " · " + infiniteResultBestStatus)
+                    + counts;
                 pcRunResultHint.text = infiniteRetryAvailable ? "같은 기프트와 유물로 처음부터 시작합니다."
                     : infiniteResultHasUsableSlot ? "다른 저장 조합으로 다음 런을 준비할 수 있습니다."
                     : "조합을 보충하면 무한 런에 다시 도전할 수 있습니다.";
@@ -18636,7 +18682,10 @@ namespace GreedLast
                 + "\n정확 " + snapshot.SuccessCount + " · Good " + snapshot.GoodCount + " · Miss " + snapshot.MissCount
                 + "\n최대 콤보 " + snapshot.MaxCombo;
             if (snapshot.InfiniteMode)
+            {
                 text += " · " + snapshot.InfiniteSectionsCleared + "구간 · 최고 위협 " + snapshot.MaxInfiniteThreatLevel;
+                text += "\n" + FormatSurvivalClock(Mathf.FloorToInt(snapshot.ActiveRunSeconds));
+            }
             if (!snapshot.PracticeMode && !string.IsNullOrEmpty(snapshot.ActiveChoiceProfile))
                 text += "\n" + snapshot.ActiveChoiceProfile;
             if (snapshot.SaveEligible && !snapshot.InfiniteMode && !snapshot.PracticeMode)
@@ -22390,7 +22439,7 @@ namespace GreedLast
                     ? "마지막 실수 -"
                     : "마지막 실수 " + FormatMissReason(snapshot.MissReason);
                 return $"{runState}\n"
-                    + $"이번 기록: [{BuildInfiniteSnapshotGrade(snapshot)}] {snapshot.Score}점 / {snapshot.Distance:0.0}m / {snapshot.InfiniteSectionsCleared}구간 / 위협 {snapshot.InfiniteThreatLevel}\n"
+                    + $"이번 기록: [{BuildInfiniteSnapshotGrade(snapshot)}] {snapshot.Score}점 / {FormatSurvivalClock(Mathf.FloorToInt(snapshot.ActiveRunSeconds))} / {snapshot.Distance:0.0}m / {snapshot.InfiniteSectionsCleared}구간 / 위협 {snapshot.InfiniteThreatLevel}\n"
                     + $"조합: {FormatActiveInfiniteLoadoutName(snapshot.ActiveInfiniteLoadoutName)}{FormatActiveInfiniteLoadoutProfileSuffix(snapshot)} / 유물 {(string.IsNullOrEmpty(snapshot.ActiveRelic) ? "없음" : snapshot.ActiveRelic)} / {BuildInfiniteStoppedHighlight(snapshot)}\n"
                     + $"판정: 정박 {snapshot.PerfectSuccessCount}  압박 {snapshot.ClutchSuccessCount}  엇박 {snapshot.OffbeatSuccessCount}  보정 {snapshot.GoodCount}  실수 {snapshot.MissCount}\n"
                     + BuildSnapshotFocusPerformance(snapshot) + "\n"
@@ -22414,7 +22463,7 @@ namespace GreedLast
             string coachHudLine = string.IsNullOrEmpty(coachLine) ? string.Empty : "\n" + coachLine;
             string reviewTargetHudLine = BuildReviewTargetHudLine(snapshot);
             return $"{sectionText}{FormatActiveInfiniteLoadoutProfileSuffix(snapshot)}  점수 {snapshot.Score}  콤보 {snapshot.Combo}{BuildPrecisionHudText(snapshot)}\n"
-                + $"체력 {FormatHealthValue(snapshot)}  {FormatFocusStatus(snapshot)}  거리 {snapshot.Distance:0.0}m\n"
+                + $"체력 {FormatHealthValue(snapshot)}  {FormatFocusStatus(snapshot)}  {FormatSurvivalClock(Mathf.FloorToInt(snapshot.ActiveRunSeconds))}  거리 {snapshot.Distance:0.0}m\n"
                 + $"판정 {BuildCompactJudgementText(snapshot)}  흐름 {flow}"
                 + (string.IsNullOrEmpty(reviewTargetHudLine) ? string.Empty : "\n" + reviewTargetHudLine)
                 + statusLine

@@ -4751,9 +4751,18 @@ namespace GreedLast.Editor
                     "The engine must expose a live fork before the paths separate.");
                 Require(!(bool)Call(app, "CanUseUpArrowForRun"),
                     "An Up press during a fork must leave the active lane command available.");
+                yield return null;
+                Require((bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.None, true, false, false)
+                    && run.ForkChannel == GreedLastRunChannel.Left,
+                    "A direction held on approach must be allowed to steer once.");
+                Require((bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.Right, true, false, false)
+                    && !(bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.None, true, false, false)
+                    && run.ForkChannel == GreedLastRunChannel.Right,
+                    "A fresh Right press must keep its selection when the old Left key is still held.");
                 Button leftExit = Read<Button[]>(ui, "pcForkButtons")[0];
                 yield return TapTouch(leftExit);
                 Require(run.ForkSteeringOpen && run.ForkChannel == GreedLastRunChannel.Left
+                    && !(bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.None, false, false, true)
                     && Read<int>(core, "choiceHistoryCount") == history,
                     "The visible route sign must steer the live runner without immediately awarding the route or gift.");
 

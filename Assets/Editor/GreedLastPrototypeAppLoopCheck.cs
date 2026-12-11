@@ -3351,18 +3351,28 @@ namespace GreedLast.Editor
             var records = (GreedLastRunRecord[])Read<GreedLastRunRecord[]>(backend, "saveLoadoutSlots").Clone();
             var uses = (int[])Read<int[]>(backend, "saveLoadoutUsesRemaining").Clone();
             foreach (var scenario in new[] {
-                (Detail: "탈출 실패 기록 저장\n복기: 채널 확인 / 숙이기 실수 1회 / 기초연습 숙이기 단계", Step: 1),
-                (Detail: "탈출 실패 기록 저장\n복기: 2장 실수 1회 / 비틀기 실수 2회 / 기초연습 비틀기 단계\n재도전 목표: 2장 무실수 / 현재 1", Step: 2),
-                (Detail: "탈출 중단 기록 저장\n복기: 1장 보정 1회 / 점프 보정 1회 / 기초연습 점프 단계\n재도전 목표: 1장 보정 0회 / 현재 1", Step: 0),
-                (Detail: "탈출 중단 기록 저장\n복기: 정박 흐름\n복기 목표: 1장 무실수 / 현재 1 / 달성 무실수\n재도전 목표: 1장 보정 0회", Step: 0),
-                (Detail: "보충 런 실패\n탈출 실패 기록 저장\n복기: 기초연습 비틀기 단계\n재도전 목표: 저장 조합 보충", Step: 2),
-                (Detail: "무한모드 종료 / 기록 저장\n복기: 무한 1구간 / 숙이기 실수 1회\n힌트: 다음 구간 정확권 전환 / 기초연습 숙이기 단계\n목표: 다음 구간 무실수 / 직전 2", Step: 1),
-                (Detail: "피라미드 입구", Step: 0) })
+                (Detail: "탈출 실패 기록 저장\n복기: 채널 확인 / 숙이기 실수 1회 / 기초연습 숙이기 단계\n다음 확인: 복기 연습", Step: 1, PcLabel: "숙이기 복기"),
+                (Detail: "탈출 실패 기록 저장\n복기: 2장 실수 1회 / 비틀기 실수 2회 / 기초연습 비틀기 단계\n재도전 목표: 2장 무실수 / 현재 1", Step: 2, PcLabel: "비틀기 복기"),
+                (Detail: "탈출 중단 기록 저장\n복기: 1장 보정 1회 / 점프 보정 1회 / 기초연습 점프 단계\n재도전 목표: 1장 보정 0회 / 현재 1", Step: 0, PcLabel: "점프 정확권"),
+                (Detail: "탈출 중단 기록 저장\n복기: 정박 흐름\n복기 목표: 1장 무실수 / 현재 1 / 달성 무실수\n재도전 목표: 1장 보정 0회", Step: 0, PcLabel: "상향 목표 연습"),
+                (Detail: "보충 런 실패\n탈출 실패 기록 저장\n복기: 기초연습 비틀기 단계\n재도전 목표: 저장 조합 보충", Step: 2, PcLabel: "비틀기 복기"),
+                (Detail: "무한모드 종료 / 기록 저장\n복기: 무한 1구간 / 숙이기 실수 1회\n힌트: 다음 구간 정확권 전환 / 기초연습 숙이기 단계\n목표: 다음 구간 무실수 / 직전 2", Step: 1, PcLabel: "숙이기 복기"),
+                (Detail: "피라미드 입구", Step: 0, PcLabel: "기초 연습 · 함정 3개") })
             {
                 state.SetLobbyReady(backend.LoadLobby());
                 state.ShowLocalNotice(scenario.Detail);
                 string context = GreedLastApp.BuildPracticeOpeningContextFromLobbyDetail(scenario.Detail);
-                Click(ui, "practiceRunButton");
+                Button practice = Read<Button>(ui, "practiceRunButton");
+                if (Read<GameObject>(ui, "pcLobbyPanel") != null)
+                {
+                    string label = practice.GetComponentInChildren<Text>().text;
+                    Require(label == scenario.PcLabel,
+                        $"The rendered PC practice button must identify the course it opens: expected {scenario.PcLabel}, got {label}.");
+                    if (scenario.Detail.Contains("다음 확인: 복기 연습", StringComparison.Ordinal))
+                        Require(practice.colors.normalColor != Read<Button>(ui, "normalRunButton").colors.normalColor,
+                            "The PC layout must keep the recommended review button highlighted.");
+                }
+                Click(practice);
                 Require(state.CurrentState == GreedLastScreenState.RunCoreTest && latest().PracticeMode
                     && latest().ChapterProgress == scenario.Step
                     && Read<string>(core, "lastPracticeOpeningContext") == context,

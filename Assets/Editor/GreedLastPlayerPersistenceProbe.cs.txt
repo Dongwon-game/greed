@@ -1125,6 +1125,7 @@ namespace GreedLast.PlayerChecks
                         "Quit must be the first settlement of the naturally ended infinite run.");
                     GreedLastInfiniteRunRecord record = core.CreateInfiniteRunRecord();
                     Require(record.IsValid, "The naturally ended real player must produce a record.");
+                    RequireInfiniteResultSummary(record, "첫 최고 기록");
                     if (scopedGoals)
                     {
                         Require(result.infiniteReviewGoalEarned && RunState().MissCount > 0
@@ -1137,7 +1138,12 @@ namespace GreedLast.PlayerChecks
                     result.expectedInfiniteGrowthReward = (int)typeof(GreedLastMockBackend)
                         .GetMethod("BuildInfiniteGrowthReward", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { record });
                     result.terminalBeforeQuit = true;
-                    if (backgroundResults) yield return VerifyBackgroundBoundary(infinite: true);
+                    if (backgroundResults)
+                    {
+                        yield return VerifyBackgroundBoundary(infinite: true);
+                        Call(app, "HandleRunSnapshotChanged", RunState());
+                        RequireInfiniteResultSummary(record, "첫 최고 기록");
+                    }
                 }
                 else
                 {
@@ -1161,6 +1167,15 @@ namespace GreedLast.PlayerChecks
                             && endurance.ActiveRunSeconds >= 120f && Uses()[2] == 1,
                             "The same live infinite run must cross two active minutes without finishing or consuming another use.");
                         result.infiniteSurvivalSeconds = endurance.ActiveRunSeconds;
+                        var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+                        Require(VisibleText(Read<Text>(ui, "runHudText")).Contains("생존 2:00", StringComparison.Ordinal),
+                            "The live Windows HUD must show the actual two-minute survival time.");
+                        Call(app, "RequestToggleRunPause");
+                        yield return WaitFor(() => RunState().Paused && !RunState().ResumeCountdownActive);
+                        float frozenSeconds = RunState().ActiveRunSeconds;
+                        yield return new WaitForSecondsRealtime(1.1f);
+                        Require(RunState().Paused && RunState().ActiveRunSeconds == frozenSeconds,
+                            "Pause must leave the survival time frozen while wall-clock time passes.");
                     }
                     if (backgroundResults) yield return VerifyBackgroundBoundary();
                     yield return QuitFromLivePause();
@@ -3212,6 +3227,7 @@ namespace GreedLast.PlayerChecks
             var frames = new List<Frame>(3);
             if (!otherSlot)
             {
+                RequireInfiniteResultSummary(first, "첫 최고 기록");
                 yield return CaptureFrame("same-setup-offered", frames, settleSeconds: 0f);
                 yield return VerifyPcRunReview("same-setup-review", frames, "입력 없음");
                 Read<Button>(ui, "pcRunReviewButton").onClick.Invoke();
@@ -3236,6 +3252,7 @@ namespace GreedLast.PlayerChecks
             Require(RunState().Stopped && UsesMatch(0) && Count("infiniteRunCount") == priorInfiniteRuns + 1
                 && last.IsValid && last.Score < first.Score && last.SuccessCount == 0,
                 "Extra commands must leave the empty slot and second distinct result untouched before normal quit.");
+            RequireInfiniteResultSummary(last, "최고 기록 유지");
             result.record = From(last);
             if (otherSlot)
             {
@@ -3254,6 +3271,23 @@ namespace GreedLast.PlayerChecks
             result.expectedInfiniteGrowthReward = (int)typeof(GreedLastMockBackend)
                 .GetMethod("BuildInfiniteGrowthReward", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { last });
             result.terminalBeforeQuit = true;
+        }
+
+        private void RequireInfiniteResultSummary(GreedLastInfiniteRunRecord record, string expectedBestStatus)
+        {
+            GreedLastRunSnapshot run = RunState();
+            int activeSeconds = Mathf.FloorToInt(run.ActiveRunSeconds);
+            string clock = $"생존 {activeSeconds / 60}:{activeSeconds % 60:00}";
+            var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+            string summary = VisibleText(Read<Text>(ui, "pcRunResultSummary"));
+            Require(summary.Contains(clock, StringComparison.Ordinal)
+                && summary.Contains(record.LoadoutName, StringComparison.Ordinal)
+                && summary.Contains(expectedBestStatus, StringComparison.Ordinal),
+                "The basic Windows infinite result must show survival, the used loadout and the correct best-record status.");
+            string fallback = (string)typeof(GreedLastRuntimeUi)
+                .GetMethod("BuildStoppedRunSummary", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { run });
+            Require(fallback.Contains(clock, StringComparison.Ordinal),
+                "The fallback infinite result must report the same survival time.");
         }
 
         private IEnumerator VerifyPcRunReview(string frame, List<Frame> frames, string expectedReview)
