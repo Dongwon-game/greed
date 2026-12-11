@@ -3125,24 +3125,32 @@ namespace GreedLast.Editor
                             yield return null;
                             yield return TapTouch(Read<Button>(ui, "practiceRunButton"));
                             float deadline = Time.realtimeSinceStartup + 20f;
+                            bool freeJumpChecked = false;
                             while (!run.Stopped)
                             {
                                 Require(Time.realtimeSinceStartup < deadline, "First-practice handoff must complete three real engine traps.");
-                                if (run.ActivePattern && !run.CountdownActive
-                                    && run.ElapsedSeconds + core.InputTimingOffsetSeconds >= run.Pattern.CoreSeconds - 0.015f)
+                                if (run.ActivePattern && !run.CountdownActive)
                                 {
                                     GreedLastRunSnapshot beforeInput = run;
                                     GreedLastRunChannel response = beforeInput.Pattern.ResponseChannel;
+                                    bool centerCue = response == GreedLastRunChannel.Center;
+                                    if (detailed && !freeJumpChecked && !centerCue
+                                        && Read<int>(app, "runPatternTransitionFrame") != Time.frameCount)
+                                    {
+                                        // Check the preview on approach, before the adjudication frame and its input debouncing.
+                                        Require((bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.None, true, false, false, false)
+                                            && Read<object>(ui, "runnerInputType").ToString() == "Jump"
+                                            && run.ActivePattern && run.Score == beforeInput.Score && run.Health == beforeInput.Health,
+                                            "Up by itself must still preview a jump without judging a lateral trap.");
+                                        freeJumpChecked = true;
+                                    }
+                                    if (run.ElapsedSeconds + core.InputTimingOffsetSeconds < run.Pattern.CoreSeconds - 0.015f)
+                                    {
+                                        yield return null;
+                                        continue;
+                                    }
                                     if (detailed)
                                     {
-                                        bool centerCue = response == GreedLastRunChannel.Center;
-                                        if (!centerCue)
-                                        {
-                                            Require((bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.None, true, false, false, false)
-                                                && Read<object>(ui, "runnerInputType").ToString() == "Jump"
-                                                && run.ActivePattern && run.Score == beforeInput.Score && run.Health == beforeInput.Health,
-                                                "Up by itself must still preview a jump without judging a lateral trap.");
-                                        }
                                         GreedLastRunChannel pressed = centerCue ? GreedLastRunChannel.Left : response;
                                         Require((bool)Call(app, "TryHandleLaneKeyboardFrame", pressed, true, false, false, false)
                                             && run.SuccessCount == beforeInput.SuccessCount + 1 && run.MissCount == beforeInput.MissCount
@@ -3162,7 +3170,8 @@ namespace GreedLast.Editor
                                     "The post-practice result command must become visible after the final runner motion.");
                                 yield return null;
                             }
-                            Require(run.PracticeMode && run.SuccessCount == 3 && run.GoodCount == 0 && run.MissCount == 0
+                            Require((!detailed || freeJumpChecked) && run.PracticeMode
+                                && run.SuccessCount == 3 && run.GoodCount == 0 && run.MissCount == 0
                                 && resultAction.GetComponentInChildren<Text>().text == "저장 후보 확인 (Enter)",
                                 "A real first-perfect practice must name the retained candidate instead of promising a new run.");
                             yield return TapTouch(resultAction);
