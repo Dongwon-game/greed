@@ -4274,7 +4274,13 @@ namespace GreedLast.Editor
                 int clearsBefore = Read<int>(backend, "normalClearCount");
                 while (!run.Stopped)
                 {
-                    Require(Time.realtimeSinceStartup < deadline, "The real-time normal run did not complete within its bounded deadline.");
+                    if ((run.Paused && !run.ResumeCountdownActive) || Time.realtimeSinceStartup >= deadline)
+                    {
+                        throw new InvalidOperationException($"The real-time normal run stopped progressing: chapter {run.ChapterIndex}, "
+                            + $"phase {run.Phase}, distance {run.Distance:F1}, paused {run.Paused}, resume countdown {run.ResumeCountdownActive}, "
+                            + $"active pattern {run.Pattern.PatternId}, fork {run.ForkApproachActive}, choices {report.normalChoices}. "
+                            + run.JudgementText);
+                    }
                     if (!heldForClear && run.ActivePattern && !run.CountdownActive && !run.Paused
                         && run.Phase == GreedLastRunPhase.EscapeRunning && run.ChapterProgress == 2)
                     {
