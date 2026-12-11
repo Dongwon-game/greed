@@ -3278,16 +3278,19 @@ namespace GreedLast.PlayerChecks
             GreedLastRunSnapshot run = RunState();
             int activeSeconds = Mathf.FloorToInt(run.ActiveRunSeconds);
             string clock = $"생존 {activeSeconds / 60}:{activeSeconds % 60:00}";
+            const string naturalEnd = "종료 · 체력 소진";
             var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
             string summary = VisibleText(Read<Text>(ui, "pcRunResultSummary"));
             Require(summary.Contains(clock, StringComparison.Ordinal)
                 && summary.Contains(record.LoadoutName, StringComparison.Ordinal)
-                && summary.Contains(expectedBestStatus, StringComparison.Ordinal),
-                "The basic Windows infinite result must show survival, the used loadout and the correct best-record status.");
+                && summary.Contains(expectedBestStatus, StringComparison.Ordinal)
+                && summary.Contains(naturalEnd, StringComparison.Ordinal),
+                "The basic Windows infinite result must show survival, the used loadout, best-record status and why the run ended.");
             string fallback = (string)typeof(GreedLastRuntimeUi)
                 .GetMethod("BuildStoppedRunSummary", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { run });
-            Require(fallback.Contains(clock, StringComparison.Ordinal),
-                "The fallback infinite result must report the same survival time.");
+            Require(fallback.Contains(clock, StringComparison.Ordinal)
+                && fallback.Contains(naturalEnd, StringComparison.Ordinal),
+                "The fallback infinite result must show the same survival time and end reason.");
         }
 
         private IEnumerator VerifyPcRunReview(string frame, List<Frame> frames, string expectedReview)

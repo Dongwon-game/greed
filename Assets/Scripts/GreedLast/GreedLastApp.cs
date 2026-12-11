@@ -12972,23 +12972,28 @@ namespace GreedLast
 
         private bool TryHandleLaneKeyboardInput()
         {
-            // An Up press that cannot act must not preempt a simultaneous lane selection.
-            if (CanUseUpArrowForRun() && Input.GetKeyDown(KeyCode.UpArrow))
-            {
-                HandleUpArrowInput();
-                return true;
-            }
             GreedLastRunChannel channel = ReadPressedLaneKeyboardChannel();
             bool readHeld = channel == GreedLastRunChannel.None && hasLatestAppRunSnapshot
                 && latestAppRunSnapshot.ForkSteeringOpen && !forkSteeringInputReceived;
-            return TryHandleLaneKeyboardFrame(channel,
+            return TryHandleLaneKeyboardFrame(channel, Input.GetKeyDown(KeyCode.UpArrow),
                 readHeld && (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)),
                 readHeld && (Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S)),
                 readHeld && (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)));
         }
 
-        private bool TryHandleLaneKeyboardFrame(GreedLastRunChannel channel, bool leftHeld, bool centerHeld, bool rightHeld)
+        private bool TryHandleLaneKeyboardFrame(GreedLastRunChannel channel, bool upPressed,
+            bool leftHeld, bool centerHeld, bool rightHeld)
         {
+            bool lateralKeyPressed = channel == GreedLastRunChannel.Left || channel == GreedLastRunChannel.Right;
+            // Up is a free jump during a lateral cue. Let the lane command reach the judgement instead.
+            bool lateralCueTakesInput = lateralKeyPressed && hasLatestAppRunSnapshot && latestAppRunSnapshot.ActivePattern
+                && latestAppRunSnapshot.Pattern.IsValid && latestAppRunSnapshot.Pattern.ResponseChannel != GreedLastRunChannel.Center;
+            if (upPressed && CanUseUpArrowForRun() && !lateralCueTakesInput)
+            {
+                HandleUpArrowInput();
+                return true;
+            }
+
             // A direction carried into the fork is useful once. Fresh keys and clicks own later changes.
             if (channel == GreedLastRunChannel.None && !forkSteeringInputReceived && IsRunState()
                 && hasLatestAppRunSnapshot && latestAppRunSnapshot.ForkSteeringOpen && !latestAppRunSnapshot.Paused)
@@ -18471,6 +18476,7 @@ namespace GreedLast
                     + " · " + distance + " · " + snapshot.InfiniteSectionsCleared + "구간 완주"
                     + "\n조합 " + FormatActiveInfiniteLoadoutName(snapshot.ActiveInfiniteLoadoutName)
                     + (string.IsNullOrEmpty(infiniteResultBestStatus) ? string.Empty : " · " + infiniteResultBestStatus)
+                    + "\n종료 · " + FormatInfiniteRunEndReason(snapshot)
                     + counts;
                 pcRunResultHint.text = infiniteRetryAvailable ? "같은 기프트와 유물로 처음부터 시작합니다."
                     : infiniteResultHasUsableSlot ? "다른 저장 조합으로 다음 런을 준비할 수 있습니다."
@@ -18675,7 +18681,7 @@ namespace GreedLast
             string outcome = snapshot.PracticeMode
                 ? snapshot.Phase == GreedLastRunPhase.ClearResolving ? "연습 완료" : "연습 중단"
                 : snapshot.InfiniteMode
-                    ? snapshot.Health <= 0 ? "무한모드 종료 · 체력 소진" : "무한모드 정산 완료"
+                    ? "무한모드 종료 · " + FormatInfiniteRunEndReason(snapshot)
                     : BuildNormalRunOutcomeTitle(snapshot);
             string text = outcome + "\n\n"
                 + snapshot.Score.ToString("N0") + "점 · " + snapshot.Distance.ToString("0.0") + "m"
@@ -18694,6 +18700,9 @@ namespace GreedLast
                 text += "\n추천 보정 " + FormatTimingRecommendation(snapshot);
             return text;
         }
+
+        private static string FormatInfiniteRunEndReason(GreedLastRunSnapshot snapshot)
+            => snapshot.Health <= 0 ? "체력 소진" : "정산 완료";
 
         private static string BuildNormalRunOutcomeTitle(GreedLastRunSnapshot snapshot)
         {

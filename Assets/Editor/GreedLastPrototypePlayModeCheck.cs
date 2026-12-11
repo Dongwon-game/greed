@@ -3130,7 +3130,28 @@ namespace GreedLast.Editor
                                 Require(Time.realtimeSinceStartup < deadline, "First-practice handoff must complete three real engine traps.");
                                 if (run.ActivePattern && !run.CountdownActive
                                     && run.ElapsedSeconds + core.InputTimingOffsetSeconds >= run.Pattern.CoreSeconds - 0.015f)
-                                    yield return TapTouch(Read<Button[]>(ui, "laneButtons")[(int)run.Pattern.ResponseChannel - 1]);
+                                {
+                                    GreedLastRunSnapshot beforeInput = run;
+                                    GreedLastRunChannel response = beforeInput.Pattern.ResponseChannel;
+                                    if (detailed)
+                                    {
+                                        bool centerCue = response == GreedLastRunChannel.Center;
+                                        if (!centerCue)
+                                        {
+                                            Require((bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.None, true, false, false, false)
+                                                && Read<object>(ui, "runnerInputType").ToString() == "Jump"
+                                                && run.ActivePattern && run.Score == beforeInput.Score && run.Health == beforeInput.Health,
+                                                "Up by itself must still preview a jump without judging a lateral trap.");
+                                        }
+                                        GreedLastRunChannel pressed = centerCue ? GreedLastRunChannel.Left : response;
+                                        Require((bool)Call(app, "TryHandleLaneKeyboardFrame", pressed, true, false, false, false)
+                                            && run.SuccessCount == beforeInput.SuccessCount + 1 && run.MissCount == beforeInput.MissCount
+                                            && Read<GreedLastRunChannel>(ui, "runnerInputChannel") == response
+                                            && Read<object>(ui, "runnerInputType").ToString() == beforeInput.Pattern.AvoidanceType.ToString(),
+                                            "Up with a fresh lateral key must follow the presented trap: " + beforeInput.Pattern.PatternId);
+                                    }
+                                    else yield return TapTouch(Read<Button[]>(ui, "laneButtons")[(int)response - 1]);
+                                }
                                 yield return null;
                             }
                             Button resultAction = Read<Button>(ui, "nextPatternButton");
@@ -4749,20 +4770,18 @@ namespace GreedLast.Editor
                 int history = Read<int>(core, "choiceHistoryCount");
                 Require(approach.ForkSteeringOpen && approach.Distance < approach.ForkEntranceDistance,
                     "The engine must expose a live fork before the paths separate.");
-                Require(!(bool)Call(app, "CanUseUpArrowForRun"),
-                    "An Up press during a fork must leave the active lane command available.");
                 yield return null;
-                Require((bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.None, true, false, false)
+                Require((bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.None, false, true, false, false)
                     && run.ForkChannel == GreedLastRunChannel.Left,
                     "A direction held on approach must be allowed to steer once.");
-                Require((bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.Right, true, false, false)
-                    && !(bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.None, true, false, false)
+                Require((bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.Right, true, true, false, false)
+                    && !(bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.None, false, true, false, false)
                     && run.ForkChannel == GreedLastRunChannel.Right,
-                    "A fresh Right press must keep its selection when the old Left key is still held.");
+                    "A fresh Right press must keep its selection with simultaneous Up and the old Left key still held.");
                 Button leftExit = Read<Button[]>(ui, "pcForkButtons")[0];
                 yield return TapTouch(leftExit);
                 Require(run.ForkSteeringOpen && run.ForkChannel == GreedLastRunChannel.Left
-                    && !(bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.None, false, false, true)
+                    && !(bool)Call(app, "TryHandleLaneKeyboardFrame", GreedLastRunChannel.None, false, false, false, true)
                     && Read<int>(core, "choiceHistoryCount") == history,
                     "The visible route sign must steer the live runner without immediately awarding the route or gift.");
 
