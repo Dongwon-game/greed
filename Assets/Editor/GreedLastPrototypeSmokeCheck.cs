@@ -15546,11 +15546,19 @@ namespace GreedLast.Editor
                         "The player must gradually move right while approaching the fork.");
                     GreedLastRunSnapshot beforePause = run;
                     float pausedAt = clock;
-                    core.TogglePause(clock);
+                    Require(core.PauseForInterruptedFrame(clock += 10f) && run.Paused && !run.ResumeCountdownActive,
+                        "An unseen frame long enough to cross the fork must pause instead of choosing a route.");
                     core.Tick(clock += 3f);
                     Require(run.Paused && run.ForkProgress == beforePause.ForkProgress && run.Distance == beforePause.Distance
-                        && run.ForkLateralPosition == beforePause.ForkLateralPosition,
-                        "A paused fork must hold forward and lateral position.");
+                        && run.ForkLateralPosition == beforePause.ForkLateralPosition && run.ForkChannel == beforePause.ForkChannel
+                        && run.Score == beforePause.Score && run.Health == beforePause.Health
+                        && run.SurvivalGiftStacks + run.FocusGiftStacks + run.ChainGiftStacks == 0,
+                        "The interrupted fork must hold its position and choice without granting an unseen reward.");
+                    core.TogglePause(clock);
+                    core.Tick(clock += 0.2f);
+                    Require(run.ResumeCountdownActive && core.PauseForInterruptedFrame(clock += 0.75f)
+                        && run.Paused && !run.ResumeCountdownActive && run.Distance == beforePause.Distance,
+                        "A second stalled frame must cancel the fork resume countdown without advancing the run.");
                     core.TogglePause(clock);
                     core.Tick(clock += 2f);
                     Require(!run.Paused && run.ForkSteeringOpen && run.ForkEntranceDistance == entranceDistance
@@ -15607,6 +15615,9 @@ namespace GreedLast.Editor
 
                 if (chapter == 2)
                 {
+                    Require(!core.PauseForInterruptedFrame(clock += 0.75f) && !run.Paused
+                        && run.ChoiceKind == GreedLastChoiceKind.Relic && run.Distance == exitDistance,
+                        "The stationary mid-run relic must remain an open choice after a long frame.");
                     core.HandleInput(GreedLastRunChannel.Right, clock += 0.1f);
                     StartBufferedPattern(core, ref run, ref clock);
                 }

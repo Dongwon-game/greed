@@ -1696,7 +1696,8 @@ namespace GreedLast
         {
             if (float.IsNaN(now) || float.IsInfinity(now)
                 || now - lastTickAt <= MaxInteractiveFrameGapSeconds
-                || stopped || phase == GreedLastRunPhase.None || phase == GreedLastRunPhase.ChoiceSelecting)
+                || stopped || phase == GreedLastRunPhase.None
+                || (phase == GreedLastRunPhase.ChoiceSelecting && !ForkApproachActive))
                 return false;
 
             if (paused)
