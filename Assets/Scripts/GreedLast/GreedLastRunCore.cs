@@ -231,6 +231,13 @@ namespace GreedLast
             string.Empty);
     }
 
+    public enum GreedLastInfiniteEndReason
+    {
+        Unknown = 0,
+        HealthDepleted = 1,
+        Abandoned = 2,
+    }
+
     public readonly struct GreedLastInfiniteRunRecord
     {
         public GreedLastInfiniteRunRecord(
@@ -246,7 +253,8 @@ namespace GreedLast
             int missCount,
             int maxCombo,
             string missReason,
-            string timingProfile)
+            string timingProfile,
+            GreedLastInfiniteEndReason endReason = GreedLastInfiniteEndReason.Unknown)
         {
             IsValid = isValid;
             Score = score;
@@ -261,6 +269,7 @@ namespace GreedLast
             MaxCombo = maxCombo;
             MissReason = missReason ?? string.Empty;
             TimingProfile = timingProfile ?? string.Empty;
+            EndReason = endReason;
         }
 
         public bool IsValid { get; }
@@ -276,6 +285,7 @@ namespace GreedLast
         public int MaxCombo { get; }
         public string MissReason { get; }
         public string TimingProfile { get; }
+        public GreedLastInfiniteEndReason EndReason { get; }
 
         public static GreedLastInfiniteRunRecord Empty => new GreedLastInfiniteRunRecord(
             false,
@@ -1681,6 +1691,9 @@ namespace GreedLast
                 return GreedLastInfiniteRunRecord.Empty;
             }
 
+            GreedLastInfiniteEndReason endReason = GreedLastInfiniteEndReason.Unknown;
+            if (stopped && infiniteAbandoned) endReason = GreedLastInfiniteEndReason.Abandoned;
+            else if (stopped && health <= 0) endReason = GreedLastInfiniteEndReason.HealthDepleted;
             return new GreedLastInfiniteRunRecord(
                 true,
                 score,
@@ -1694,7 +1707,8 @@ namespace GreedLast
                 missCount,
                 maxCombo,
                 missReason,
-                BuildTimingProfileText());
+                BuildTimingProfileText(),
+                endReason);
         }
 
         public bool PauseForInterruptedFrame(float now)

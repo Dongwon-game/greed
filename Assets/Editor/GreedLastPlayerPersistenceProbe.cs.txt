@@ -1062,7 +1062,11 @@ namespace GreedLast.PlayerChecks
                     && Count("growthPoints") == saved.growthPoints,
                     "A fresh process must keep both settlements and the two remaining uses in the other slot.");
                 VerifySavedSlotRecord(0, saved.savedSlot);
-                SameRecord(From(Read<GreedLastInfiniteRunRecord>(backend, "lastInfiniteRunRecord")), saved.record);
+                GreedLastInfiniteRunRecord record = Read<GreedLastInfiniteRunRecord>(backend, "lastInfiniteRunRecord");
+                SameRecord(From(record), saved.record);
+                Require(record.EndReason == GreedLastInfiniteEndReason.Abandoned
+                    && backend.BuildPcRunReview(record).Contains("종료 · 플레이어 포기", StringComparison.Ordinal),
+                    "The saved result and the recent-record review must retain its reason after relaunch.");
                 result.sameSetupOtherSlotPreserved = true;
             }
             else if (phase == "pc-record-board")
@@ -3253,7 +3257,8 @@ namespace GreedLast.PlayerChecks
             Require(setup.StartsWith("시작 정비: ", StringComparison.Ordinal), "The first start must state both preparations.");
             yield return DriveCourse(maxResponses: 1);
             GreedLastInfiniteRunRecord first = core.CreateInfiniteRunRecord();
-            Require(first.IsValid && first.SuccessCount == 1 && Count("infiniteRunCount") == priorInfiniteRuns,
+            Require(first.IsValid && first.SuccessCount == 1 && first.EndReason == GreedLastInfiniteEndReason.HealthDepleted
+                && Count("infiniteRunCount") == priorInfiniteRuns,
                 "The first run must end naturally with one success and an unsettled record.");
             var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
             var retry = Read<Button>(ui, "infiniteRetryButton");

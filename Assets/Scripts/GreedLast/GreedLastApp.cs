@@ -2041,10 +2041,19 @@ namespace GreedLast
 
         internal string BuildPcRunReview(GreedLastInfiniteRunRecord record)
         {
-            return record.IsValid
-                ? FormatPcRunReview(record.TimingProfile, record.SuccessCount, BuildInfiniteRunReviewText(record))
-                : "복기할 무한 런 기록이 없습니다.";
+            if (!record.IsValid) return "복기할 무한 런 기록이 없습니다.";
+            string end = FormatInfiniteEndReason(record.EndReason);
+            string review = FormatPcRunReview(record.TimingProfile, record.SuccessCount, BuildInfiniteRunReviewText(record));
+            return string.IsNullOrEmpty(end) ? review : "종료 · " + end + "\n" + review;
         }
+
+        internal static string FormatInfiniteEndReason(GreedLastInfiniteEndReason reason)
+            => reason switch
+            {
+                GreedLastInfiniteEndReason.HealthDepleted => "체력 소진",
+                GreedLastInfiniteEndReason.Abandoned => "플레이어 포기",
+                _ => string.Empty,
+            };
 
         internal static string BuildPcRunReview(GreedLastRunAttemptRecord record)
         {
@@ -10605,6 +10614,7 @@ namespace GreedLast
                 maxCombo = record.MaxCombo,
                 missReason = record.MissReason,
                 timingProfile = record.TimingProfile,
+                endReason = record.EndReason,
             };
         }
 
@@ -10628,7 +10638,8 @@ namespace GreedLast
                 data.missCount,
                 data.maxCombo,
                 data.missReason,
-                data.timingProfile);
+                data.timingProfile,
+                data.endReason);
         }
 
         [Serializable]
@@ -10735,6 +10746,7 @@ namespace GreedLast
             public int maxCombo;
             public string missReason;
             public string timingProfile;
+            public GreedLastInfiniteEndReason endReason;
         }
     }
 
@@ -18749,8 +18761,11 @@ namespace GreedLast
         }
 
         private static string FormatInfiniteRunEndReason(GreedLastRunSnapshot snapshot)
-            => snapshot.InfiniteAbandoned ? "플레이어 포기"
-                : snapshot.Health <= 0 ? "체력 소진" : "정산 완료";
+            => snapshot.InfiniteAbandoned
+                ? GreedLastMockBackend.FormatInfiniteEndReason(GreedLastInfiniteEndReason.Abandoned)
+                : snapshot.Health <= 0
+                    ? GreedLastMockBackend.FormatInfiniteEndReason(GreedLastInfiniteEndReason.HealthDepleted)
+                    : "정산 완료";
 
         private static string BuildNormalRunOutcomeTitle(GreedLastRunSnapshot snapshot)
         {
