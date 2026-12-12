@@ -2915,17 +2915,19 @@ namespace GreedLast.PlayerChecks
                         && (!pauseButton.isActiveAndEnabled || !plateBounds.Overlaps(ScreenBounds(camera, (RectTransform)pauseButton.transform))),
                         $"The PC action plate must stay at the upper right, with separated lines and a clear pause button: "
                         + $"{name}, gap={pcCueGapPixels:F1} px, plate={plateBounds}, action={actionBounds}, beat={timingBounds}.");
-                    if (!run.PracticeMode)
+                    if (run.PracticeMode)
                     {
-                        Rect progressTrack = ScreenBounds(camera, (RectTransform)Read<GameObject>(ui, "runProgressTrack").transform);
-                        Rect progressLabel = ScreenBounds(camera, progress.rectTransform);
-                        Rect pauseBounds = ScreenBounds(camera, (RectTransform)pauseButton.transform);
-                        Require(progress.enabled && progressTrack.xMin >= target.width * 0.69f
-                            && progressTrack.xMax <= target.width - 4f && progressTrack.yMin >= plateBounds.yMax + 1f
-                            && !progressLabel.Overlaps(pauseBounds) && !progressTrack.Overlaps(pauseBounds),
-                            $"Live PC progress must leave the trap sightline clear and fit above the action cue: {name}, "
-                            + $"track={progressTrack}, label={progressLabel}, cue={plateBounds}, pause={pauseBounds}.");
+                        Require(VisibleText(Read<Text>(ui, "titleText")) is "기초연습" or "동작 복기",
+                            "Only the live PC action cue should display the current practice response.");
                     }
+                    Rect progressTrack = ScreenBounds(camera, (RectTransform)Read<GameObject>(ui, "runProgressTrack").transform);
+                    Rect progressLabel = ScreenBounds(camera, progress.rectTransform);
+                    Rect pauseBounds = ScreenBounds(camera, (RectTransform)pauseButton.transform);
+                    Require(progress.enabled && progressTrack.xMin >= target.width * 0.69f
+                        && progressTrack.xMax <= target.width - 4f && progressTrack.yMin >= plateBounds.yMax + 1f
+                        && !progressLabel.Overlaps(pauseBounds) && !progressTrack.Overlaps(pauseBounds),
+                        $"Live PC progress must leave the trap sightline clear and fit above the action cue: {name}, "
+                        + $"track={progressTrack}, label={progressLabel}, cue={plateBounds}, pause={pauseBounds}.");
                 }
                 string judgementFeedback = VisibleText(Read<Text>(ui, "judgementFeedbackText"));
                 int feedbackFlashAlpha = ((Color32)Read<Image>(ui, "feedbackFlash").color).a;

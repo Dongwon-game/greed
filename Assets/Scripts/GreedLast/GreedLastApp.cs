@@ -20578,8 +20578,9 @@ namespace GreedLast
                     && !snapshot.Paused && !snapshot.CountdownActive;
                 bool useUpperPcProgress = compact && !Application.isMobilePlatform
                     && (snapshot.InfiniteMode || normalCourseLive);
-                bool dockPcProgress = useUpperPcProgress && !snapshot.ChoiceActive && !snapshot.Paused
-                    && !snapshot.CountdownActive && runCorridorImage != null && runCorridorImage.enabled;
+                bool dockPcProgress = (useUpperPcProgress || compact && IsWindowsDesktop && snapshot.PracticeMode && snapshot.ActivePattern)
+                    && !snapshot.ChoiceActive && !snapshot.Paused && !snapshot.CountdownActive
+                    && runCorridorImage != null && runCorridorImage.enabled;
                 float progressAnchorY = showChoiceControls ? 0.71f : compact ? 0.69f : 0.715f;
                 if (useUpperPcProgress) progressAnchorY = snapshot.InfiniteMode ? 0.82f : 0.805f;
                 // Keep the course progress above the action cue and out of the approaching trap's path.
@@ -25671,10 +25672,12 @@ namespace GreedLast
 
             if (snapshot.PracticeMode)
             {
+                bool projectedPcLesson = IsWindowsDesktop && IsProjectedWorldTrap(snapshot);
                 titleText.text = snapshot.Stopped
                     ? snapshot.Phase == GreedLastRunPhase.ClearResolving
                         ? BuildPracticeCompletionTitle(snapshot) : "기초연습 중단"
-                    : BuildPracticeStepTitle(snapshot, !Application.isMobilePlatform);
+                    : projectedPcLesson ? BuildPcPracticeHeading(snapshot)
+                        : BuildPracticeStepTitle(snapshot, !Application.isMobilePlatform);
                 detailText.text = snapshot.Stopped
                     ? snapshot.JudgementText
                     : snapshot.ActivePattern && snapshot.Pattern.IsValid
@@ -26155,6 +26158,9 @@ namespace GreedLast
                 step -= 1;
             return Mathf.Clamp(step, 0, 2);
         }
+
+        private static string BuildPcPracticeHeading(GreedLastRunSnapshot snapshot)
+            => snapshot.ChapterTarget < 3 ? "동작 복기" : "기초연습";
 
         private static string BuildPracticeStepTitle(GreedLastRunSnapshot snapshot, bool keyboardHints)
         {
