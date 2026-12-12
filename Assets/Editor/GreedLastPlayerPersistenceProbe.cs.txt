@@ -3278,6 +3278,22 @@ namespace GreedLast.PlayerChecks
             result.firstSameSetupRecord = From(first);
             SameRecord(From(Read<GreedLastInfiniteRunRecord>(backend, "lastInfiniteRunRecord")), result.firstSameSetupRecord);
             retry.onClick.Invoke();
+            if (otherSlot)
+            {
+                yield return DriveCourse(respond: false, stopAtActiveSeconds: 2f);
+                Read<Button>(ui, "pauseButton").onClick.Invoke();
+                var abandon = Read<Button>(ui, "pauseInfiniteAbandonButton");
+                yield return WaitFor(() => RunState().Paused && abandon.isActiveAndEnabled && abandon.IsInteractable());
+                Require(VisibleText(abandon.GetComponentInChildren<Text>()) == "포기 · 결과 보기",
+                    "A started Windows infinite run must offer a visible pause action to see its result.");
+                GreedLastRunSnapshot paused = RunState();
+                yield return CaptureFrame("same-setup-abandon-pause", frames);
+                abandon.onClick.Invoke();
+                yield return WaitFor(() => RunState().Stopped);
+                Require(RunState().InfiniteAbandoned && RunState().Score == paused.Score
+                    && RunState().ActiveRunSeconds == paused.ActiveRunSeconds && Count("infiniteRunCount") == priorInfiniteRuns + 2,
+                    "Abandoning through the pause menu must register the frozen result exactly once.");
+            }
             yield return WaitFor(() => RunState().Stopped);
             yield return WaitFor(() => Read<float>(corridor, "renderedResultBlend") >= 1f);
             Require(!retry.IsInteractable(), "The exhausted same-setup button must be disabled on the next result.");
@@ -3285,7 +3301,8 @@ namespace GreedLast.PlayerChecks
             result.frames = frames.ToArray();
             retry.onClick.Invoke();
             GreedLastInfiniteRunRecord last = core.CreateInfiniteRunRecord();
-            Require(RunState().Stopped && UsesMatch(0) && Count("infiniteRunCount") == priorInfiniteRuns + 1
+            int settledRuns = priorInfiniteRuns + (otherSlot ? 2 : 1);
+            Require(RunState().Stopped && UsesMatch(0) && Count("infiniteRunCount") == settledRuns
                 && last.IsValid && last.Score < first.Score && last.SuccessCount == 0,
                 "Extra commands must leave the empty slot and second distinct result untouched before normal quit.");
             RequireInfiniteResultSummary(last, "최고 기록 유지");
@@ -3314,18 +3331,18 @@ namespace GreedLast.PlayerChecks
             GreedLastRunSnapshot run = RunState();
             int activeSeconds = Mathf.FloorToInt(run.ActiveRunSeconds);
             string clock = $"생존 {activeSeconds / 60}:{activeSeconds % 60:00}";
-            const string naturalEnd = "종료 · 체력 소진";
+            string end = run.InfiniteAbandoned ? "종료 · 플레이어 포기" : "종료 · 체력 소진";
             var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
             string summary = VisibleText(Read<Text>(ui, "pcRunResultSummary"));
             Require(summary.Contains(clock, StringComparison.Ordinal)
                 && summary.Contains(record.LoadoutName, StringComparison.Ordinal)
                 && summary.Contains(expectedBestStatus, StringComparison.Ordinal)
-                && summary.Contains(naturalEnd, StringComparison.Ordinal),
+                && summary.Contains(end, StringComparison.Ordinal),
                 "The basic Windows infinite result must show survival, the used loadout, best-record status and why the run ended.");
             string fallback = (string)typeof(GreedLastRuntimeUi)
                 .GetMethod("BuildStoppedRunSummary", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { run });
             Require(fallback.Contains(clock, StringComparison.Ordinal)
-                && fallback.Contains(naturalEnd, StringComparison.Ordinal),
+                && fallback.Contains(end, StringComparison.Ordinal),
                 "The fallback infinite result must show the same survival time and end reason.");
         }
 

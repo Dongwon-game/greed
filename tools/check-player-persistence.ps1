@@ -1041,7 +1041,7 @@ try {
             throw 'The real result button must produce one same-setup restart and one pre-quit settlement.'
         }
         if ($captureRetry) {
-            $expected = if ($phase -eq 'same-setup-other-slot') { 'same-setup-reserve' } else { 'same-setup-offered,same-setup-review,same-setup-exhausted' }
+            $expected = if ($phase -eq 'same-setup-other-slot') { 'same-setup-abandon-pause,same-setup-reserve' } else { 'same-setup-offered,same-setup-review,same-setup-exhausted' }
             if (($result.frames.name -join ',') -cne $expected -or
                 @($result.frames | Where-Object { $_.width -ne $frameWidth -or $_.height -ne $frameHeight }).Count) {
                 throw 'The isolated retry render must show each expected result at the selected size.'
