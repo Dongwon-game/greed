@@ -66,6 +66,7 @@ namespace GreedLast.Editor
                 }
 
                 VerifyCalibratedWaitingGuide(ui);
+                VerifyAdjustedInputGuide();
                 VerifyInputMotionOutsideJudgement(ui);
                 var capped = GreedLastPrototypeScoreCheck.VerifyJudgement(int.MaxValue - 5, GreedLastJudgementResult.Success);
                 Require(capped.after.LastResult == GreedLastJudgementResult.Success && capped.after.LastJudgementScoreGain == 5,
@@ -530,6 +531,39 @@ namespace GreedLast.Editor
                 cases++;
             }
             Debug.Log($"Greed calibrated waiting guide passed: {cases} cases, three timing types and five offsets, compact/detail/lane state and actual input agreement. Authored beat/visual travel unchanged; no personal preferences written.");
+        }
+
+        private static void VerifyAdjustedInputGuide()
+        {
+            const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+            var deck = (GreedLastPatternModel[])typeof(GreedLastRunCore).GetField("patternDeck", fields)
+                .GetValue(new GreedLastRunCore());
+            GreedLastPatternModel clutch = deck[1];
+            foreach (var (rawDelta, offset, guide, expected) in new[]
+            {
+                (0.30f, 0.10f, "놓침", GreedLastJudgementResult.Miss),
+                (0.12f, 0.10f, "늦음 · Good 가능", GreedLastJudgementResult.Good),
+                (0.21f, -0.10f, "지금 입력", GreedLastJudgementResult.Success),
+                (0f, -0.20f, "입력 대기", GreedLastJudgementResult.Good),
+                (0.41f, -0.10f, "Good 가능", GreedLastJudgementResult.Good),
+            })
+            {
+                var core = new GreedLastRunCore();
+                GreedLastRunSnapshot run = default;
+                core.SnapshotChanged += snapshot => run = snapshot;
+                core.RestartPractice(16f);
+                core.Tick(18f);
+                typeof(GreedLastRunCore).GetField("inputTimingOffsetSeconds", fields).SetValue(core, offset);
+                typeof(GreedLastRunCore).GetField("devNextPatternOverride", fields).SetValue(core, clutch);
+                core.RequestNextPattern(19f);
+                float inputAt = 19f + run.Pattern.CoreSeconds + rawDelta;
+                core.Tick(inputAt);
+                Require(run.ActivePattern && Mathf.Abs(run.CoreDeltaSeconds - rawDelta) < 0.001f
+                    && Label("BuildProjectedTimingGuide", run) == "클러치 · " + guide,
+                    "Projected PC guidance must reflect the calibrated input window at raw delta " + rawDelta + ".");
+                core.HandleInput(run.Pattern.ResponseChannel, inputAt);
+                Require(run.LastResult == expected, "The actual result must agree with the calibrated guide.");
+            }
         }
 
         private static void VerifyInputMotionOutsideJudgement(GreedLastRuntimeUi ui)

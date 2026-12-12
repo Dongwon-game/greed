@@ -23,7 +23,9 @@ namespace GreedLast
         private const int CorePortalBay = 7;
         private const int CoreHallBay = 8;
         private const int OpenBay = 9;
-        private const int BayKinds = OpenBay + 3;
+        private const int ExitApproachBay = OpenBay + 3;
+        private const int ExitPortalBay = ExitApproachBay + 1;
+        private const int BayKinds = ExitPortalBay + 1;
         private const int CorridorLayer = 31;
         private static readonly int TrapWarningProperty = Shader.PropertyToID("_TrapWarning");
         private static readonly int TrapTelegraphProperty = Shader.PropertyToID("_TrapTelegraph");
@@ -619,13 +621,15 @@ namespace GreedLast
         private static int SelectBay(int moduleIndex)
         {
             // Place landmarks by travel distance so turning, pausing and replaying never swaps visible geometry.
-            const int routeBays = 36;
+            const int routeBays = 44;
             int section = (moduleIndex % routeBays + routeBays) % routeBays;
             if (section >= 2 && section <= 5) return section - 1;
             if (section == 11 || section == 17) return OfferingPortalBay;
             if (section > 11 && section < 17) return OfferingHallBay;
             if (section == 24 || section == 31) return CorePortalBay;
             if (section > 24 && section < 31) return CoreHallBay;
+            if (section >= 34 && section <= 41)
+                return section == 36 || section == 40 ? ExitPortalBay : ExitApproachBay;
             return OpenBay + section % 3;
         }
 
@@ -980,10 +984,13 @@ namespace GreedLast
             var mesh = new StoneGeometry();
             bool offering = bay == OfferingPortalBay || bay == OfferingHallBay;
             bool sanctuary = bay == CorePortalBay || bay == CoreHallBay;
+            bool exit = bay == ExitApproachBay || bay == ExitPortalBay;
             Color32 cliff = offering ? new Color32(111, 47, 115, 255)
-                : sanctuary ? new Color32(63, 35, 89, 255) : Plum;
+                : sanctuary ? new Color32(63, 35, 89, 255)
+                : exit ? new Color32(89, 64, 104, 255) : Plum;
             Color32 floor = offering ? new Color32(246, 205, 160, 255)
-                : sanctuary ? new Color32(246, 219, 186, 255) : RoadIvory;
+                : sanctuary ? new Color32(246, 219, 186, 255)
+                : exit ? new Color32(248, 226, 190, 255) : RoadIvory;
 
             for (int row = 0; row < ModuleLength; row++)
             {
@@ -1032,6 +1039,21 @@ namespace GreedLast
                     break;
                 case CorePortalBay:
                     AddPortal(mesh, 0f, 5f, 3.65f, 6.3f, NightPlum, SunGold);
+                    break;
+                case ExitApproachBay:
+                case ExitPortalBay:
+                    // Paired stepped pylons frame the climb to the exit without crossing the running lane.
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        float x = side * 4.93f;
+                        mesh.Box(new Vector3(x, 0.32f, 3.7f), new Vector3(1.86f, 0.64f, 2.3f), NightPlum);
+                        mesh.Box(new Vector3(x, 0.82f, 3.7f), new Vector3(1.58f, 0.36f, 1.92f), cliff);
+                        mesh.Pylon(new Vector3(x, 0.97f, 3.7f), 4.95f,
+                            new Vector2(1.27f, 1.52f), new Vector2(0.61f, 0.76f), NightPlum, -side * 0.45f);
+                        mesh.Box(new Vector3(x - side * 0.23f, 5.47f, 3.7f),
+                            new Vector3(0.71f, 0.22f, 0.82f), SunGold);
+                    }
+                    if (bay == ExitPortalBay) AddPortal(mesh, 0f, 5.9f, 3.83f, 7.25f, cliff, SunGold);
                     break;
             }
             return mesh.Finish();

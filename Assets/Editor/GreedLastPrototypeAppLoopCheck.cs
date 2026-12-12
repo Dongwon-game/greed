@@ -964,12 +964,34 @@ namespace GreedLast.Editor
                 Require(latest().InfiniteMode && !latest().Stopped && uses[0] == 1 && uses[1] == 2
                     && setup.StartsWith("시작 정비: ", StringComparison.Ordinal),
                     "The first confirmed run must capture the exact used slot and both chosen preparations.");
-                RunToFailure(core, latest);
+                if (Application.platform is RuntimePlatform.WindowsEditor or RuntimePlatform.WindowsPlayer)
+                {
+                    float clock = Time.realtimeSinceStartup;
+                    core.Tick(clock += 2f);
+                    core.Tick(clock + 1f);
+                    Click(ui, "pauseButton");
+                    GreedLastRunSnapshot paused = latest();
+                    Require(paused.Paused && paused.Distance > 0f, "The abandon command needs a paused, recordable run.");
+                    Click(ui, "pauseInfiniteAbandonButton");
+                    GreedLastRunSnapshot result = latest();
+                    Require(state.CurrentState == GreedLastScreenState.InfiniteRun && result.Stopped && result.InfiniteAbandoned
+                        && !result.Paused && result.Score == paused.Score && result.Distance == paused.Distance
+                        && result.ActiveRunSeconds == paused.ActiveRunSeconds && result.Health == paused.Health
+                        && uses[0] == 1 && uses[1] == 2 && Read<int>(backend, "infiniteRunCount") == 1
+                        && ((string)typeof(GreedLastRuntimeUi).GetMethod("BuildStoppedRunSummary",
+                            BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { result }))
+                            .Contains("종료 · 플레이어 포기", StringComparison.Ordinal),
+                        "Abandoning must settle the frozen score and survival into the current result without spending another use.");
+                    Method(app, "RequestInfiniteAbandon").Invoke(app, null);
+                    Require(Read<int>(backend, "infiniteRunCount") == 1, "Another abandon command must not settle the same attempt twice.");
+                }
+                else RunToFailure(core, latest);
                 Require(Read<Button>(ui, "infiniteRetryButton").IsInteractable(),
                     "An infinite result must offer a same-setup retry when its slot has a use.");
                 backend.SelectSaveLoadoutSlot(1);
                 Click(ui, "infiniteRetryButton");
                 Require(state.CurrentState == GreedLastScreenState.InfiniteRun && !latest().Stopped
+                    && !latest().InfiniteAbandoned
                     && state.CurrentDetail.Split('\n')[^1] == setup && uses[0] == 0 && uses[1] == 2
                     && !backend.LoadLobby().SaveSlotOccupied[0] && Read<int>(backend, "infiniteRunCount") == 1,
                     "Retry must use the same slot and both choices, settle once, and start without new preparation.");
@@ -1316,8 +1338,12 @@ namespace GreedLast.Editor
                         Click(ui, "pauseButton");
                         Require(Read<Button>(ui, "returnLobbyButton").GetComponentInChildren<Text>().text == "메뉴로 돌아가기"
                             && Read<Text>(ui, "pauseMenuBodyText").text.Contains("기록 없음", StringComparison.Ordinal)
-                            && Read<Text>(ui, "pauseMenuBodyText").text.Contains("사용권 차감 유지", StringComparison.Ordinal),
+                            && Read<Text>(ui, "pauseMenuBodyText").text.Contains("사용권 차감 유지", StringComparison.Ordinal)
+                            && !Read<Button>(ui, "pauseInfiniteAbandonButton").gameObject.activeSelf,
                             "An unplayed infinite pause must not promise settlement or imply a refunded start.");
+                        Method(app, "RequestInfiniteAbandon").Invoke(app, null);
+                        Require(latest().Paused && !latest().Stopped && Read<int>(backend, "infiniteRunCount") == 0,
+                            "An unplayed start must not create a result, even if the hidden abandon command is requested.");
                         if (resumed)
                         {
                             Click(ui, "nextPatternButton");
@@ -1349,6 +1375,13 @@ namespace GreedLast.Editor
                             Require(latest().Distance > 0f && core.CreateInfiniteRunRecord().IsValid,
                                 "Real running distance must still make an infinite attempt recordable without requiring a successful input.");
                             Click(ui, "pauseButton");
+                            if (resumed && (Application.platform is RuntimePlatform.WindowsEditor or RuntimePlatform.WindowsPlayer))
+                            {
+                                Click(ui, "pauseInfiniteAbandonButton");
+                                Require(latest().InfiniteAbandoned && !Read<Button>(ui, "infiniteRetryButton").IsInteractable()
+                                    && Read<int>(backend, "infiniteRunCount") == 1,
+                                    "A last-use abandonment must publish its result, settle once, and disable exhausted retry.");
+                            }
                             Click(ui, "returnLobbyButton");
                             Require(Read<int>(backend, "infiniteRunCount") == 1
                                 && Read<int>(backend, "growthPoints") > growth && !backend.LoadLobby().SaveSlotOccupied[0],

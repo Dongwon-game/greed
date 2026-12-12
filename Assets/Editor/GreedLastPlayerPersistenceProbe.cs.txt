@@ -788,9 +788,24 @@ namespace GreedLast.PlayerChecks
                 Require(core.IsPracticeComplete && !backend.HasSaveLoadoutCandidate && EmptySlots()
                     && Count("normalClearCount") == 0 && Count("infiniteRunCount") == 0,
                     "Actual rendered practice must not create normal/infinite progression.");
-                yield return WaitFor(() => primary.IsInteractable()
+                var practiceResult = Read<GameObject>(practiceUi, "pcRunResultPanel");
+                Button practiceExit = Read<Button>(practiceUi, "returnLobbyButton");
+                Button calibration = Read<Button[]>(practiceUi, "timingOffsetButtons")[1];
+                yield return WaitFor(() => practiceResult.activeInHierarchy && primary.IsInteractable()
                     && VisibleText(primary.GetComponentInChildren<Text>()) == "정확권 다시 (Enter)");
-                yield return CaptureFrame("practice-result", frames);
+                Require(VisibleText(Read<Text>(practiceUi, "pcRunResultTitle")) == "기초연습 완료"
+                    && VisibleText(Read<Text>(practiceUi, "pcRunResultSummary")).Contains("Good 1", StringComparison.Ordinal)
+                    && !Read<Text>(practiceUi, "titleText").enabled && !Read<Text>(practiceUi, "detailText").enabled
+                    && primary.transform.parent == practiceResult.transform && practiceExit.transform.parent == practiceResult.transform
+                    && calibration.transform.parent == practiceResult.transform && calibration.IsInteractable()
+                    && VisibleText(calibration.GetComponentInChildren<Text>()).StartsWith("입력 보정", StringComparison.Ordinal)
+                    && VisibleText(Read<Text>(practiceUi, "pcRunResultHint")).Contains("선택", StringComparison.Ordinal)
+                    && ((RectTransform)primary.transform).anchorMin.y > ((RectTransform)calibration.transform).anchorMax.y
+                    && !(bool)Call(app, "TryHandlePcRunReviewKeyboardInput", true),
+                    "Practice must show a single PC result with clearly optional calibration below its primary command.");
+                var practiceCorridor = Read<GreedLastRunCorridor>(practiceUi, "runCorridor");
+                yield return WaitFor(() => Read<float>(practiceCorridor, "renderedResultBlend") >= 1f);
+                yield return CaptureFrame("practice-result", frames, settleSeconds: 0f);
                 Require((bool)Call(app, "TryHandlePrimaryKeyboardChannelFrame", true, GreedLastRunChannel.None)
                     && core.IsPracticeRun && !RunState().Stopped && RunState().StartCountdownActive,
                     "The result Enter command must restart practice after a Good response.");
@@ -802,10 +817,13 @@ namespace GreedLast.PlayerChecks
                     && !core.IsPracticeRun && state.CurrentState == GreedLastScreenState.RunCoreTest,
                     "The result Enter command must enter the normal course after first exact practice.");
                 result.practiceResultEnterActionsVerified = true;
-                Require(RunState().ChoiceActive && RunState().ChoiceKind == GreedLastChoiceKind.StartGift,
-                    "The normal render must show the start-gift choice before live gameplay.");
+                Require(RunState().ChoiceActive && RunState().ChoiceKind == GreedLastChoiceKind.StartGift
+                    && VisibleText(practiceExit.GetComponentInChildren<Text>()) == "시작 취소",
+                    "The normal start-gift screen must offer cancellation before live gameplay.");
                 yield return CaptureFrame("normal-start-gift", frames);
                 yield return DriveCourse(untilFirstTrap: true);
+                Require(practiceExit.GetComponentInChildren<Text>(true).text == "런 포기",
+                    "The first regular trap must use run-specific exit wording before escape.");
                 yield return CaptureTrapApproach("normal-trap", frames, approachSamples: 5);
                 string openingPattern = RunState().Pattern.PatternId;
                 yield return DriveCourse(untilAvoidance: GreedLastAvoidanceType.Slide);
@@ -2343,7 +2361,7 @@ namespace GreedLast.PlayerChecks
                 this.root = root;
                 corridor = Read<GreedLastRunCorridor>(ui, "runCorridor");
                 timingBoardLine = Read<CanvasGroup>(ui, "timingBoardLine");
-                resultSummary = Read<Text>(ui, "detailText");
+                resultSummary = Read<Text>(ui, "pcRunResultSummary");
                 canvas = Read<Canvas>(ui, "ownedCanvasSurface");
                 Require(canvas != null && canvas.renderMode == RenderMode.ScreenSpaceOverlay
                     && corridor != null && Read<RawImage>(ui, "runCorridorImage").isActiveAndEnabled,
@@ -2808,14 +2826,16 @@ namespace GreedLast.PlayerChecks
                 if (name == "finish-route-choice")
                 {
                     Button[] exits = Read<Button[]>(ui, "pcForkButtons");
-                    forkSigns = Read<Text[]>(ui, "pcForkLabels").Select(label => label.text).ToArray();
+                    Text[] labels = Read<Text[]>(ui, "pcForkLabels");
+                    forkSigns = labels.Select(label => label.text).ToArray();
                     Require(run.ForkApproachActive && !Read<GameObject>(ui, "lanePreviewRoot").activeSelf && !progress.enabled
                         && exits.All(exit => exit.isActiveAndEnabled && exit.IsInteractable()),
                         "The live fork must present its three clickable exit signs during the approach.");
-                    Require(forkSigns[0].Contains("생존 축", StringComparison.Ordinal)
-                        && forkSigns[1].Contains("집중 축", StringComparison.Ordinal)
-                        && forkSigns[2].Contains("연쇄 축", StringComparison.Ordinal),
-                        "The exit signs must advertise the matching gift before the runner commits to a route.");
+                    Require(forkSigns[0].EndsWith("생존 축\nGood 체력+" + GreedLastRunCore.StableRouteGoodHealthBonus, StringComparison.Ordinal)
+                        && forkSigns[1].EndsWith("집중 축\n엇박 집중+" + GreedLastRunCore.VariationRouteOffbeatFocusBonus, StringComparison.Ordinal)
+                        && forkSigns[2].EndsWith("연쇄 축\n클러치+" + GreedLastRunCore.PressureRouteClutchScoreBonus + "점", StringComparison.Ordinal)
+                        && labels.All(label => label.cachedTextGenerator.lineCount == 2),
+                        "The exit signs must show the matching gift and route payoff on two lines before the runner commits.");
                     forkExitCount = exits.Length;
                 }
                 if (name == "finish-relic-choice")
@@ -2836,6 +2856,11 @@ namespace GreedLast.PlayerChecks
                 }
                 if (name == "finish-relic-to-run" || name == "finish-escape")
                 {
+                    if (name == "finish-escape")
+                    {
+                        Require(Read<Button>(ui, "returnLobbyButton").GetComponentInChildren<Text>(true).text == "탈출 포기",
+                            "The actual escape stage must use escape-specific exit wording.");
+                    }
                     Text centerLane = Read<Text[]>(ui, "laneLabelTexts")[1];
                     float progressCenter = progress.rectTransform.rect.center.y;
                     float progressHalfHeight = progress.preferredHeight * 0.5f;
@@ -2886,6 +2911,17 @@ namespace GreedLast.PlayerChecks
                         && (!pauseButton.isActiveAndEnabled || !plateBounds.Overlaps(ScreenBounds(camera, (RectTransform)pauseButton.transform))),
                         $"The PC action plate must stay at the upper right, with separated lines and a clear pause button: "
                         + $"{name}, gap={pcCueGapPixels:F1} px, plate={plateBounds}, action={actionBounds}, beat={timingBounds}.");
+                    if (!run.PracticeMode)
+                    {
+                        Rect progressTrack = ScreenBounds(camera, (RectTransform)Read<GameObject>(ui, "runProgressTrack").transform);
+                        Rect progressLabel = ScreenBounds(camera, progress.rectTransform);
+                        Rect pauseBounds = ScreenBounds(camera, (RectTransform)pauseButton.transform);
+                        Require(progress.enabled && progressTrack.xMin >= target.width * 0.69f
+                            && progressTrack.xMax <= target.width - 4f && progressTrack.yMin >= plateBounds.yMax + 1f
+                            && !progressLabel.Overlaps(pauseBounds) && !progressTrack.Overlaps(pauseBounds),
+                            $"Live PC progress must leave the trap sightline clear and fit above the action cue: {name}, "
+                            + $"track={progressTrack}, label={progressLabel}, cue={plateBounds}, pause={pauseBounds}.");
+                    }
                 }
                 string judgementFeedback = VisibleText(Read<Text>(ui, "judgementFeedbackText"));
                 int feedbackFlashAlpha = ((Color32)Read<Image>(ui, "feedbackFlash").color).a;

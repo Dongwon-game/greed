@@ -541,7 +541,8 @@ namespace GreedLast
             float forkEntranceDistance = 0f,
             float forkSteeringEndDistance = 0f,
             float forkExitDistance = 0f,
-            float forkLateralPosition = 0f)
+            float forkLateralPosition = 0f,
+            bool infiniteAbandoned = false)
         {
             Pattern = pattern;
             LastJudgedPattern = lastJudgedPattern;
@@ -669,6 +670,7 @@ namespace GreedLast
             ForkSteeringEndDistance = forkSteeringEndDistance;
             ForkExitDistance = forkExitDistance;
             ForkLateralPosition = forkLateralPosition;
+            InfiniteAbandoned = infiniteAbandoned;
         }
 
         public GreedLastPatternModel Pattern { get; }
@@ -772,6 +774,7 @@ namespace GreedLast
         public float StaggerRemainingSeconds { get; }
         public bool DevInvincible { get; }
         public bool InfiniteMode { get; }
+        public bool InfiniteAbandoned { get; }
         public bool RefillRun { get; }
         public bool PracticeMode { get; }
         public float ElapsedSeconds { get; }
@@ -1013,6 +1016,7 @@ namespace GreedLast
         private bool saveEligible;
         private bool devInvincible;
         private bool infiniteMode;
+        private bool infiniteAbandoned;
         private bool refillRunMode;
         private bool practiceMode;
         private bool infiniteThreatBreatherPatternPending;
@@ -1118,6 +1122,7 @@ namespace GreedLast
 
         private void ResetRunStats()
         {
+            infiniteAbandoned = false;
             maxCombo = 0;
             precisionStreak = 0;
             maxPrecisionStreak = 0;
@@ -2268,6 +2273,27 @@ namespace GreedLast
                 return;
             }
 
+            StopInfiniteRun();
+            score = Mathf.Max(score, 1);
+            distance = Mathf.Max(distance, 1f);
+            missReason = "test_stop";
+            judgementText = "무한모드 정산 종료\n기록을 확인한 뒤 재시작하거나 로비로 돌아갈 수 있습니다.";
+            Publish();
+        }
+
+        internal void AbandonPausedInfiniteRun()
+        {
+            if (!infiniteMode || stopped || !paused || resumeCountdownActive
+                || !HasRecordableInfiniteProgress(distance, successCount, goodCount, missCount)) return;
+
+            StopInfiniteRun();
+            infiniteAbandoned = true;
+            judgementText = "무한 런 포기 · 현재 기록 정산";
+            Publish();
+        }
+
+        private void StopInfiniteRun()
+        {
             activePattern = false;
             inputConsumed = false;
             autoFlow = false;
@@ -2277,11 +2303,6 @@ namespace GreedLast
             autoFlowBeforePause = false;
             stopped = true;
             phase = GreedLastRunPhase.FailResolving;
-            score = Mathf.Max(score, 1);
-            distance = Mathf.Max(distance, 1f);
-            missReason = "test_stop";
-            judgementText = "무한모드 정산 종료\n기록을 확인한 뒤 재시작하거나 로비로 돌아갈 수 있습니다.";
-            Publish();
         }
 
         private bool CanPauseNow()
@@ -7190,7 +7211,8 @@ namespace GreedLast
                 ForkApproachActive ? forkEntranceDistance : 0f,
                 ForkApproachActive ? ForkSteeringEndDistance : 0f,
                 ForkApproachActive ? ForkExitDistance : 0f,
-                ForkApproachActive ? ReadForkLateralPosition(distance) : 0f));
+                ForkApproachActive ? ReadForkLateralPosition(distance) : 0f,
+                infiniteMode && infiniteAbandoned));
         }
 
         private string GetPublishedTimingProfileText(bool reuse)

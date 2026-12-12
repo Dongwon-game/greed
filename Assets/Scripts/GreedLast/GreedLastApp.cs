@@ -11256,6 +11256,7 @@ namespace GreedLast
             runtimeUi.PresentationReleased += HandlePresentationReleased;
             runtimeUi.QuitRequested += RequestQuitGame;
             runtimeUi.InfiniteRetryRequested += RequestInfiniteRetry;
+            runtimeUi.InfiniteAbandonRequested += RequestInfiniteAbandon;
             runtimeUi.BuildPcCurrentRunReview = BuildPcCurrentRunReview;
             runtimeUi.PcReviewPracticeRequested += RequestPcFailureReviewPractice;
             runtimeUi.BuildPcRecordPage = backend.BuildPcRecordBoardPage;
@@ -11419,6 +11420,7 @@ namespace GreedLast
                 runtimeUi.PresentationSuspended -= HandlePresentationSuspended;
                 runtimeUi.PresentationReleased -= HandlePresentationReleased;
                 runtimeUi.InfiniteRetryRequested -= RequestInfiniteRetry;
+                runtimeUi.InfiniteAbandonRequested -= RequestInfiniteAbandon;
                 runtimeUi.BuildPcCurrentRunReview = null;
                 runtimeUi.PcReviewPracticeRequested -= RequestPcFailureReviewPractice;
                 runtimeUi.BuildPcRecordPage = null;
@@ -11474,6 +11476,9 @@ namespace GreedLast
             if (!snapshot.ForkApproachActive) forkSteeringInputReceived = false;
             latestAppRunSnapshot = snapshot;
             hasLatestAppRunSnapshot = true;
+            // Abandonment settles before the result appears, while keeping the current retry setup.
+            if (snapshot.InfiniteAbandoned && !runResultRegistered && RegisterInfiniteRunOnce(runCore.CreateInfiniteRunRecord()))
+                preferredRecordBoardPageIndex = 2;
             if (leavingRotation)
                 ResetRotationTiltSensorTracking(requireNeutralRelease: true);
             if (!snapshot.ActivePattern || snapshot.Paused || snapshot.CountdownActive
@@ -11518,6 +11523,7 @@ namespace GreedLast
             releasedUi.PresentationSuspended -= HandlePresentationSuspended;
             releasedUi.PresentationReleased -= HandlePresentationReleased;
             releasedUi.InfiniteRetryRequested -= RequestInfiniteRetry;
+            releasedUi.InfiniteAbandonRequested -= RequestInfiniteAbandon;
             runtimeUi = null;
             HandlePresentationSuspended();
         }
@@ -13721,6 +13727,14 @@ namespace GreedLast
         private bool CanRetryInfiniteRun()
             => infiniteRetrySetup is { } setup && !string.IsNullOrEmpty(setup.Gift)
                 && !string.IsNullOrEmpty(setup.Relic) && backend.CanRetryInfiniteLoadout(setup.Slot, setup.Record);
+
+        private void RequestInfiniteAbandon()
+        {
+            if (!CanAcceptPlayerInput() || stateMachine.CurrentState != GreedLastScreenState.InfiniteRun
+                || HasUnpresentedRunCommandTransition) return;
+
+            runCore.AbandonPausedInfiniteRun();
+        }
 
         private void RequestInfiniteRetry()
         {
@@ -16420,6 +16434,7 @@ namespace GreedLast
         private Button returnLobbyButton;
         private Button lobbyQuitButton;
         private Button pauseQuitButton;
+        private Button pauseInfiniteAbandonButton;
         private Button saveSlotDetailButton;
         private Button saveSlotRenameButton;
         private Button saveSlotDeleteButton;
@@ -16819,6 +16834,7 @@ namespace GreedLast
         public event Action<GreedLastRuntimeUi> PresentationReleased;
         public event Action QuitRequested;
         public event Action InfiniteRetryRequested;
+        public event Action InfiniteAbandonRequested;
 
         internal void SetInfiniteResultActions(bool retryAvailable, bool hasUsableSlot, string bestStatus)
         {
@@ -16941,6 +16957,8 @@ namespace GreedLast
         {
             bool cleanView = UsePlayerRunControls;
             bool practiceFinishMotion = IsPracticeFinishMotionVisible();
+            bool showFinishedPractice = practiceFinishMotionVisible && !practiceFinishMotion
+                && runModeActive && hasRunSnapshot && latestRunSnapshot.PracticeMode && latestRunSnapshot.Stopped;
             if (practiceFinishMotionVisible || practiceFinishMotion)
             {
                 titleText.enabled = !practiceFinishMotion;
@@ -16985,6 +17003,7 @@ namespace GreedLast
                     latestRunSnapshot.InfiniteMode ? GreedLastScreenState.InfiniteRun : GreedLastScreenState.RunCoreTest);
                 UpdateLaneLabels(latestRunSnapshot);
             }
+            if (showFinishedPractice) ApplyPcRunResult(latestRunSnapshot, normalClearReady: false);
         }
 
         private string BuildDetailedRunHud(GreedLastRunSnapshot snapshot)
@@ -17083,8 +17102,8 @@ namespace GreedLast
         {
             if (!RefreshPresentationVisibility()) return;
             UpdatePrototypeEntranceBackdrop();
-            UpdatePrototypeRunCorridorBackdrop();
             if (practiceFinishMotionVisible != IsPracticeFinishMotionVisible()) ApplyDevCleanView();
+            UpdatePrototypeRunCorridorBackdrop();
             if (beatMarker == null)
             {
                 return;
@@ -18045,7 +18064,8 @@ namespace GreedLast
 
         internal bool TogglePcRunReview()
         {
-            if (pcRunResultPanel == null || !pcRunResultPanel.activeInHierarchy) return false;
+            if (pcRunResultPanel == null || !pcRunResultPanel.activeInHierarchy
+                || !pcRunReviewButton.isActiveAndEnabled) return false;
             bool open = !pcRunReviewPanel.activeSelf;
             if (open)
             {
@@ -18443,10 +18463,11 @@ namespace GreedLast
         private void ApplyPcRunResult(GreedLastRunSnapshot snapshot, bool normalClearReady)
         {
             if (pcRunResultPanel == null) return;
+            bool practiceResult = snapshot.PracticeMode && snapshot.Stopped && !practiceFinishMotionVisible;
             bool infiniteResult = snapshot.InfiniteMode && snapshot.Stopped;
             bool normalFailure = snapshot.Stopped && !snapshot.PracticeMode && !snapshot.InfiniteMode
                 && snapshot.Phase == GreedLastRunPhase.FailResolving;
-            if (!normalClearReady && !infiniteResult && !normalFailure)
+            if (!practiceResult && !normalClearReady && !infiniteResult && !normalFailure)
             {
                 if (pcRunResultPanel.activeSelf)
                 {
@@ -18463,12 +18484,36 @@ namespace GreedLast
             }
             titleText.enabled = false;
             detailText.enabled = false;
+            pcRunReviewButton.gameObject.SetActive(!practiceResult);
+            SetPcLobbyRow(pcRunResultTitle.rectTransform, 0.08f, practiceResult ? 0.92f : 0.59f, 0.86f, 144f);
             SetRunMenuButtonParent(nextPatternButton, pcRunResultPanel.transform);
             SetRunMenuButtonParent(returnLobbyButton, pcRunResultPanel.transform);
             string counts = "\n정확 " + snapshot.SuccessCount + " · Good " + snapshot.GoodCount + " · Miss " + snapshot.MissCount;
             string points = snapshot.Score.ToString("N0") + "점";
             string distance = snapshot.Distance.ToString("0.0") + "m";
-            if (infiniteResult)
+            if (practiceResult)
+            {
+                pcRunResultTitle.text = titleText.text;
+                pcRunResultScore.text = points;
+                pcRunResultSummary.text = distance + " · 최대 콤보 " + snapshot.MaxCombo + counts;
+                Button calibration = timingOffsetButtons[1];
+                bool showCalibration = calibration.gameObject.activeSelf;
+                pcRunResultHint.text = showCalibration ? "입력 보정은 선택입니다. 키 입력의 판정 시점을 조정합니다."
+                    : snapshot.MissCount > 0 ? "놓친 함정을 다시 연습할 수 있습니다."
+                    : snapshot.GoodCount > 0 ? "정확한 박자를 다시 연습할 수 있습니다."
+                    : "같은 회피 동작을 일반 런에서도 사용합니다.";
+                SetPcLobbyRow(pcRunResultHint.rectTransform, 0.08f, 0.92f, 0.375f, 122f);
+                SetPcLobbyRow(nextPatternButton.transform, 0.08f, 0.92f, 0.25f, 100f);
+                SetPcPanelButtonLabelLayout(nextPatternButton, 52, TextAnchor.MiddleLeft, 42f);
+                SetPcLobbyRow(returnLobbyButton.transform, 0.08f, 0.92f, showCalibration ? 0.07f : 0.135f, 77f);
+                if (showCalibration)
+                {
+                    SetRunMenuButtonParent(calibration, pcRunResultPanel.transform);
+                    SetPcLobbyRow(calibration.transform, 0.08f, 0.92f, 0.156f, 80f);
+                    SetPcPanelButtonLabelLayout(calibration, 39, TextAnchor.MiddleLeft, 42f);
+                }
+            }
+            else if (infiniteResult)
             {
                 pcRunResultTitle.text = "무한 런 결과";
                 pcRunResultScore.text = points + " · " + BuildInfiniteSnapshotGrade(snapshot) + " 등급";
@@ -18573,7 +18618,9 @@ namespace GreedLast
             UpdateRotationTiltButtonLabel();
             UpdateMotionComfortButtonLabel();
             SetButtonLabel(timingOffsetButtons[0], "빠름 +20ms");
-            SetButtonLabel(timingOffsetButtons[1], BuildTimingRecommendationButtonLabel(snapshot));
+            string recommendation = BuildTimingRecommendationButtonLabel(snapshot);
+            SetButtonLabel(timingOffsetButtons[1], snapshot.Stopped && snapshot.PracticeMode && pcRunResultPanel != null
+                ? "입력 보정 · " + recommendation : recommendation);
             SetButtonLabel(timingOffsetButtons[2], "늦음 -20ms");
             SetButtonLabel(sfxVolumeButtons[0], "소리 -");
             UpdateSfxVolumeButtonLabel();
@@ -18702,7 +18749,8 @@ namespace GreedLast
         }
 
         private static string FormatInfiniteRunEndReason(GreedLastRunSnapshot snapshot)
-            => snapshot.Health <= 0 ? "체력 소진" : "정산 완료";
+            => snapshot.InfiniteAbandoned ? "플레이어 포기"
+                : snapshot.Health <= 0 ? "체력 소진" : "정산 완료";
 
         private static string BuildNormalRunOutcomeTitle(GreedLastRunSnapshot snapshot)
         {
@@ -19083,6 +19131,13 @@ namespace GreedLast
                 pauseQuitButton.gameObject.SetActive(!Application.isMobilePlatform);
                 pauseQuitButton.interactable = snapshot.Paused && !snapshot.ResumeCountdownActive;
             }
+            if (pauseInfiniteAbandonButton != null)
+            {
+                bool canAbandon = IsWindowsDesktop && snapshot.Paused && snapshot.InfiniteMode
+                    && !IsUnplayedInfiniteRun(snapshot);
+                pauseInfiniteAbandonButton.gameObject.SetActive(canAbandon);
+                pauseInfiniteAbandonButton.interactable = canAbandon && !snapshot.ResumeCountdownActive;
+            }
             if (!snapshot.Paused)
             {
                 return;
@@ -19284,7 +19339,10 @@ namespace GreedLast
                 return IsUnplayedInfiniteRun(snapshot) ? "기록 없이 로비" : "정산 후 로비";
             }
 
-            return snapshot.RefillRun ? "보충 포기" : "탈출 포기";
+            if (snapshot.RefillRun) return "보충 포기";
+            if (snapshot.CoreRetrieved || snapshot.Phase == GreedLastRunPhase.EscapeRunning) return "탈출 포기";
+            return (snapshot.ChoiceActive && snapshot.ChoiceKind == GreedLastChoiceKind.StartGift)
+                || (snapshot.StartCountdownActive && snapshot.ChapterIndex <= 1) ? "시작 취소" : "런 포기";
         }
 
         private static string BuildRunPrimaryButtonLabelForMode(GreedLastRunSnapshot snapshot,
@@ -19628,6 +19686,8 @@ namespace GreedLast
                 SetPcPanelButtonLabelLayout(nextPatternButton, 33, TextAnchor.MiddleCenter, 0f);
                 SetPcPanelButtonLabelLayout(returnLobbyButton, 33, TextAnchor.MiddleCenter, 0f);
             }
+            if (pcRunResultPanel != null && timingOffsetButtons[1].transform.parent == pcRunResultPanel.transform)
+                SetPcPanelButtonLabelLayout(timingOffsetButtons[1], 22, TextAnchor.MiddleCenter, 0f);
             if (pcRunResultPanel != null && infiniteRetryButton.transform.parent == pcRunResultPanel.transform)
             {
                 SetRunMenuButtonParent(infiniteRetryButton, rootPanel.transform);
@@ -19643,7 +19703,9 @@ namespace GreedLast
             if (pauseMenu)
             {
                 SetPauseMenuControl(nextPatternButton, 0f, 300f, 820f);
-                SetPauseMenuControl(returnLobbyButton, 0f, 180f, 820f);
+                bool showAbandon = pauseInfiniteAbandonButton.gameObject.activeSelf;
+                SetPauseMenuControl(returnLobbyButton, showAbandon ? 215f : 0f, 180f, showAbandon ? 390f : 820f);
+                if (showAbandon) SetPauseMenuControl(pauseInfiniteAbandonButton, -215f, 180f, 390f);
                 for (int i = 0; i < 3; i += 1)
                 {
                     SetPauseMenuControl(sfxVolumeButtons[i], (i - 1) * 286f, 40f, 248f);
@@ -20501,10 +20563,15 @@ namespace GreedLast
                     && !snapshot.Paused && !snapshot.CountdownActive;
                 bool useUpperPcProgress = compact && !Application.isMobilePlatform
                     && (snapshot.InfiniteMode || normalCourseLive);
+                bool dockPcProgress = useUpperPcProgress && !snapshot.ChoiceActive && !snapshot.Paused
+                    && !snapshot.CountdownActive && runCorridorImage != null && runCorridorImage.enabled;
                 float progressAnchorY = showChoiceControls ? 0.71f : compact ? 0.69f : 0.715f;
                 if (useUpperPcProgress) progressAnchorY = snapshot.InfiniteMode ? 0.82f : 0.805f;
-                SetAnchored(runProgressRoot.GetComponent<RectTransform>(), 0.5f, progressAnchorY, 760f, 64f);
-                SetAnchored(runProgressText.rectTransform, 0.5f, compact ? 1.3f : 1.1f, 720f,
+                // Keep the course progress above the action cue and out of the approaching trap's path.
+                if (dockPcProgress) progressAnchorY = 0.796f;
+                SetAnchored(runProgressRoot.GetComponent<RectTransform>(), dockPcProgress ? 0.829f : 0.5f,
+                    progressAnchorY, dockPcProgress ? 600f : 760f, 64f);
+                SetAnchored(runProgressText.rectTransform, 0.5f, compact ? 1.3f : 1.1f, dockPcProgress ? 560f : 720f,
                     showChoiceControls ? 64f : compact ? 56f : 40f);
                 Color32 baseTextColor = new Color32(218, 226, 218, 230);
                 float downbeatTextBlend = BuildRunProgressDownbeatColorBlend(progressDownbeatLift);
@@ -28660,6 +28727,9 @@ namespace GreedLast
             AddGuardedCommand(musicVolumeButton, CycleMusicVolume);
             pauseQuitButton = CreateButton(pauseMenuPanel.transform, "PauseQuitButton", "게임 종료");
             AddGuardedCommand(pauseQuitButton, () => QuitRequested?.Invoke());
+            pauseInfiniteAbandonButton = CreateButton(panel.transform, "PauseInfiniteAbandonButton", "포기 · 결과 보기");
+            pauseInfiniteAbandonButton.gameObject.SetActive(false);
+            AddGuardedCommand(pauseInfiniteAbandonButton, () => InfiniteAbandonRequested?.Invoke());
         }
 
         private Image CreatePauseSoftBlurBand(string name, Vector2 anchorMin, Vector2 anchorMax, Color32 color)
@@ -32967,12 +33037,15 @@ namespace GreedLast
                 button.transition = Selectable.Transition.None;
                 AddLanePointerDown(exit, button, i);
                 pcForkButtons[i] = button;
-                Text sign = CreateText(exit.transform, "Route sign", string.Empty, 42, TextAnchor.MiddleCenter, FontStyle.Bold);
+                Text sign = CreateText(signPlate.transform, "Route sign", string.Empty, 42, TextAnchor.MiddleCenter, FontStyle.Bold);
                 sign.color = PosterIvory;
                 sign.raycastTarget = false;
                 sign.rectTransform.anchorMin = Vector2.zero;
                 sign.rectTransform.anchorMax = Vector2.one;
-                sign.rectTransform.offsetMin = sign.rectTransform.offsetMax = Vector2.zero;
+                // Allow the font's line spacing while keeping the visible lettering inside the plate.
+                sign.rectTransform.offsetMin = new Vector2(8f, -14f);
+                sign.rectTransform.offsetMax = new Vector2(-8f, 14f);
+                FitPcPanelText(sign, 36);
                 var shadow = sign.gameObject.AddComponent<Shadow>();
                 shadow.effectColor = WithAlpha(PosterInk, 235);
                 shadow.effectDistance = new Vector2(2f, -3f);
@@ -33043,9 +33116,13 @@ namespace GreedLast
                 rect.anchoredPosition = Vector2.zero;
                 rect.localScale = Vector3.one * size;
                 GreedLastRunChannel channel = (GreedLastRunChannel)(i + 1);
-                pcForkLabels[i].text = BuildProjectedTrapInputHint(channel) + "  " + BuildRouteChoiceShortName(ForkLabel(channel));
-                if (live)
-                    pcForkLabels[i].text += "\n" + GreedLastRunCore.GetForkGift(channel);
+                string choice = ForkLabel(channel);
+                string key = BuildProjectedTrapInputHint(channel);
+                pcForkLabels[i].text = live
+                    ? key + " " + GreedLastRunCore.GetForkGift(channel) + "\n"
+                        + (choice == "압박 루트" ? "클러치+" + GreedLastRunCore.PressureRouteClutchScoreBonus + "점"
+                            : BuildRouteChoiceRewardText(choice))
+                    : key + "  " + BuildRouteChoiceShortName(choice);
                 pcForkLabels[i].color = live
                     && latestRunSnapshot.ForkChannel == channel ? PosterGold : PosterIvory;
             }
@@ -39136,7 +39213,7 @@ namespace GreedLast
             bool projectedTrap = IsProjectedWorldTrap(snapshot);
             if (projectedTrap && pcActionCuePlate != null)
             {
-                UpdatePcActionCue(snapshot, coreNear);
+                UpdatePcActionCue(snapshot);
                 return;
             }
 
@@ -39202,7 +39279,7 @@ namespace GreedLast
                 0f);
         }
 
-        private void UpdatePcActionCue(GreedLastRunSnapshot snapshot, float coreNear)
+        private void UpdatePcActionCue(GreedLastRunSnapshot snapshot)
         {
             pcActionCuePlate.SetActive(true);
             activeActionCueText.text = BuildProjectedActionKeyHint(snapshot.Pattern)
@@ -39214,7 +39291,7 @@ namespace GreedLast
             SetPcLobbyRow(activeActionCueText.rectTransform, 0.733f, 0.931f, 0.743f, 86f);
             FitPcPanelText(activeActionCueText, 40);
             pcTimingCueText.text = BuildProjectedTimingGuide(snapshot);
-            pcTimingCueText.color = Color32.Lerp(PosterMutedIvory, PosterGold, Mathf.Max(coreNear, BuildExactTimingPulse()));
+            pcTimingCueText.color = BuildTimingGuideColor(snapshot, brighterGoodGuide: true);
         }
 
         private static bool ShouldShowActiveActionCue(GreedLastRunSnapshot snapshot)
@@ -49603,10 +49680,18 @@ namespace GreedLast
         {
             if (!ShouldShowActivePatternVisuals(snapshot) || !snapshot.Pattern.IsValid) return string.Empty;
             if (ShouldWaitForCalibratedInput(snapshot)) return "보정 입력 대기";
-            if (snapshot.CoreDeltaSeconds > snapshot.Pattern.GoodWindowSeconds) return "놓침";
-            if (snapshot.CoreDeltaSeconds > snapshot.Pattern.SuccessWindowSeconds) return "늦음 · Good 가능";
-            return Mathf.Abs(snapshot.CoreDeltaSeconds) <= BuildCenterHitWindow(snapshot.Pattern)
-                ? "정박" : BuildActivePatternBeatCue(snapshot);
+            float delta = GetTimingGuideInputDelta(snapshot);
+            if (delta > snapshot.Pattern.GoodWindowSeconds) return "놓침";
+            if (delta > snapshot.Pattern.SuccessWindowSeconds) return "늦음 · Good 가능";
+            float absoluteDelta = Mathf.Abs(delta);
+            if (absoluteDelta <= snapshot.Pattern.SuccessWindowSeconds)
+            {
+                if (Mathf.Abs(snapshot.CoreDeltaSeconds) > snapshot.Pattern.SuccessWindowSeconds) return "지금 입력";
+                return absoluteDelta <= BuildCenterHitWindow(snapshot.Pattern) ? "정박" : "지금 박";
+            }
+            return snapshot.CoreDeltaSeconds < -snapshot.Pattern.SuccessWindowSeconds
+                ? BuildActivePatternBeatCue(snapshot)
+                : "입력 대기";
         }
 
         private static string BuildProjectedTimingGuide(GreedLastRunSnapshot snapshot)
@@ -49618,6 +49703,11 @@ namespace GreedLast
                 _ => "정박"
             };
             string beat = BuildCompactTimingGuideBeat(snapshot);
+            if (beat == "보정 입력 대기")
+            {
+                beat = Mathf.Abs(GetTimingGuideInputDelta(snapshot)) <= snapshot.Pattern.SuccessWindowSeconds
+                    ? "지금 입력" : "Good 가능";
+            }
             return string.IsNullOrEmpty(beat) ? type : type + " · " + (beat == "정박" ? "지금" : beat);
         }
 
@@ -49631,9 +49721,11 @@ namespace GreedLast
         {
             return ShouldShowActivePatternVisuals(snapshot) && snapshot.Pattern.IsValid
                 && snapshot.CoreDeltaSeconds > snapshot.Pattern.GoodWindowSeconds
-                && Mathf.Abs(snapshot.CoreDeltaSeconds + snapshot.InputTimingOffsetSeconds)
-                    <= snapshot.Pattern.GoodWindowSeconds;
+                && Mathf.Abs(GetTimingGuideInputDelta(snapshot)) <= snapshot.Pattern.GoodWindowSeconds;
         }
+
+        private static float GetTimingGuideInputDelta(GreedLastRunSnapshot snapshot)
+            => snapshot.CoreDeltaSeconds + snapshot.InputTimingOffsetSeconds;
 
         private static string BuildTimingGuideLabel(GreedLastRunSnapshot snapshot)
         {
@@ -49663,10 +49755,10 @@ namespace GreedLast
             }
 
             bool waitingForInput = ShouldWaitForCalibratedInput(snapshot);
-            float absoluteDelta = Mathf.Abs(snapshot.CoreDeltaSeconds
-                + (waitingForInput ? snapshot.InputTimingOffsetSeconds : 0f));
+            float delta = GetTimingGuideInputDelta(snapshot);
+            float absoluteDelta = Mathf.Abs(delta);
             string timingWord = waitingForInput ? "보정 입력 대기" : BuildTimingGuideWordFromValues(
-                snapshot.CoreDeltaSeconds,
+                delta,
                 BuildCenterHitWindow(snapshot.Pattern),
                 snapshot.Pattern.SuccessWindowSeconds,
                 snapshot.Pattern.GoodWindowSeconds);
@@ -50440,7 +50532,8 @@ namespace GreedLast
                 return goodGuide;
             }
 
-            float absoluteDelta = Mathf.Abs(snapshot.CoreDeltaSeconds);
+            float delta = GetTimingGuideInputDelta(snapshot);
+            float absoluteDelta = Mathf.Abs(delta);
             if (absoluteDelta <= BuildCenterHitWindow(snapshot.Pattern))
             {
                 return new Color32(255, 248, 210, 255);
@@ -50456,7 +50549,7 @@ namespace GreedLast
                 return goodGuide;
             }
 
-            if (snapshot.CoreDeltaSeconds > snapshot.Pattern.GoodWindowSeconds)
+            if (delta > snapshot.Pattern.GoodWindowSeconds)
             {
                 return new Color32(207, 87, 65, 235);
             }
@@ -50869,7 +50962,8 @@ namespace GreedLast
         private static string BuildLaneTimingHint(GreedLastRunSnapshot snapshot)
         {
             if (ShouldWaitForCalibratedInput(snapshot)) return "보정 대기";
-            float absoluteDelta = Mathf.Abs(snapshot.CoreDeltaSeconds);
+            float delta = GetTimingGuideInputDelta(snapshot);
+            float absoluteDelta = Mathf.Abs(delta);
             string beatCue = BuildActivePatternBeatCue(snapshot);
             if (absoluteDelta <= BuildCenterHitWindow(snapshot.Pattern))
             {
@@ -50883,19 +50977,19 @@ namespace GreedLast
 
             if (absoluteDelta <= snapshot.Pattern.GoodWindowSeconds)
             {
-                string goodHint = snapshot.CoreDeltaSeconds < 0f
-                    ? "곧 " + FormatLaneTimingSeconds(-snapshot.CoreDeltaSeconds)
-                    : "늦음 " + FormatLaneTimingSeconds(snapshot.CoreDeltaSeconds);
+                string goodHint = delta < 0f
+                    ? "곧 " + FormatLaneTimingSeconds(-delta)
+                    : "늦음 " + FormatLaneTimingSeconds(delta);
                 return AppendLaneBeatCue(goodHint, beatCue);
             }
 
-            if (snapshot.CoreDeltaSeconds > snapshot.Pattern.GoodWindowSeconds)
+            if (delta > snapshot.Pattern.GoodWindowSeconds)
             {
                 return "놓침";
             }
 
             return string.IsNullOrEmpty(beatCue) || beatCue == "지금 박" || beatCue == "지난 박" || beatCue == "늦은 박"
-                ? "대기 " + FormatLaneTimingSeconds(-snapshot.CoreDeltaSeconds)
+                ? "대기 " + FormatLaneTimingSeconds(-delta)
                 : beatCue;
         }
 
