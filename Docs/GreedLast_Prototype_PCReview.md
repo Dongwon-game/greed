@@ -6,7 +6,7 @@
 
 현재 Unity 프로젝트는 `C:\Users\ehddn\OneDrive\문서\ChatGPT\greed`다. 기존 배포본의 실행 파일과 ZIP은 이 폴더의 `Builds/PCReview-current.json`에 기록되어 있다. 최신 게임을 시험하려면 아래 Unity 프로젝트나 12월 11일 Windows 후보를 사용한다.
 
-Unity Hub의 **Greed - PC 플레이**에서 `Assets/Scenes/GreedLast_Boot.unity`를 열어 Play한다. 최신 비개발 후보 ZIP `GreedLast-PC-20261211-d558aae.zip`은 작업 사본 옆 `validation-greed/Logs/EngineLoopChecks/46d2359363234090b7690ace95bc4fa8`에 있다. 측면 회피의 동시 입력과 무한 런의 종료 이유 표시를 포함한다. 기존 배포 링크의 Windows 체험본과 ZIP은 `53c3c31`이다. [12월 11일 최종 확인](GreedLast_Prototype_CheckHistory.md#2026-12-11-동시-회피-입력과-무한-종료-이유)
+Unity Hub의 **Greed - PC 플레이**에서 `Assets/Scenes/GreedLast_Boot.unity`를 열어 Play한다. 최신 비개발 후보 ZIP `GreedLast-PC-20261212-133b634.zip`은 작업 사본 옆 `validation-greed/Logs/EngineLoopChecks/84d4fcef73eb47d295b79baff212b9d9`에 있다. 판정 안내, 갈림길과 연습 화면, 무한 런 포기·기록 보존을 포함한다. 기존 배포 링크의 Windows 체험본과 ZIP은 `53c3c31`이다. [12월 12일 확인](GreedLast_Prototype_CheckHistory.md#2026-12-12-pc-판정-안내연습무한-포기)
 
 실행 파일만 떼어 전달하지 않고 ZIP을 푼 전체 폴더를 유지한다. 공개 GitHub에는 실행 파일/ZIP과 개인 저장이 없고 소스·그림·문서만 있다. 포맷 전 `C:\Projectunity\greed last`와 Demo31 파일명은 과거 기록이며 현재 PC의 실행 경로가 아니다.
 
