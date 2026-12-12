@@ -274,6 +274,7 @@ namespace GreedLast.Editor
                 Bind(ui, app, "pauseRequested", "RequestToggleRunPause");
                 ui.QuitRequested += () => Method(app, "RequestQuitGame").Invoke(app, null);
                 ui.InfiniteRetryRequested += () => Method(app, "RequestInfiniteRetry").Invoke(app, null);
+                ui.InfiniteAbandonRequested += () => Method(app, "RequestInfiniteAbandon").Invoke(app, null);
                 Bind(ui, app, "saveSlotDetailRequested", "RequestShowSaveLoadoutDetail");
                 Bind(ui, app, "saveSlotRenameRequested", "RequestRenameSaveLoadoutSlot");
                 Bind(ui, app, "saveSlotDeleteRequested", "RequestDeleteSaveLoadoutSlot");
