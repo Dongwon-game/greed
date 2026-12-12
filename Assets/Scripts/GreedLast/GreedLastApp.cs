@@ -39306,7 +39306,9 @@ namespace GreedLast
             SetPcLobbyRow(activeActionCueText.rectTransform, 0.733f, 0.931f, 0.743f, 86f);
             FitPcPanelText(activeActionCueText, 40);
             pcTimingCueText.text = BuildProjectedTimingGuide(snapshot);
-            pcTimingCueText.color = BuildTimingGuideColor(snapshot, brighterGoodGuide: true);
+            Color32 timingColor = BuildTimingGuideColor(snapshot, brighterGoodGuide: true);
+            timingColor.a = 255;
+            pcTimingCueText.color = timingColor;
         }
 
         private static bool ShouldShowActiveActionCue(GreedLastRunSnapshot snapshot)
