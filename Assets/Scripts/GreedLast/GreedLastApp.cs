@@ -1466,12 +1466,22 @@ namespace GreedLast
             out string errorMessage,
             string preparationGift = null,
             string preparationRelic = null)
+            => TryConsumePreparedLoadout(out selectedRecord, out detail, out errorMessage,
+                preparationGift, preparationRelic, null);
+
+        internal bool TryConsumePreparedLoadout(
+            out GreedLastRunRecord selectedRecord, out string detail, out string errorMessage,
+            string preparationGift, string preparationRelic, string committedReviewContext)
         {
+            // Only a confirmed PC departure supplies context (possibly empty). Slot-only operations never start a run.
+            (string Gift, string Relic, string ReviewContext)? departure = committedReviewContext != null
+                && !string.IsNullOrEmpty(preparationGift) && !string.IsNullOrEmpty(preparationRelic)
+                ? (preparationGift, preparationRelic, committedReviewContext) : null;
             if (!TryConsumeSelectedSaveLoadoutUseCore(
                     out GreedLastRunRecord record,
                     out int usedSlotIndex,
                     out int remainingBeforeUse,
-                    out int remainingAfterUse))
+                    out int remainingAfterUse, departure))
             {
                 selectedRecord = GreedLastRunRecord.Empty;
                 detail = string.Empty;
@@ -1551,7 +1561,8 @@ namespace GreedLast
             out GreedLastRunRecord record,
             out int usedSlotIndex,
             out int remainingBeforeUse,
-            out int remainingAfterUse)
+            out int remainingAfterUse,
+            (string Gift, string Relic, string ReviewContext)? departure = null)
         {
             selectedSaveSlotIndex = Mathf.Clamp(selectedSaveSlotIndex, 0, SaveSlotCount - 1);
             if (!IsSaveSlotUsable(selectedSaveSlotIndex))
@@ -1569,6 +1580,15 @@ namespace GreedLast
             }
 
             remainingAfterUse = Mathf.Max(0, remainingBeforeUse - 1);
+            if (departure is { } prepared)
+            {
+                // Persist the actual slot and its pre-clear contents together with the use, including the last use.
+                PendingInfiniteRecovery = new InfiniteRecovery
+                {
+                    RetryCommitted = true,
+                    Setup = (usedSlotIndex, record, prepared.Gift, prepared.Relic, prepared.ReviewContext)
+                };
+            }
             saveLoadoutUsesRemaining[usedSlotIndex] = remainingAfterUse;
             lastConsumedSaveSlotIndex = usedSlotIndex;
             lastConsumedSaveSlotName = record.LoadoutName;
@@ -13469,7 +13489,7 @@ namespace GreedLast
                     return false;
                 }
                 EnterConfirmedInfiniteRun(retry.Record, retry.Gift, retry.Relic, retry.ReviewContext,
-                    "진행이 중단된 무한 런 재도전\n사용 확정된 조합으로 출발합니다.", retry.Slot);
+                    "무한 런 출발 이어하기\n이미 사용한 조합으로 추가 차감 없이 출발합니다.", retry.Slot);
                 return true;
             }
 
@@ -13836,8 +13856,9 @@ namespace GreedLast
 
         private void StartInfiniteRunFromSelectedLoadout(string failedNotice = null)
         {
-            if (!backend.TryConsumeSelectedSaveLoadout(out GreedLastRunRecord selectedLoadout, out string runDetail,
-                    out string errorMessage, infinitePreparationGift, infinitePreparationRelic))
+            if (!backend.TryConsumePreparedLoadout(out GreedLastRunRecord selectedLoadout, out string runDetail,
+                    out string errorMessage, infinitePreparationGift, infinitePreparationRelic,
+                    CanRecoverInfiniteFlow ? pendingInfinitePreparationReviewContext ?? string.Empty : null))
             {
                 runCore.Exit();
                 string detail = errorMessage;

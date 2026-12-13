@@ -599,7 +599,7 @@ try {
 
     $phases = if ($GiftHistory) { @('gift-history-seed','gift-history-first','gift-history-last','gift-history-verify','gift-history-verify-again') }
         elseif ($SameSetupRetry) { @('clear','save','same-setup-retry','same-setup-verify','same-setup-verify-again',
-            'same-setup-other-slot','same-setup-other-slot-verify','pc-record-board','retry-recovery-result',
+            'same-setup-other-slot','same-setup-other-slot-verify','pc-record-board','retry-recovery-first','retry-recovery-result',
             'retry-recovery-commit','retry-recovery-resume','retry-recovery-lobby') }
         elseif ($NormalFailureFrames) { @('normal-before-core-fail','normal-after-core-fail','normal-core-failure-verify') }
         elseif ($AudioBoundaries) { @('audio-boundaries') }

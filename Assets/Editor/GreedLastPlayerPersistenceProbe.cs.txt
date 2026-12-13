@@ -322,7 +322,7 @@ namespace GreedLast.PlayerChecks
                 "normal-before-core-fail", "normal-after-core-fail", "normal-core-failure-verify",
                 "same-setup-retry", "same-setup-verify", "same-setup-verify-again",
                 "same-setup-other-slot", "same-setup-other-slot-verify", "pc-record-board",
-                "retry-recovery-result", "retry-recovery-commit", "retry-recovery-resume", "retry-recovery-lobby" }, phase) >= 0,
+                "retry-recovery-first", "retry-recovery-result", "retry-recovery-commit", "retry-recovery-resume", "retry-recovery-lobby" }, phase) >= 0,
                 "The output phase must be a fixed safe filename.");
             root = Path.GetFullPath(Argument("-greed-probe-root"));
             string expected = Path.GetDirectoryName(Path.GetDirectoryName(Application.dataPath));
@@ -405,7 +405,7 @@ namespace GreedLast.PlayerChecks
             }
             else
             {
-                bool expectsRetryFlow = phase is "retry-recovery-commit" or "retry-recovery-resume";
+                bool expectsRetryFlow = phase is "retry-recovery-result" or "retry-recovery-commit" or "retry-recovery-resume";
                 Require(state.CurrentState == (expectsRetryFlow ? GreedLastScreenState.InfiniteRun : GreedLastScreenState.LobbyReady),
                     "A settled departure or an app closed during live play must boot to the ordinary lobby.");
             }
@@ -3451,12 +3451,22 @@ namespace GreedLast.PlayerChecks
             Result original = Previous("pc-record-board");
             int settledRuns = original.infiniteRuns + 1;
             var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
-            if (phase == "retry-recovery-result")
+            if (phase == "retry-recovery-first")
             {
                 Require(Uses().SequenceEqual(new[] { 2, 0, 0 }), "The preserved first slot must still have two uses.");
                 backend.SelectSaveLoadoutSlot(0);
                 yield return PrepareInfinite(GreedLastRunChannel.Left, GreedLastRunChannel.Center);
                 Call(app, "RequestNextRunPattern");
+                Require(RunState().StartCountdownActive && Uses()[0] == 1 && Count("infiniteRunCount") == original.infiniteRuns,
+                    "The first departure must consume only one use and have no record before movement.");
+                yield break;
+            }
+            if (phase == "retry-recovery-result")
+            {
+                Require(RunState().StartCountdownActive && RunState().Distance == 0f
+                    && state.CurrentDetail.Contains("생존 축 / 황금 박동", StringComparison.Ordinal)
+                    && Uses().SequenceEqual(new[] { 1, 0, 0 }) && Count("infiniteRunCount") == original.infiniteRuns,
+                    "Reopening the first confirmed start must restore its preparation without spending the retry.");
                 yield return DriveCourse(respond: false);
                 GreedLastInfiniteRunRecord ended = core.CreateInfiniteRunRecord();
                 Require(ended.IsValid && RunState().Stopped && Uses()[0] == 1
