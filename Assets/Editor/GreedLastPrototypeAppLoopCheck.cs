@@ -1325,6 +1325,8 @@ namespace GreedLast.Editor
                     && latest().Stopped && latest().InfiniteMode && core.CreateInfiniteRunRecord().Equals(frozen)
                     && Read<int>(backend, "infiniteRunCount") == 0 && Read<int[]>(backend, "saveLoadoutUsesRemaining")[0] == 1,
                     "An interrupted result must reopen verbatim, without settling or spending a use.");
+                Require((bool)Method(app, "CanRetryInfiniteRun").Invoke(app, null),
+                    "The restored retry setup and its original slot must use the same saved representation.");
                 Click(ui, "infiniteRetryButton");
                 int growth = Read<int>(backend, "growthPoints");
                 Require(latest().StartCountdownActive && Read<int>(backend, "infiniteRunCount") == 1

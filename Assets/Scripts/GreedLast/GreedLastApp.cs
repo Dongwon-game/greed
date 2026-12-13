@@ -10706,7 +10706,7 @@ namespace GreedLast
         {
             if (data == null) return null;
             GreedLastInfiniteRunRecord result = FromData(data.result);
-            GreedLastRunRecord loadout = FromData(data.loadout);
+            GreedLastRunRecord loadout = BuildSaveLoadoutRecord(FromData(data.loadout));
             bool hasSetup = loadout.IsValid && data.slot >= 0 && data.slot < SaveSlotCount
                 && !string.IsNullOrEmpty(data.gift) && !string.IsNullOrEmpty(data.relic);
             if (data.retryCommitted ? !hasSetup : !result.IsValid) return null;
