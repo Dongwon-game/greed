@@ -25,7 +25,8 @@ namespace GreedLast
         private const int OpenBay = 9;
         private const int ExitApproachBay = OpenBay + 3;
         private const int ExitPortalBay = ExitApproachBay + 1;
-        private const int BayKinds = ExitPortalBay + 1;
+        private const int DeepHallBay = ExitPortalBay + 1;
+        private const int BayKinds = DeepHallBay + 2;
         private const int CorridorLayer = 31;
         private static readonly int TrapWarningProperty = Shader.PropertyToID("_TrapWarning");
         private static readonly int TrapTelegraphProperty = Shader.PropertyToID("_TrapTelegraph");
@@ -631,6 +632,7 @@ namespace GreedLast
             if (section == 32) return CorePortalBay;
             if (section >= 33 && section <= 38) return CoreHallBay;
             if (section >= 39) return section == 40 ? ExitPortalBay : ExitApproachBay;
+            if (section >= 23) return DeepHallBay + section % 2;
             return OpenBay + section % 3;
         }
 
@@ -988,7 +990,8 @@ namespace GreedLast
             bool exit = bay == ExitApproachBay || bay == ExitPortalBay;
             Color32 cliff = offering ? new Color32(111, 47, 115, 255)
                 : sanctuary ? new Color32(63, 35, 89, 255)
-                : exit ? new Color32(89, 64, 104, 255) : Plum;
+                : exit ? new Color32(89, 64, 104, 255)
+                : bay >= DeepHallBay ? new Color32(104, 62, 119, 255) : Plum;
             Color32 floor = offering ? new Color32(246, 205, 160, 255)
                 : sanctuary ? new Color32(246, 219, 186, 255)
                 : exit ? new Color32(248, 226, 190, 255) : RoadIvory;
@@ -1041,6 +1044,22 @@ namespace GreedLast
                 case CorePortalBay:
                     AddCorePortal(mesh);
                     break;
+                case DeepHallBay:
+                case DeepHallBay + 1:
+                    // Outward-leaning ribs leave a visible gap above the chamber.
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        bool high = side == (bay == DeepHallBay ? -1 : 1);
+                        float x = side * 5.05f;
+                        float z = high ? 3.45f : 5.62f;
+                        float height = high ? 6.34f : 4.30f;
+                        mesh.Box(new Vector3(x, 0.41f, z), new Vector3(1.56f, 0.86f, 1.84f), NightPlum);
+                        mesh.Pylon(new Vector3(x, 0.84f, z), height,
+                            new Vector2(1.33f, 1.23f), new Vector2(0.66f, 0.71f), cliff, side * 0.97f);
+                        mesh.Box(new Vector3(x + side * 0.84f, height + 0.48f, z),
+                            new Vector3(0.83f, 0.22f, 0.76f), new Color32(205, 133, 201, 255));
+                    }
+                    break;
                 case CoreHallBay:
                     // Repeat the core-colored facets on the shoulders to lead toward the pickup.
                     for (int side = -1; side <= 1; side += 2)
@@ -1059,7 +1078,7 @@ namespace GreedLast
                     break;
                 case ExitApproachBay:
                 case ExitPortalBay:
-                    // Paired stepped pylons frame the climb to the exit without crossing the running lane.
+                    // Paired stepped pylons frame the exit without crossing the running lane.
                     for (int side = -1; side <= 1; side += 2)
                     {
                         float x = side * 4.93f;
