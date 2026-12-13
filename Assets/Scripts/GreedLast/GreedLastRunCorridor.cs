@@ -35,6 +35,7 @@ namespace GreedLast
         private static readonly Color32 NightPlum = new Color32(43, 19, 48, 255);
         private static readonly Color32 Plum = new Color32(91, 41, 92, 255);
         private static readonly Color32 SunGold = new Color32(255, 199, 52, 255);
+        private static readonly Color32 CoreGlow = new Color32(117, 238, 208, 255);
         private static readonly Color32 HazardRed = new Color32(255, 66, 38, 255);
         private static readonly Color32 HazardEdge = new Color32(255, 181, 108, 255);
 
@@ -626,10 +627,10 @@ namespace GreedLast
             if (section >= 2 && section <= 5) return section - 1;
             if (section == 11 || section == 17) return OfferingPortalBay;
             if (section > 11 && section < 17) return OfferingHallBay;
-            if (section == 24 || section == 31) return CorePortalBay;
-            if (section > 24 && section < 31) return CoreHallBay;
-            if (section >= 34 && section <= 41)
-                return section == 36 || section == 40 ? ExitPortalBay : ExitApproachBay;
+            // The last fork ends at the core approach. The escape starts near the far edge of the core hall.
+            if (section == 32) return CorePortalBay;
+            if (section >= 33 && section <= 38) return CoreHallBay;
+            if (section >= 39) return section == 40 ? ExitPortalBay : ExitApproachBay;
             return OpenBay + section % 3;
         }
 
@@ -1038,7 +1039,23 @@ namespace GreedLast
                     AddPortal(mesh, 0f, 4f, 3.68f, 5.82f, cliff, new Color32(221, 152, 226, 255));
                     break;
                 case CorePortalBay:
-                    AddPortal(mesh, 0f, 5f, 3.65f, 6.3f, NightPlum, SunGold);
+                    AddCorePortal(mesh);
+                    break;
+                case CoreHallBay:
+                    // Repeat the core-colored facets on the shoulders to lead toward the pickup.
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        float x = side * 5.0f;
+                        mesh.Pylon(new Vector3(x, -0.04f, 4.0f), 2.72f,
+                            new Vector2(1.12f, 0.91f), new Vector2(0.58f, 0.66f), NightPlum, -side * 0.38f);
+                        Vector3 lower = new Vector3(x - side * 0.24f, 1.70f, 3.62f);
+                        Vector3 upper = new Vector3(x - side * 0.31f, 2.20f, 3.64f);
+                        Vector3 halfInlay = Vector3.right * 0.17f;
+                        mesh.Triangle(lower - halfInlay, upper - halfInlay, upper + halfInlay,
+                            CoreGlow, emissive: true);
+                        mesh.Triangle(lower - halfInlay, upper + halfInlay, lower + halfInlay,
+                            CoreGlow, emissive: true);
+                    }
                     break;
                 case ExitApproachBay:
                 case ExitPortalBay:
@@ -1081,6 +1098,28 @@ namespace GreedLast
                 new Vector3(x + 1.3f, height, z - 0.45f), accent, emissive: true);
         }
 
+        private static void AddCorePortal(StoneGeometry mesh)
+        {
+            const float z = 3.85f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = side * 5.0f;
+                mesh.Pylon(new Vector3(x, -0.04f, z), 5.70f,
+                    new Vector2(1.58f, 1.02f), new Vector2(0.92f, 0.84f), NightPlum, -side * 0.94f);
+            }
+
+            mesh.Box(new Vector3(0f, 5.68f, z), new Vector3(8.78f, 0.54f, 1.04f), NightPlum);
+            mesh.Box(new Vector3(0f, 6.03f, z), new Vector3(6.18f, 0.28f, 1.04f), Plum);
+            mesh.Box(new Vector3(0f, 6.34f, z), new Vector3(4.08f, 0.34f, 1.04f), NightPlum);
+            mesh.Box(new Vector3(0f, 6.65f, z), new Vector3(2.21f, 0.30f, 1.04f), NightPlum);
+            Vector3 left = new Vector3(-1.05f, 6.91f, z - 0.56f);
+            Vector3 right = new Vector3(1.05f, 6.91f, z - 0.56f);
+            Vector3 crown = new Vector3(0f, 7.82f, z - 0.56f);
+            Vector3 point = new Vector3(0f, 6.29f, z - 0.56f);
+            mesh.Triangle(left, crown, point, CoreGlow, emissive: true);
+            mesh.Triangle(crown, right, point, Shade(CoreGlow, 0.70f), emissive: true);
+        }
+
         private static void AddGuardianProfile(StoneGeometry mesh, float x, float z, Color32 stone)
         {
             // A simple jackal silhouette still reads when the surrounding course is moving.
@@ -1105,7 +1144,7 @@ namespace GreedLast
             Vector3[] edges = { Vector3.left * 0.30f, Vector3.forward * 0.30f, Vector3.right * 0.30f, Vector3.back * 0.30f };
             Color32[] glass =
             {
-                new Color32(117, 238, 208, 255), new Color32(44, 166, 158, 255),
+                CoreGlow, new Color32(44, 166, 158, 255),
                 new Color32(146, 252, 224, 255), new Color32(67, 181, 168, 255)
             };
             for (int i = 0; i < edges.Length; i++)

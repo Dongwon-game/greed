@@ -79,6 +79,7 @@ namespace GreedLast.PlayerChecks
             public int expectedInfiniteGrowthReward;
             public int sameSetupRetries;
             public bool sameSetupOtherSlotPreserved;
+            public bool recoveredInfiniteResultObserved, recoveredInfiniteResultDismissed;
             public Record firstSameSetupRecord;
             public bool giftHistoryRequested, giftHistoryMetadataPreserved, giftHistoryEmptyPreserved, giftHistoryThirdUseRejected;
             public int giftHistoryStarts;
@@ -391,8 +392,21 @@ namespace GreedLast.PlayerChecks
                     yield return CaptureFrame(entry.Item2, entranceFrames, settleSeconds: 0f);
                 }
             }
-            yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady);
+            bool expectRecoveredInfiniteResult = phase == "verify" || phase == "same-setup-verify";
+            yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady
+                || state.CurrentState == GreedLastScreenState.InfiniteRun);
             yield return new WaitForSecondsRealtime(0.25f);
+            if (expectRecoveredInfiniteResult)
+            {
+                bool sameSetup = phase == "same-setup-verify";
+                yield return VerifyRecoveredInfiniteResult(Previous(sameSetup ? "same-setup-retry" : "last-use"),
+                    sameSetup ? "최고 기록 유지" : "첫 최고 기록");
+            }
+            else
+            {
+                Require(state.CurrentState == GreedLastScreenState.LobbyReady,
+                    "A settled departure or an app closed during live play must boot to the ordinary lobby.");
+            }
             if (phase == "window-play" || phase == "window-clear" || phase == "window-loadout" || phase == "window-menu")
                 yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady
                     && (bool)Call(app, "CanAcceptPlayerInput"));
@@ -1220,8 +1234,12 @@ namespace GreedLast.PlayerChecks
                         "A fresh process must advance the persisted achieved first-section goal through the real preparation builder.");
                     result.infiniteReviewGoalPersisted = true;
                 }
-                if (phase == "verify-again") Require(Previous("verify").growthPoints == backend.LoadSelectedSaveSlotView().GrowthPoints,
-                    "Closing a settled lobby must not duplicate growth rewards.");
+                if (phase == "verify-again")
+                {
+                    Result verified = Previous("verify");
+                    Require(verified.recoveredInfiniteResultDismissed && verified.growthPoints == Count("growthPoints"),
+                        "Booting after an explicit result dismissal must reach the lobby without another reward.");
+                }
             }
             else if (phase == "live-normal" || phase == "normal-fail")
             {
@@ -3353,6 +3371,42 @@ namespace GreedLast.PlayerChecks
                 "The fallback infinite result must show the same survival time and end reason.");
         }
 
+        private IEnumerator VerifyRecoveredInfiniteResult(Result prior, string expectedBestStatus)
+        {
+            Require(prior.succeeded && prior.terminalBeforeQuit && state.CurrentState == GreedLastScreenState.InfiniteRun
+                && core.IsStoppedInfiniteRun && RunState().Stopped && (bool)Call(app, "CanAcceptPlayerInput"),
+                "A fresh process after terminal quit must reopen the actual actionable infinite result.");
+            GreedLastInfiniteRunRecord restored = core.CreateInfiniteRunRecord();
+            Require(restored.EndReason == GreedLastInfiniteEndReason.HealthDepleted,
+                "The recovered run must keep the original natural termination reason.");
+            SameRecord(From(restored), prior.record);
+            RequireInfiniteResultSummary(restored, expectedBestStatus);
+
+            var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+            Require(VisibleText(Read<Text>(ui, "pcRunResultTitle")) == "무한 런 결과"
+                && VisibleText(Read<Text>(ui, "pcRunResultScore")).StartsWith(restored.Score.ToString("N0") + "점", StringComparison.Ordinal),
+                "The visible recovered result must retain its title and frozen score.");
+            result.recoveredInfiniteResultObserved = true;
+
+            int settlements = Count("infiniteRunCount");
+            int growth = Count("growthPoints");
+            int[] uses = Uses();
+            Require(uses.SequenceEqual(prior.uses) && EmptySlots(),
+                "Recovering the result must not refund the last use or restore an empty slot.");
+            var retry = Read<Button>(ui, "infiniteRetryButton");
+            Require(!retry.IsInteractable(), "A recovered final-use result must keep same-setup retry disabled.");
+            Call(app, "RequestInfiniteRetry");
+            Require(core.IsStoppedInfiniteRun, "A blocked retry must leave the recovered result open.");
+
+            var lobby = Read<Button>(ui, "returnLobbyButton");
+            Require(lobby.isActiveAndEnabled && lobby.IsInteractable(), "The recovered result must offer a working lobby action.");
+            lobby.onClick.Invoke();
+            yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady);
+            Require(Count("infiniteRunCount") == settlements && Count("growthPoints") == growth && Uses().SequenceEqual(uses),
+                "Dismissing the recovered result must not settle it again or change any slot use.");
+            result.recoveredInfiniteResultDismissed = true;
+        }
+
         private IEnumerator VerifyPcRunReview(string frame, List<Frame> frames, string expectedReview)
         {
             var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
@@ -3472,8 +3526,11 @@ namespace GreedLast.PlayerChecks
             SameRecord(From(Read<GreedLastInfiniteRunRecord>(backend, "bestInfiniteRunRecord")), prior.firstSameSetupRecord);
             SameRecord(From(Read<GreedLastInfiniteRunRecord>(backend, "lastInfiniteRunRecord")), prior.record);
             if (phase == "same-setup-verify-again")
-                Require(Previous("same-setup-verify").growthPoints == Count("growthPoints"),
-                    "Closing a restored lobby must not duplicate either reward.");
+            {
+                Result verified = Previous("same-setup-verify");
+                Require(verified.recoveredInfiniteResultDismissed && verified.growthPoints == Count("growthPoints"),
+                    "Booting after the restored result was dismissed must not duplicate either reward.");
+            }
         }
 
         private static void RequireReviewProfile(string profile, string goal, string outcome)

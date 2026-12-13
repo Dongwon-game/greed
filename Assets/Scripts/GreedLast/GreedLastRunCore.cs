@@ -1027,6 +1027,7 @@ namespace GreedLast
         private bool devInvincible;
         private bool infiniteMode;
         private bool infiniteAbandoned;
+        private GreedLastInfiniteRunRecord restoredInfiniteResult;
         private bool refillRunMode;
         private bool practiceMode;
         private bool infiniteThreatBreatherPatternPending;
@@ -1133,6 +1134,7 @@ namespace GreedLast
         private void ResetRunStats()
         {
             infiniteAbandoned = false;
+            restoredInfiniteResult = GreedLastInfiniteRunRecord.Empty;
             maxCombo = 0;
             precisionStreak = 0;
             maxPrecisionStreak = 0;
@@ -1431,45 +1433,9 @@ namespace GreedLast
 
         public void EnterInfiniteRun(GreedLastRunRecord loadoutRecord, string openingContext)
         {
-            score = 0;
-            combo = 0;
-            ResetRunVitals();
-            ResetRunStats();
-            RegisterInitialFocusState();
-            distance = 0f;
-            currentPattern = GreedLastPatternModel.Empty;
-            lastJudgedPattern = GreedLastPatternModel.Empty;
-            activePattern = false;
-            devNextPatternOverride = GreedLastPatternModel.Empty;
-            inputConsumed = false;
-            stopped = false;
-            paused = false;
-            resumeCountdownActive = false;
-            startCountdownActive = false;
-            autoFlowBeforePause = false;
-            autoFlow = false;
-            staggerUntil = 0f;
             float now = Time.realtimeSinceStartup;
-            nextPatternAt = 0f;
-            lastTickAt = now;
-            chapterIndex = 1;
-            chapterProgress = 0;
-            coreRetrieved = true;
-            escapeSucceeded = false;
-            saveEligible = false;
-            infiniteMode = true;
-            refillRunMode = false;
-            practiceMode = false;
-            ClearChoices();
-            phase = GreedLastRunPhase.RunPlaying;
-            choiceKind = GreedLastChoiceKind.None;
-            choicePrompt = string.Empty;
-            choiceLeft = string.Empty;
-            choiceCenter = string.Empty;
-            choiceRight = string.Empty;
-            ignoreReason = string.Empty;
-            missReason = string.Empty;
-            lastResult = GreedLastJudgementResult.None;
+            ResetInfiniteRunState(now);
+            RegisterInitialFocusState();
             string loadoutName = loadoutRecord.IsValid && !string.IsNullOrEmpty(loadoutRecord.LoadoutName)
                 ? loadoutRecord.LoadoutName
                 : "저장 조합 없음";
@@ -1499,8 +1465,81 @@ namespace GreedLast
             Publish();
         }
 
+        internal void RestoreInfiniteResult(GreedLastInfiniteRunRecord record, int health)
+        {
+            if (!record.IsValid) return;
+
+            float now = Time.realtimeSinceStartup;
+            ResetInfiniteRunState(now);
+            StopInfiniteRun();
+            // Keep the original record and review data across later snapshot publications.
+            restoredInfiniteResult = record;
+            score = record.Score;
+            this.health = Mathf.Max(0, health);
+            maxHealthThisRun = Mathf.Max(maxHealthThisRun, this.health);
+            focus = 0;
+            focusStateRemainingSeconds = 0f;
+            distance = record.Distance;
+            infiniteSectionsCleared = record.SectionsCleared;
+            maxInfiniteThreatLevel = record.MaxThreatLevel;
+            activeInfiniteLoadoutName = record.LoadoutName;
+            activeInfiniteLoadoutProfile = string.Empty;
+            activeInfiniteLoadoutDisplayProfile = record.LoadoutProfile;
+            reviewTargetText = string.Empty;
+            successCount = record.SuccessCount;
+            goodCount = record.GoodCount;
+            missCount = record.MissCount;
+            maxCombo = record.MaxCombo;
+            missReason = record.MissReason;
+            infiniteAbandoned = record.EndReason == GreedLastInfiniteEndReason.Abandoned;
+            judgementText = "저장된 무한 런 결과";
+            Publish(now);
+        }
+
+        private void ResetInfiniteRunState(float now)
+        {
+            score = 0;
+            combo = 0;
+            ResetRunVitals();
+            ResetRunStats();
+            distance = 0f;
+            currentPattern = GreedLastPatternModel.Empty;
+            lastJudgedPattern = GreedLastPatternModel.Empty;
+            activePattern = false;
+            devNextPatternOverride = GreedLastPatternModel.Empty;
+            inputConsumed = false;
+            stopped = false;
+            paused = false;
+            resumeCountdownActive = false;
+            startCountdownActive = false;
+            autoFlowBeforePause = false;
+            autoFlow = false;
+            staggerUntil = 0f;
+            nextPatternAt = 0f;
+            lastTickAt = now;
+            chapterIndex = 1;
+            chapterProgress = 0;
+            coreRetrieved = true;
+            escapeSucceeded = false;
+            saveEligible = false;
+            infiniteMode = true;
+            refillRunMode = false;
+            practiceMode = false;
+            ClearChoices();
+            phase = GreedLastRunPhase.RunPlaying;
+            choiceKind = GreedLastChoiceKind.None;
+            choicePrompt = string.Empty;
+            choiceLeft = string.Empty;
+            choiceCenter = string.Empty;
+            choiceRight = string.Empty;
+            ignoreReason = string.Empty;
+            missReason = string.Empty;
+            lastResult = GreedLastJudgementResult.None;
+        }
+
         public void Exit()
         {
+            restoredInfiniteResult = GreedLastInfiniteRunRecord.Empty;
             currentPattern = GreedLastPatternModel.Empty;
             lastJudgedPattern = GreedLastPatternModel.Empty;
             activePattern = false;
@@ -1683,6 +1722,8 @@ namespace GreedLast
 
         public GreedLastInfiniteRunRecord CreateInfiniteRunRecord()
         {
+            if (restoredInfiniteResult.IsValid) return restoredInfiniteResult;
+
             // Loadout score is granted before play; movement or judgements establish an attempt.
             bool hasRunStarted = infiniteMode
                 && HasRecordableInfiniteProgress(distance, successCount, goodCount, missCount);
@@ -7231,6 +7272,8 @@ namespace GreedLast
 
         private string GetPublishedTimingProfileText(bool reuse)
         {
+            if (restoredInfiniteResult.IsValid) return restoredInfiniteResult.TimingProfile;
+
             // Passive Tick only changes the displayed focus duration; commands rebuild all counters.
             if (reuse && cachedTimingProfileText != null
                 && cachedTimingProfileFocusSeconds == focusStateActiveSeconds)

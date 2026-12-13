@@ -417,6 +417,17 @@ namespace GreedLast
         private GreedLastInfiniteRunRecord bestInfiniteRunRecord = GreedLastInfiniteRunRecord.Empty;
         private GreedLastInfiniteRunRecord previousBestBeforeLastInfiniteRun = GreedLastInfiniteRunRecord.Empty;
         private bool lastInfiniteRunWasNewBest;
+        internal sealed class InfiniteRecovery
+        {
+            internal GreedLastInfiniteRunRecord Result;
+            internal int Health;
+            internal bool Settled;
+            internal bool RetryCommitted;
+            internal (int Slot, GreedLastRunRecord Record, string Gift, string Relic, string ReviewContext)? Setup;
+        }
+
+        internal InfiniteRecovery PendingInfiniteRecovery { get; private set; }
+
         private readonly GreedLastInfiniteRunRecord[] infiniteRunRankings = new GreedLastInfiniteRunRecord[InfiniteRankingCount];
         private int lastConsumedSaveSlotIndex = -1;
         private string lastConsumedSaveSlotName = string.Empty;
@@ -1503,7 +1514,29 @@ namespace GreedLast
 
             selectedSaveSlotIndex = slot;
             // The exact slot has already passed the usability check and cannot fall through to an automatic replacement.
-            return TryConsumeSelectedSaveLoadout(out _, out detail, out _, preparationGift, preparationRelic);
+            InfiniteRecovery previous = PendingInfiniteRecovery;
+            if (previous?.Setup is { } setup && setup.Slot == slot && setup.Record.Equals(expected)
+                && setup.Gift == preparationGift && setup.Relic == preparationRelic)
+                PendingInfiniteRecovery = new InfiniteRecovery { RetryCommitted = true, Setup = setup };
+            if (TryConsumeSelectedSaveLoadout(out _, out detail, out _, preparationGift, preparationRelic))
+                return true;
+            PendingInfiniteRecovery = previous;
+            return false;
+        }
+
+        internal void PreserveInfiniteResult(GreedLastInfiniteRunRecord result, int health,
+            (int Slot, GreedLastRunRecord Record, string Gift, string Relic, string ReviewContext)? setup)
+        {
+            if (!result.IsValid || PendingInfiniteRecovery is { RetryCommitted: false }) return;
+            PendingInfiniteRecovery = new InfiniteRecovery { Result = result, Health = health, Setup = setup };
+            SavePersistedData();
+        }
+
+        internal void ClearInfiniteRecovery()
+        {
+            if (PendingInfiniteRecovery == null) return;
+            PendingInfiniteRecovery = null;
+            SavePersistedData();
         }
 
         private static GreedLastRunRecord BuildInfinitePreviewLoadout(
@@ -1558,6 +1591,13 @@ namespace GreedLast
             if (!record.IsValid)
             {
                 return false;
+            }
+
+            if (PendingInfiniteRecovery is { RetryCommitted: false } recovery
+                && IsSameInfiniteRecord(recovery.Result, record))
+            {
+                if (recovery.Settled) return true;
+                recovery.Settled = true;
             }
 
             lastInfiniteRunRecord = record;
@@ -10231,6 +10271,7 @@ namespace GreedLast
                 && IsSameRunRecord(lastRunRecord, bestRunRecord);
             lastInfiniteRunRecord = FromData(data.lastInfiniteRunRecord);
             bestInfiniteRunRecord = FromData(data.bestInfiniteRunRecord);
+            PendingInfiniteRecovery = FromData(data.pendingInfiniteRecovery);
             previousBestBeforeLastInfiniteRun = FromData(data.previousBestBeforeLastInfiniteRun);
             lastInfiniteRunWasNewBest = data.lastInfiniteRunWasNewBest
                 && lastInfiniteRunRecord.IsValid
@@ -10438,6 +10479,7 @@ namespace GreedLast
                 saveLoadoutRenameSteps = new int[SaveSlotCount],
                 lastInfiniteRunRecord = ToData(lastInfiniteRunRecord),
                 bestInfiniteRunRecord = ToData(bestInfiniteRunRecord),
+                pendingInfiniteRecovery = ToData(PendingInfiniteRecovery),
                 previousBestBeforeLastInfiniteRun = ToData(previousBestBeforeLastInfiniteRun),
                 lastInfiniteRunWasNewBest = lastInfiniteRunWasNewBest,
                 infiniteRunRankings = new InfiniteRecordSaveData[InfiniteRankingCount],
@@ -10642,6 +10684,56 @@ namespace GreedLast
                 data.endReason);
         }
 
+        private static InfiniteRecoverySaveData ToData(InfiniteRecovery recovery)
+        {
+            if (recovery == null) return null;
+            var setup = recovery.Setup;
+            return new InfiniteRecoverySaveData
+            {
+                result = ToData(recovery.Result),
+                health = recovery.Health,
+                settled = recovery.Settled,
+                retryCommitted = recovery.RetryCommitted,
+                slot = setup?.Slot ?? -1,
+                loadout = setup.HasValue ? ToData(setup.Value.Record) : null,
+                gift = setup?.Gift,
+                relic = setup?.Relic,
+                reviewContext = setup?.ReviewContext,
+            };
+        }
+
+        private static InfiniteRecovery FromData(InfiniteRecoverySaveData data)
+        {
+            if (data == null) return null;
+            GreedLastInfiniteRunRecord result = FromData(data.result);
+            GreedLastRunRecord loadout = FromData(data.loadout);
+            bool hasSetup = loadout.IsValid && data.slot >= 0 && data.slot < SaveSlotCount
+                && !string.IsNullOrEmpty(data.gift) && !string.IsNullOrEmpty(data.relic);
+            if (data.retryCommitted ? !hasSetup : !result.IsValid) return null;
+            return new InfiniteRecovery
+            {
+                Result = result,
+                Health = Mathf.Max(0, data.health),
+                Settled = data.settled,
+                RetryCommitted = data.retryCommitted,
+                Setup = hasSetup ? (data.slot, loadout, data.gift, data.relic, data.reviewContext ?? string.Empty) : null,
+            };
+        }
+
+        [Serializable]
+        private sealed class InfiniteRecoverySaveData
+        {
+            public InfiniteRecordSaveData result;
+            public int health;
+            public bool settled;
+            public bool retryCommitted;
+            public int slot;
+            public RunRecordSaveData loadout;
+            public string gift;
+            public string relic;
+            public string reviewContext;
+        }
+
         [Serializable]
         private sealed class BackendSaveData
         {
@@ -10668,6 +10760,7 @@ namespace GreedLast
             public int[] saveLoadoutRenameSteps;
             public InfiniteRecordSaveData lastInfiniteRunRecord;
             public InfiniteRecordSaveData bestInfiniteRunRecord;
+            public InfiniteRecoverySaveData pendingInfiniteRecovery;
             public InfiniteRecordSaveData previousBestBeforeLastInfiniteRun;
             public bool lastInfiniteRunWasNewBest;
             public InfiniteRecordSaveData[] infiniteRunRankings;
@@ -11488,6 +11581,16 @@ namespace GreedLast
             if (!snapshot.ForkApproachActive) forkSteeringInputReceived = false;
             latestAppRunSnapshot = snapshot;
             hasLatestAppRunSnapshot = true;
+            if (CanRecoverInfiniteFlow && stateMachine.CurrentState == GreedLastScreenState.InfiniteRun
+                && snapshot.InfiniteMode)
+            {
+                if (snapshot.Stopped)
+                    backend.PreserveInfiniteResult(runCore.CreateInfiniteRunRecord(), snapshot.Health, infiniteRetrySetup);
+                else if (backend.PendingInfiniteRecovery is { RetryCommitted: true }
+                    && GreedLastRunCore.HasRecordableInfiniteProgress(
+                        snapshot.Distance, snapshot.SuccessCount, snapshot.GoodCount, snapshot.MissCount))
+                    backend.ClearInfiniteRecovery();
+            }
             // Abandonment settles before the result appears, while keeping the current retry setup.
             if (snapshot.InfiniteAbandoned && !runResultRegistered && RegisterInfiniteRunOnce(runCore.CreateInfiniteRunRecord()))
                 preferredRecordBoardPageIndex = 2;
@@ -13342,10 +13445,40 @@ namespace GreedLast
             {
                 stateMachine.SetLobbySyncWarning(snapshot);
             }
-            else
+            else if (!TryRestoreInfiniteFlow())
             {
                 stateMachine.SetLobbyReady(snapshot);
             }
+        }
+
+        private static bool CanRecoverInfiniteFlow
+            => Application.platform is RuntimePlatform.WindowsEditor or RuntimePlatform.WindowsPlayer;
+
+        private bool TryRestoreInfiniteFlow()
+        {
+            if (!CanRecoverInfiniteFlow || backend.PendingInfiniteRecovery is not { } pending) return false;
+            var setup = pending.Setup;
+            if (setup is { } saved && (Array.IndexOf(InfinitePreparationGifts, saved.Gift) < 0
+                || Array.IndexOf(InfinitePreparationRelics, saved.Relic) < 0))
+                setup = null;
+            if (pending.RetryCommitted)
+            {
+                if (setup is not { } retry)
+                {
+                    backend.ClearInfiniteRecovery();
+                    return false;
+                }
+                EnterConfirmedInfiniteRun(retry.Record, retry.Gift, retry.Relic, retry.ReviewContext,
+                    "진행이 중단된 무한 런 재도전\n사용 확정된 조합으로 출발합니다.", retry.Slot);
+                return true;
+            }
+
+            if (!pending.Result.IsValid) return false;
+            infiniteRetrySetup = setup;
+            runResultRegistered = pending.Settled;
+            stateMachine.SetInfiniteRun("직전 무한 런 결과를 불러왔습니다.");
+            runCore.RestoreInfiniteResult(pending.Result, pending.Health);
+            return true;
         }
 
         private void RequestRetrySync()
@@ -13722,10 +13855,11 @@ namespace GreedLast
         }
 
         private void EnterConfirmedInfiniteRun(GreedLastRunRecord selectedLoadout, string gift, string relic,
-            string reviewContext, string runDetail)
+            string reviewContext, string runDetail, int restoredSlot = -1)
         {
             GreedLastRunRecord preparedLoadout = GreedLastRunCore.CreatePreparedInfiniteLoadout(selectedLoadout, gift, relic);
-            infiniteRetrySetup = (backend.LastConsumedSaveSlotIndex, selectedLoadout, gift, relic, reviewContext);
+            int usedSlot = restoredSlot >= 0 ? restoredSlot : backend.LastConsumedSaveSlotIndex;
+            infiniteRetrySetup = (usedSlot, selectedLoadout, gift, relic, reviewContext);
             runDetail += "\n시작 정비: " + gift + " / " + relic;
             stateMachine.SetInfiniteRun(runDetail);
             activeNormalRunWasRefill = false;
@@ -14151,6 +14285,7 @@ namespace GreedLast
                         preferredRecordBoardPageIndex = 2;
                     }
 
+                    backend.ClearInfiniteRecovery();
                     runCore.Exit();
                     string detail = registered
                         ? backend.BuildInfiniteRunSavedPrepMessage(record)
@@ -15282,6 +15417,7 @@ namespace GreedLast
                 string message = registered
                     ? backend.BuildInfiniteRunResultMessage(record)
                     : backend.BuildInfiniteRunNoRecordMessage();
+                backend.ClearInfiniteRecovery();
                 ReturnToLobby(message);
                 return;
             }

@@ -367,6 +367,7 @@ namespace GreedLast.Editor
                 VerifyInfiniteRetryReview(app, ui, backend, state, core, () => run);
                 VerifyInfiniteRetryReviewBranches(app, ui, backend, state, core, () => run);
                 VerifyInfinitePreparationResultContinuity(app, ui, backend, state, core, () => run);
+                VerifyInfiniteRestartRecovery(app, ui, backend, state, core, () => run);
                 VerifyInfiniteCountdownAbandonment(app, ui, backend, state, core, () => run);
                 VerifyClearQuitCandidate(app, ui, backend, state, core, () => run);
                 VerifyBackgroundResults(app, ui, backend, state, core, () => run);
@@ -1295,6 +1296,60 @@ namespace GreedLast.Editor
                 Write(app, "backend", originalBackend);
                 Method(app, "ApplyGrowthToRunCore").Invoke(app, null);
                 state.SetLobbyReady(originalBackend.LoadLobby());
+            }
+        }
+
+        private static void VerifyInfiniteRestartRecovery(GreedLastApp app, GreedLastRuntimeUi ui,
+            GreedLastMockBackend originalBackend, GreedLastStateMachine state, GreedLastRunCore core,
+            Func<GreedLastRunSnapshot> latest)
+        {
+            if (Application.platform != RuntimePlatform.WindowsEditor) return;
+            string key = GreedLastMockBackend.PersistenceTestKeyPrefix + "infinite-recovery-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                var backend = GreedLastMockBackend.CreatePersistenceTestBackendForEditor(key);
+                backend.AddSampleSaveLoadoutForTest(out _);
+                backend.SelectSaveLoadoutSlot(0);
+                Require(backend.TryConsumeSelectedSaveLoadout(out GreedLastRunRecord loadout, out _, out _),
+                    "Recovery must start from an actual paid attempt with a usable last retry.");
+                var frozen = new GreedLastInfiniteRunRecord(true, 276, 18.75f, 1, 2, loadout.LoadoutName,
+                    "생존 방향", 2, 1, 4, 4, "no_input", "복기 원본", GreedLastInfiniteEndReason.HealthDepleted);
+                backend.PreserveInfiniteResult(frozen, 0, (0, loadout, "생존 축", "황금 박동", "복기 준비"));
+                backend = GreedLastMockBackend.CreatePersistenceTestBackendForEditor(key);
+                Write(app, "backend", backend);
+                state.SetLobbyReady(backend.LoadLobby());
+                Require((bool)Method(app, "TryRestoreInfiniteFlow").Invoke(app, null)
+                    && latest().Stopped && latest().InfiniteMode && core.CreateInfiniteRunRecord().Equals(frozen)
+                    && Read<int>(backend, "infiniteRunCount") == 0 && Read<int[]>(backend, "saveLoadoutUsesRemaining")[0] == 1,
+                    "An interrupted result must reopen verbatim, without settling or spending a use.");
+                Click(ui, "infiniteRetryButton");
+                int growth = Read<int>(backend, "growthPoints");
+                Require(latest().StartCountdownActive && Read<int>(backend, "infiniteRunCount") == 1
+                    && Read<int[]>(backend, "saveLoadoutUsesRemaining")[0] == 0
+                    && backend.PendingInfiniteRecovery.RetryCommitted,
+                    "Retry must mark the new start in the same durable change as the final use.");
+                backend = GreedLastMockBackend.CreatePersistenceTestBackendForEditor(key);
+                Write(app, "backend", backend);
+                core.Exit();
+                state.SetLobbyReady(backend.LoadLobby());
+                Require((bool)Method(app, "TryRestoreInfiniteFlow").Invoke(app, null)
+                    && latest().StartCountdownActive && state.CurrentDetail.Contains("생존 축 / 황금 박동", StringComparison.Ordinal)
+                    && Read<int>(backend, "infiniteRunCount") == 1 && Read<int>(backend, "growthPoints") == growth
+                    && Read<int[]>(backend, "saveLoadoutUsesRemaining")[0] == 0,
+                    "Reopening a committed retry must restore the new countdown without a second cost or reward.");
+                Method(app, "RequestReturnToLobby").Invoke(app, null);
+                var afterExit = GreedLastMockBackend.CreatePersistenceTestBackendForEditor(key);
+                Require(afterExit.PendingInfiniteRecovery == null && Read<int>(afterExit, "infiniteRunCount") == 1,
+                    "Explicit lobby departure during the recovered countdown must dismiss recovery without a record.");
+                Debug.Log("Greed infinite interruption recovery passed: exact frozen result, atomic last use, restored paid countdown and explicit dismissal.");
+            }
+            finally
+            {
+                core.Exit();
+                Write(app, "backend", originalBackend);
+                state.SetLobbyReady(originalBackend.LoadLobby());
+                PlayerPrefs.DeleteKey(key);
+                PlayerPrefs.Save();
             }
         }
 
