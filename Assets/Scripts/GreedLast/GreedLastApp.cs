@@ -2112,6 +2112,7 @@ namespace GreedLast
             {
                 GreedLastInfiniteEndReason.HealthDepleted => "체력 소진",
                 GreedLastInfiniteEndReason.Abandoned => "플레이어 포기",
+                GreedLastInfiniteEndReason.SettledToLobby => "정산 후 로비",
                 _ => string.Empty,
             };
 
@@ -11254,6 +11255,7 @@ namespace GreedLast
         private float lastGrowthUpgradeAt;
         private GreedLastRunChannel lastRunLaneInputChannel;
         private float lastRunAnyLaneInputAt;
+        private float lastFreeJumpAt;
         private float lastRunLaneInputAt;
         private float runEntryLaneInputBlockUntil;
         private float runChoiceInputBlockUntil;
@@ -11524,7 +11526,12 @@ namespace GreedLast
         private (string Body, string PracticeName) BuildPcCurrentRunReview()
         {
             if (runCore.IsStoppedInfiniteRun)
-                return (backend.BuildPcRunReview(runCore.CreateInfiniteRunRecord()), string.Empty);
+            {
+                string review = backend.BuildPcRunReview(runCore.CreateInfiniteRunRecord());
+                if (infiniteRetrySetup is { } setup && !string.IsNullOrEmpty(setup.Gift) && !string.IsNullOrEmpty(setup.Relic))
+                    review += "\n시작 정비 · " + setup.Gift + " / " + setup.Relic;
+                return (review, string.Empty);
+            }
             if (runCore.CanExitAfterClear)
                 return (backend.BuildPcRunReview(runCore.CreateRunRecord()), string.Empty);
 
@@ -14428,14 +14435,15 @@ namespace GreedLast
                     return;
                 }
 
-                if (ShouldBlockRapidRunLaneInput(channel, now))
+                bool freeJump = upArrow && (!latestAppRunSnapshot.ActivePattern || !latestAppRunSnapshot.Pattern.IsValid
+                    || latestAppRunSnapshot.Pattern.ResponseChannel != GreedLastRunChannel.Center);
+                if (ShouldBlockRapidRunLaneInput(channel, now, freeJump))
                 {
                     return;
                 }
 
                 runtimeUi.RecordLaneInput(channel);
-                if (upArrow && (!latestAppRunSnapshot.ActivePattern || !latestAppRunSnapshot.Pattern.IsValid
-                    || latestAppRunSnapshot.Pattern.ResponseChannel != GreedLastRunChannel.Center))
+                if (freeJump)
                 {
                     runtimeUi.RecordRunnerFreeJump();
                     return;
@@ -14478,7 +14486,7 @@ namespace GreedLast
             return Mathf.Max(currentInputBlockUntil, now + RunChoiceTransitionInputBlockSeconds);
         }
 
-        private bool ShouldBlockRapidRunLaneInput(GreedLastRunChannel channel, float now)
+        private bool ShouldBlockRapidRunLaneInput(GreedLastRunChannel channel, float now, bool freeJump)
         {
             if (ShouldBlockRapidRunLaneInputFromValues(
                 channel,
@@ -14490,6 +14498,13 @@ namespace GreedLast
                 return true;
             }
 
+            // A preview has no judgement. Debounce the animation without suppressing the next real dodge.
+            if (freeJump)
+            {
+                if (lastFreeJumpAt > 0f && now - lastFreeJumpAt < RunLaneInputRepeatBlockSeconds) return true;
+                lastFreeJumpAt = now;
+                return false;
+            }
             lastRunAnyLaneInputAt = now;
             lastRunLaneInputChannel = channel;
             lastRunLaneInputAt = now;
@@ -14523,6 +14538,7 @@ namespace GreedLast
         {
             lastRunLaneInputChannel = GreedLastRunChannel.None;
             lastRunAnyLaneInputAt = 0f;
+            lastFreeJumpAt = 0f;
             lastRunLaneInputAt = 0f;
         }
 
@@ -15428,7 +15444,7 @@ namespace GreedLast
 
             if (stateMachine.CurrentState == GreedLastScreenState.InfiniteRun)
             {
-                GreedLastInfiniteRunRecord record = runCore.CreateInfiniteRunRecord();
+                GreedLastInfiniteRunRecord record = runCore.CreateInfiniteLobbyRecord();
                 bool registered = RegisterInfiniteRunOnce(record);
                 if (registered)
                 {
@@ -20735,8 +20751,8 @@ namespace GreedLast
                     && !snapshot.Paused && !snapshot.CountdownActive;
                 bool useUpperPcProgress = compact && !Application.isMobilePlatform
                     && (snapshot.InfiniteMode || normalCourseLive);
-                bool dockPcProgress = (useUpperPcProgress || compact && IsWindowsDesktop && snapshot.PracticeMode && snapshot.ActivePattern)
-                    && !snapshot.ChoiceActive && !snapshot.Paused && !snapshot.CountdownActive
+                bool dockPcProgress = compact && (IsWindowsDesktop || useUpperPcProgress && !snapshot.CountdownActive)
+                    && !snapshot.ChoiceActive && !snapshot.Paused
                     && runCorridorImage != null && runCorridorImage.enabled;
                 float progressAnchorY = showChoiceControls ? 0.71f : compact ? 0.69f : 0.715f;
                 if (useUpperPcProgress) progressAnchorY = snapshot.InfiniteMode ? 0.82f : 0.805f;
@@ -25829,7 +25845,9 @@ namespace GreedLast
 
             if (snapshot.PracticeMode)
             {
-                bool projectedPcLesson = IsWindowsDesktop && IsProjectedWorldTrap(snapshot);
+                bool projectedPcLesson = IsWindowsDesktop && UsePlayerRunControls
+                    && runCorridorImage != null && runCorridorImage.enabled && runCorridor != null
+                    && (!snapshot.ActivePattern || IsProjectedWorldTrap(snapshot));
                 titleText.text = snapshot.Stopped
                     ? snapshot.Phase == GreedLastRunPhase.ClearResolving
                         ? BuildPracticeCompletionTitle(snapshot) : "기초연습 중단"
@@ -50338,6 +50356,8 @@ namespace GreedLast
             GreedLastPatternModel pattern, bool devToolsEnabled, bool rotationTiltAvailable, bool isMobilePlatform)
         {
             // Keyboard lane inputs work in PC release builds. Q/E remain development-only.
+            if (!isMobilePlatform && pattern.ResponseChannel == GreedLastRunChannel.Center)
+                return "S/↑/↓";
             return !isMobilePlatform && !devToolsEnabled
                 ? BuildRunChannelInputHintForMode(pattern.ResponseChannel, true)
                 : BuildActiveActionCueInputHintForCapabilities(pattern, devToolsEnabled, rotationTiltAvailable);
@@ -50707,7 +50727,7 @@ namespace GreedLast
             }
 
             Color32 goodGuide = brighterGoodGuide ? new Color32(158, 205, 222, 245) : new Color32(105, 168, 190, 245);
-            if (ShouldWaitForCalibratedInput(snapshot))
+            if (!brighterGoodGuide && ShouldWaitForCalibratedInput(snapshot))
             {
                 return goodGuide;
             }

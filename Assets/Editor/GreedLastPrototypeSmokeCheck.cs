@@ -11329,7 +11329,9 @@ namespace GreedLast.Editor
                 string cue = InvokeRuntimeUiLabel("BuildCompactActiveActionCueText", run, true, false);
                 string pcCue = InvokeRuntimeUiLabel("BuildCompactActiveActionCueTextForPlatform", run, false, false, false);
                 string pcHint = InvokeRuntimeUiLabel("BuildActiveActionCueInputHintForPlatform", run.Pattern, false, false, false);
-                Require(pcHint == InvokeRuntimeUiLabel("BuildRunChannelInputHintForMode", run.Pattern.ResponseChannel, true)
+                string expectedPcHint = run.Pattern.ResponseChannel == GreedLastRunChannel.Center
+                    ? "S/↑/↓" : InvokeRuntimeUiLabel("BuildRunChannelInputHintForMode", run.Pattern.ResponseChannel, true);
+                Require(pcHint == expectedPcHint
                     && !pcCue.Contains("탭", StringComparison.Ordinal)
                     && !pcCue.Contains("기울임", StringComparison.Ordinal)
                     && !pcCue.Contains("Q/", StringComparison.Ordinal)

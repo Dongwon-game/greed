@@ -236,6 +236,7 @@ namespace GreedLast
         Unknown = 0,
         HealthDepleted = 1,
         Abandoned = 2,
+        SettledToLobby = 3,
     }
 
     public readonly struct GreedLastInfiniteRunRecord
@@ -1721,6 +1722,12 @@ namespace GreedLast
         }
 
         public GreedLastInfiniteRunRecord CreateInfiniteRunRecord()
+            => BuildInfiniteRunRecord(false);
+
+        internal GreedLastInfiniteRunRecord CreateInfiniteLobbyRecord()
+            => BuildInfiniteRunRecord(true);
+
+        private GreedLastInfiniteRunRecord BuildInfiniteRunRecord(bool leavingForLobby)
         {
             if (restoredInfiniteResult.IsValid) return restoredInfiniteResult;
 
@@ -1735,6 +1742,7 @@ namespace GreedLast
             GreedLastInfiniteEndReason endReason = GreedLastInfiniteEndReason.Unknown;
             if (stopped && infiniteAbandoned) endReason = GreedLastInfiniteEndReason.Abandoned;
             else if (stopped && health <= 0) endReason = GreedLastInfiniteEndReason.HealthDepleted;
+            else if (!stopped && leavingForLobby) endReason = GreedLastInfiniteEndReason.SettledToLobby;
             return new GreedLastInfiniteRunRecord(
                 true,
                 score,

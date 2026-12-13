@@ -748,6 +748,9 @@ namespace GreedLast.PlayerChecks
                 float feedbackLineEndsAt = Read<float>(waitingUi, "judgementLinePulseUntil");
                 yield return WaitFor(() => Time.unscaledTime >= feedbackLineEndsAt && !RunState().ActivePattern
                     && VisibleText(waitingGuide) == "다음 함정 대기");
+                RectTransform practiceProgress = Read<GameObject>(waitingUi, "runProgressRoot").GetComponent<RectTransform>();
+                Require(practiceProgress.anchorMin.x > 0.8f && VisibleText(Read<Text>(waitingUi, "titleText")) == "기초연습",
+                    "Between practice traps, keep progress beside the runner and retire the previous instruction.");
                 yield return CaptureFrame("practice-between-traps", frames, settleSeconds: 0f);
                 yield return DriveCourse(untilAvoidance: GreedLastAvoidanceType.Slide);
                 Require(RunState().ActivePattern && RunState().Pattern.Channel == GreedLastRunChannel.Center

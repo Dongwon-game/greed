@@ -546,6 +546,7 @@ namespace GreedLast.Editor
                 (0.21f, -0.10f, "지금 입력", GreedLastJudgementResult.Success),
                 (0f, -0.20f, "입력 대기", GreedLastJudgementResult.Good),
                 (0.41f, -0.10f, "Good 가능", GreedLastJudgementResult.Good),
+                (0.26f, -0.20f, "지금 입력", GreedLastJudgementResult.Success),
             })
             {
                 var core = new GreedLastRunCore();
@@ -554,13 +555,25 @@ namespace GreedLast.Editor
                 core.RestartPractice(16f);
                 core.Tick(18f);
                 typeof(GreedLastRunCore).GetField("inputTimingOffsetSeconds", fields).SetValue(core, offset);
-                typeof(GreedLastRunCore).GetField("devNextPatternOverride", fields).SetValue(core, clutch);
+                bool narrow = rawDelta == 0.26f;
+                var pattern = narrow
+                    ? new GreedLastPatternModel("narrow_clutch", GreedLastRunChannel.Center, GreedLastTimingType.Clutch,
+                        "정면 압박문", 0.55f, 1.28f, 0.08f, 0.24f, 1.72f, GreedLastAvoidanceType.Slide)
+                    : clutch;
+                typeof(GreedLastRunCore).GetField("devNextPatternOverride", fields).SetValue(core, pattern);
                 core.RequestNextPattern(19f);
                 float inputAt = 19f + run.Pattern.CoreSeconds + rawDelta;
                 core.Tick(inputAt);
                 Require(run.ActivePattern && Mathf.Abs(run.CoreDeltaSeconds - rawDelta) < 0.001f
                     && Label("BuildProjectedTimingGuide", run) == "클러치 · " + guide,
                     "Projected PC guidance must reflect the calibrated input window at raw delta " + rawDelta + ".");
+                if (narrow)
+                {
+                    Color32 pcColor = (Color32)typeof(GreedLastRuntimeUi).GetMethod("BuildTimingGuideColor",
+                        BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { run, true });
+                    Require(pcColor.r == 255 && pcColor.g == 238 && pcColor.b == 181,
+                        "The projected cue must use the exact color when calibration brings a late input into the narrow exact window.");
+                }
                 core.HandleInput(run.Pattern.ResponseChannel, inputAt);
                 Require(run.LastResult == expected, "The actual result must agree with the calibrated guide.");
             }

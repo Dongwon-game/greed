@@ -367,6 +367,7 @@ namespace GreedLast.Editor
                 VerifyInfiniteRetryReview(app, ui, backend, state, core, () => run);
                 VerifyInfiniteRetryReviewBranches(app, ui, backend, state, core, () => run);
                 VerifyInfinitePreparationResultContinuity(app, ui, backend, state, core, () => run);
+                VerifyPreviewInputGuard(app);
                 VerifyInfiniteRestartRecovery(app, ui, backend, state, core, () => run);
                 VerifyInfiniteCountdownAbandonment(app, ui, backend, state, core, () => run);
                 VerifyClearQuitCandidate(app, ui, backend, state, core, () => run);
@@ -1299,6 +1300,26 @@ namespace GreedLast.Editor
             }
         }
 
+        private static void VerifyPreviewInputGuard(GreedLastApp app)
+        {
+            MethodInfo reset = Method(app, "ResetRunLaneInputGuard");
+            MethodInfo guard = Method(app, "ShouldBlockRapidRunLaneInput");
+            bool Blocked(GreedLastRunChannel channel, float at, bool preview)
+                => (bool)guard.Invoke(app, new object[] { channel, at, preview });
+            foreach (var side in new[] { GreedLastRunChannel.Left, GreedLastRunChannel.Right })
+            {
+                reset.Invoke(app, null);
+                Require(!Blocked(GreedLastRunChannel.Center, 10f, true)
+                    && Blocked(GreedLastRunChannel.Center, 10.008f, true)
+                    && !Blocked(side, 10.017f, false)
+                    && Blocked(GreedLastRunChannel.Center, 10.033f, false)
+                    && Blocked(side, 10.070f, false)
+                    && !Blocked(side, 10.100f, false),
+                    "A free jump may debounce itself but must not swallow a dodge on the next frame or relax judged input guards.");
+            }
+            reset.Invoke(app, null);
+        }
+
         private static void VerifyInfiniteRestartRecovery(GreedLastApp app, GreedLastRuntimeUi ui,
             GreedLastMockBackend originalBackend, GreedLastStateMachine state, GreedLastRunCore core,
             Func<GreedLastRunSnapshot> latest)
@@ -1327,6 +1348,9 @@ namespace GreedLast.Editor
                     "An interrupted result must reopen verbatim, without settling or spending a use.");
                 Require((bool)Method(app, "CanRetryInfiniteRun").Invoke(app, null),
                     "The restored retry setup and its original slot must use the same saved representation.");
+                var review = ((string Body, string PracticeName))Method(app, "BuildPcCurrentRunReview").Invoke(app, null);
+                Require(review.Body.Contains("생존 축 / 황금 박동", StringComparison.Ordinal),
+                    "The restored review must identify its actual starting gift and relic.");
                 Click(ui, "infiniteRetryButton");
                 int growth = Read<int>(backend, "growthPoints");
                 Require(latest().StartCountdownActive && Read<int>(backend, "infiniteRunCount") == 1
@@ -1444,6 +1468,10 @@ namespace GreedLast.Editor
                                     "A last-use abandonment must publish its result, settle once, and disable exhausted retry.");
                             }
                             Click(ui, "returnLobbyButton");
+                            bool abandoned = resumed && (Application.platform is RuntimePlatform.WindowsEditor or RuntimePlatform.WindowsPlayer);
+                            Require(Read<GreedLastInfiniteRunRecord>(backend, "lastInfiniteRunRecord").EndReason ==
+                                (abandoned ? GreedLastInfiniteEndReason.Abandoned : GreedLastInfiniteEndReason.SettledToLobby),
+                                "The last run must distinguish an explicit departure from a previously settled abandonment.");
                             Require(Read<int>(backend, "infiniteRunCount") == 1
                                 && Read<int>(backend, "growthPoints") > growth && !backend.LoadLobby().SaveSlotOccupied[0],
                                 "The actual next played attempt must settle once even after the second use empties its source.");
