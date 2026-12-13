@@ -18257,6 +18257,9 @@ namespace GreedLast
                 (string body, string practiceName) = BuildPcCurrentRunReview?.Invoke() ?? (string.Empty, string.Empty);
                 pcRunReviewBody.text = body;
                 bool offerPractice = !string.IsNullOrEmpty(practiceName);
+                // Infinite reviews include the frozen preparation, even after the last use empties its slot.
+                ((RectTransform)pcRunReviewPanel.transform).anchorMin =
+                    new Vector2(0.52f, latestRunSnapshot.InfiniteMode ? 0.095f : 0.2f);
                 pcReviewPracticeButton.gameObject.SetActive(offerPractice);
                 if (offerPractice) SetButtonLabel(pcReviewPracticeButton, practiceName + "부터 연습");
                 pcRunReviewBody.fontSize = offerPractice ? 46 : 48;
@@ -20751,7 +20754,7 @@ namespace GreedLast
                     && !snapshot.Paused && !snapshot.CountdownActive;
                 bool useUpperPcProgress = compact && !Application.isMobilePlatform
                     && (snapshot.InfiniteMode || normalCourseLive);
-                bool dockPcProgress = compact && (IsWindowsDesktop || useUpperPcProgress && !snapshot.CountdownActive)
+                bool dockPcProgress = compact && (UsePcCorridorHud() || useUpperPcProgress && !snapshot.CountdownActive)
                     && !snapshot.ChoiceActive && !snapshot.Paused
                     && runCorridorImage != null && runCorridorImage.enabled;
                 float progressAnchorY = showChoiceControls ? 0.71f : compact ? 0.69f : 0.715f;
@@ -25845,8 +25848,7 @@ namespace GreedLast
 
             if (snapshot.PracticeMode)
             {
-                bool projectedPcLesson = IsWindowsDesktop && UsePlayerRunControls
-                    && runCorridorImage != null && runCorridorImage.enabled && runCorridor != null
+                bool projectedPcLesson = UsePcCorridorHud()
                     && (!snapshot.ActivePattern || IsProjectedWorldTrap(snapshot));
                 titleText.text = snapshot.Stopped
                     ? snapshot.Phase == GreedLastRunPhase.ClearResolving
@@ -30174,6 +30176,7 @@ namespace GreedLast
 
             timingGuideText = CreateText(laneRoot.transform, "TimingGuide", string.Empty, 28, TextAnchor.MiddleCenter, FontStyle.Bold);
             timingGuideText.raycastTarget = false;
+            if (IsWindowsDesktop) AddRunGuideOutline(timingGuideText);
             SetAnchored(timingGuideText.rectTransform, 0.5f, 0.12f, 1100f, 64f);
             timingGuideText.color = new Color32(218, 226, 218, 220);
 
@@ -39131,11 +39134,15 @@ namespace GreedLast
                 ApplyStaggerRecoveryVisuals();
                 if (timingGuideText != null)
                 {
+                    bool dockWaiting = waitingForTrap && UsePcCorridorHud();
+                    // The lane panel occupies x=14–86%, y=44–74% of the safe area.
+                    SetAnchored(timingGuideText.rectTransform, dockWaiting ? (0.829f - 0.14f) / 0.72f : 0.5f,
+                        dockWaiting ? 0.94f : 0.12f, dockWaiting ? 560f : 1100f, 64f);
                     timingGuideText.fontSize = !DevToolsEnabled || devCleanViewEnabled ? 36 : 28;
                     timingGuideText.text = waitingForTrap
                         ? "다음 함정 대기"
                         : string.Empty;
-                    timingGuideText.color = new Color32(125, 139, 143, 180);
+                    timingGuideText.color = dockWaiting ? PosterIvory : new Color32(125, 139, 143, 180);
                     timingGuideText.rectTransform.localScale = Vector3.one;
                 }
 
@@ -39317,6 +39324,8 @@ namespace GreedLast
                     coreNear,
                     guideExactLock);
                 bool compactGuide = !DevToolsEnabled || devCleanViewEnabled;
+                if (!projectedTrap && timingGuideText.rectTransform.anchorMin.x != 0.5f)
+                    SetAnchored(timingGuideText.rectTransform, 0.5f, 0.12f, 1100f, 64f);
                 timingGuideText.fontSize = compactGuide ? 36 : 28;
                 timingGuideText.text = projectedTrap
                     ? string.Empty
@@ -39387,6 +39396,10 @@ namespace GreedLast
                 && runCorridor.TryGetTrapProjection(resolvedTrapPattern.PatternId, out _, out _);
             resolvedTrapAfterimage.enabled = resolvedTrapImpact.enabled = resolvedJudgementWake.enabled = !resolvedInWorld;
         }
+
+        private bool UsePcCorridorHud()
+            => IsWindowsDesktop && UsePlayerRunControls && runCorridorImage != null
+                && runCorridorImage.enabled && runCorridor != null;
 
         private bool IsProjectedWorldTrap(GreedLastRunSnapshot snapshot)
             => UsePlayerRunControls && runCorridorImage != null && runCorridorImage.enabled && runCorridor != null
@@ -47482,7 +47495,9 @@ namespace GreedLast
             if (!compact && lastPresentedJudgementRecommendationReady)
                 text += (CountTextLines(text) >= 3 ? " · " : "\n")
                     + "보정 추천 준비 " + FormatTimingRecommendation(snapshot);
-            SetAnchored(judgementFeedbackText.rectTransform, 0.5f, 0.42f, 1100f, 124f);
+            bool dockFeedback = UsePcCorridorHud();
+            SetAnchored(judgementFeedbackText.rectTransform, dockFeedback ? 0.18f : 0.5f,
+                dockFeedback ? 0.638f : 0.42f, dockFeedback ? 825f : 1100f, 124f);
             if (compact)
             {
                 judgementFeedbackText.fontSize = snapshot.LastResult == GreedLastJudgementResult.Miss ? 36 : 40;
