@@ -3995,6 +3995,9 @@ namespace GreedLast.PlayerChecks
                     Call(app, "HandleRunChannelInput", GreedLastRunChannel.Right);
                     Require(RunState().ForkChannel == GreedLastRunChannel.Right,
                         "The approach must permit changing lanes before steering locks.");
+                    // HandleInput advances course time in this coroutine, after the camera rendered.
+                    // Sample the next rendered frame just as we do after the final steering input.
+                    yield return null;
                     yield return WaitFor(() => SampleFork().Distance >= started.ForkEntranceDistance + 2f
                         || !RunState().ForkSteeringOpen,
                         settleFrame: false, film: film);
