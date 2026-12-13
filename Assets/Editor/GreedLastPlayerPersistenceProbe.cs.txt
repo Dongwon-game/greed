@@ -321,7 +321,8 @@ namespace GreedLast.PlayerChecks
                 "audio-boundaries",
                 "normal-before-core-fail", "normal-after-core-fail", "normal-core-failure-verify",
                 "same-setup-retry", "same-setup-verify", "same-setup-verify-again",
-                "same-setup-other-slot", "same-setup-other-slot-verify", "pc-record-board" }, phase) >= 0,
+                "same-setup-other-slot", "same-setup-other-slot-verify", "pc-record-board",
+                "retry-recovery-result", "retry-recovery-commit", "retry-recovery-resume", "retry-recovery-lobby" }, phase) >= 0,
                 "The output phase must be a fixed safe filename.");
             root = Path.GetFullPath(Argument("-greed-probe-root"));
             string expected = Path.GetDirectoryName(Path.GetDirectoryName(Application.dataPath));
@@ -404,7 +405,8 @@ namespace GreedLast.PlayerChecks
             }
             else
             {
-                Require(state.CurrentState == GreedLastScreenState.LobbyReady,
+                bool expectsRetryFlow = phase is "retry-recovery-commit" or "retry-recovery-resume";
+                Require(state.CurrentState == (expectsRetryFlow ? GreedLastScreenState.InfiniteRun : GreedLastScreenState.LobbyReady),
                     "A settled departure or an app closed during live play must boot to the ordinary lobby.");
             }
             if (phase == "window-play" || phase == "window-clear" || phase == "window-loadout" || phase == "window-menu")
@@ -1086,6 +1088,10 @@ namespace GreedLast.PlayerChecks
             else if (phase == "pc-record-board")
             {
                 yield return VerifyPcRecordBoard();
+            }
+            else if (phase.StartsWith("retry-recovery-", StringComparison.Ordinal))
+            {
+                yield return VerifyPaidRetryRecovery();
             }
             else if (phase == "first-use" || phase == "last-use")
             {
@@ -3438,6 +3444,54 @@ namespace GreedLast.PlayerChecks
                 && Count("normalClearCount") == clears && Count("infiniteRunCount") == infinite
                 && Count("growthPoints") == growth && backend.HasSaveLoadoutCandidate == candidate
                 && Uses().SequenceEqual(uses), "Closing the review via its keyboard command must preserve the unsettled result.");
+        }
+
+        private IEnumerator VerifyPaidRetryRecovery()
+        {
+            Result original = Previous("pc-record-board");
+            int settledRuns = original.infiniteRuns + 1;
+            var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+            if (phase == "retry-recovery-result")
+            {
+                Require(Uses().SequenceEqual(new[] { 2, 0, 0 }), "The preserved first slot must still have two uses.");
+                backend.SelectSaveLoadoutSlot(0);
+                yield return PrepareInfinite(GreedLastRunChannel.Left, GreedLastRunChannel.Center);
+                Call(app, "RequestNextRunPattern");
+                yield return DriveCourse(respond: false);
+                GreedLastInfiniteRunRecord ended = core.CreateInfiniteRunRecord();
+                Require(ended.IsValid && RunState().Stopped && Uses()[0] == 1
+                    && Count("infiniteRunCount") == original.infiniteRuns,
+                    "A real terminal try with one use left must await its ordinary quit settlement.");
+                result.record = From(ended);
+                result.terminalBeforeQuit = true;
+                yield break;
+            }
+
+            Require(Count("infiniteRunCount") == settledRuns && Uses()[0] == (phase == "retry-recovery-commit" ? 1 : 0),
+                "Every relaunch must retain exactly the intended settlement and use count.");
+            if (phase == "retry-recovery-commit")
+            {
+                Require(RunState().Stopped, "The paid retry must begin at the recovered result.");
+                SameRecord(From(core.CreateInfiniteRunRecord()), Previous("retry-recovery-result").record);
+                var retry = Read<Button>(ui, "infiniteRetryButton");
+                yield return WaitFor(() => retry.isActiveAndEnabled && retry.IsInteractable());
+                retry.onClick.Invoke();
+                Require(RunState().StartCountdownActive && Uses()[0] == 0 && Count("infiniteRunCount") == settledRuns,
+                    "The recovered retry button must start one new attempt using the last use.");
+            }
+            else if (phase == "retry-recovery-resume")
+            {
+                Require(RunState().StartCountdownActive && RunState().Distance == 0f
+                    && state.CurrentDetail.Contains("생존 축 / 황금 박동", StringComparison.Ordinal),
+                    "The next process must recover the already-paid countdown with its exact preparation.");
+                Call(app, "RequestReturnToLobby");
+                yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady);
+            }
+            else
+            {
+                Require(state.CurrentState == GreedLastScreenState.LobbyReady,
+                    "Explicit lobby departure must dismiss the retry boundary for later launches.");
+            }
         }
 
         private IEnumerator VerifyPcRecordBoard()
