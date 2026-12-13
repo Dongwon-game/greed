@@ -4,7 +4,7 @@
 
 ## 실행
 
-현재 Unity 프로젝트는 `C:\Users\ehddn\OneDrive\문서\ChatGPT\greed`다. 기존 배포본의 실행 파일과 ZIP은 이 폴더의 `Builds/PCReview-current.json`에 기록되어 있다. 최신 게임을 시험하려면 아래 Unity 프로젝트나 12월 11일 Windows 후보를 사용한다.
+현재 Unity 프로젝트는 `C:\Users\ehddn\OneDrive\문서\ChatGPT\greed`다. 기존 배포본의 실행 파일과 ZIP은 이 폴더의 `Builds/PCReview-current.json`에 기록되어 있다. 최신 게임은 아래 Unity 프로젝트나 Windows 후보로 확인한다.
 
 Unity Hub의 **Greed - PC 플레이**에서 `Assets/Scenes/GreedLast_Boot.unity`를 열어 Play한다. 최신 비개발 후보 ZIP `GreedLast-PC-20261213-95c084c.zip`은 작업 사본 옆 `validation-greed/Logs/EngineLoopChecks/1a1cd1908edb419397e05c7e6bc072cb`에 있다. 무한 런 결과 복구, 재도전 출발 복구와 후반 회랑을 포함한다. 기존 배포 링크의 Windows 체험본과 ZIP은 `53c3c31`이다. [12월 13일 확인](GreedLast_Prototype_CheckHistory.md#2026-12-13-무한-결과-복원과-후반-회랑)
 
