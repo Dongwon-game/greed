@@ -3152,11 +3152,16 @@ namespace GreedLast.Editor
                                     if (detailed)
                                     {
                                         GreedLastRunChannel pressed = centerCue ? GreedLastRunChannel.Left : response;
-                                        Require((bool)Call(app, "TryHandleLaneKeyboardFrame", pressed, true, false, false, false)
+                                        bool handled = (bool)Call(app, "TryHandleLaneKeyboardFrame", pressed, true, false, false, false);
+                                        var motionChannel = Read<GreedLastRunChannel>(ui, "runnerInputChannel");
+                                        string motion = Read<object>(ui, "runnerInputType").ToString();
+                                        Require(handled
                                             && run.SuccessCount == beforeInput.SuccessCount + 1 && run.MissCount == beforeInput.MissCount
-                                            && Read<GreedLastRunChannel>(ui, "runnerInputChannel") == response
-                                            && Read<object>(ui, "runnerInputType").ToString() == beforeInput.Pattern.AvoidanceType.ToString(),
-                                            "Up with a fresh lateral key must follow the presented trap: " + beforeInput.Pattern.PatternId);
+                                            && motionChannel == response && motion == beforeInput.Pattern.AvoidanceType.ToString(),
+                                            $"Up with a fresh lateral key must follow {beforeInput.Pattern.PatternId}. "
+                                            + $"Handled {handled}, paused {beforeInput.Paused}, elapsed {beforeInput.ElapsedSeconds:F3}, "
+                                            + $"judged delta {run.LastInputTimingDeltaSeconds:F3}, result {run.LastResult}, "
+                                            + $"reason {run.IgnoreReason}, motion {motionChannel}/{motion}.");
                                     }
                                     else yield return TapTouch(Read<Button[]>(ui, "laneButtons")[(int)response - 1]);
                                 }
