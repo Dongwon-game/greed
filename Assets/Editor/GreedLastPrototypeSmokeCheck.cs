@@ -8838,7 +8838,7 @@ namespace GreedLast.Editor
                 InvokeAppStaticLabel("BuildInfiniteLoadoutSlotSelectionNotice", usableLoadoutLobbySnapshot, 0)
                     .Contains("선택 완료", StringComparison.Ordinal)
                     && InvokeAppStaticLabel("BuildSaveDraftSlotSelectionNotice", usableLoadoutLobbySnapshot, true, 0)
-                        .Contains("저장을 누르면", StringComparison.Ordinal),
+                        .Contains("비교한 뒤 덮어쓰기를 확정해야 저장됩니다.", StringComparison.Ordinal),
                 "Usable slots and pending save candidates must keep their regular selection/save guidance.");
             string partialEmptyInfiniteSlotNotice = InvokeAppStaticLabel(
                 "BuildInfiniteLoadoutSlotSelectionNotice",
