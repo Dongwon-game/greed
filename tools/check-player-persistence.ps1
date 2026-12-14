@@ -485,7 +485,7 @@ try {
         $report.PracticeRunClip = @{Path=$practiceClip; SHA256=(Get-FileHash -LiteralPath $practiceClip -Algorithm SHA256).Hash;
             Frames=$practiceSamples.Count; FrameRate=12; Seconds=$practiceSamples[-1].seconds; Patterns=$practiceOrder}
         $practiceResult = $render.frames | Where-Object name -CEQ 'practice-result'
-        if ($practiceResult.primaryResultLabel -cne '정확권 다시 (Enter)') {
+        if ($practiceResult.primaryResultLabel -cne '3축 정확 재도전 (Enter)') {
             throw 'The PC practice result must identify Enter as the shortcut for exact-window review.'
         }
         if (!$render.practiceResultEnterActionsVerified) {

@@ -2203,7 +2203,7 @@ namespace GreedLast.Editor
                         {
                             if (ui.UsePlayerRunControls == detailed) ui.ToggleDevCleanView();
                             ShowRun(result);
-                            string expected = outcome == "good" ? "정확권 다시" : "실수 구간 다시";
+                            string expected = outcome == "good" ? "복기 정확 재도전" : "복기 다시 연습";
                             Require(Read<Button>("nextPatternButton").GetComponentInChildren<Text>().text == expected + " (Enter)",
                                 "Focused result action must match its real Good or Miss result.");
                             Require(Read<Text>("titleText").text == "복기 연습 완료",

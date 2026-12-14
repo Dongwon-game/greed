@@ -553,7 +553,10 @@ namespace GreedLast
             float forkSteeringEndDistance = 0f,
             float forkExitDistance = 0f,
             float forkLateralPosition = 0f,
-            bool infiniteAbandoned = false)
+            bool infiniteAbandoned = false,
+            GreedLastRunChannel projectedForkChannel = GreedLastRunChannel.None,
+            string relicEntryGift = null,
+            int practiceOpeningStep = 0)
         {
             Pattern = pattern;
             LastJudgedPattern = lastJudgedPattern;
@@ -677,6 +680,9 @@ namespace GreedLast
             ForkApproachActive = forkApproachActive;
             ForkProgress = Mathf.Clamp01(forkProgress);
             ForkChannel = forkChannel;
+            ProjectedForkChannel = projectedForkChannel == GreedLastRunChannel.None ? forkChannel : projectedForkChannel;
+            RelicEntryGift = relicEntryGift ?? string.Empty;
+            PracticeOpeningStep = practiceOpeningStep;
             ForkEntranceDistance = forkEntranceDistance;
             ForkSteeringEndDistance = forkSteeringEndDistance;
             ForkExitDistance = forkExitDistance;
@@ -770,6 +776,9 @@ namespace GreedLast
         public float ForkLateralPosition { get; }
         public float ForkProgress { get; }
         public GreedLastRunChannel ForkChannel { get; }
+        public GreedLastRunChannel ProjectedForkChannel { get; }
+        public string RelicEntryGift { get; }
+        public int PracticeOpeningStep { get; }
         public bool CoreRetrieved { get; }
         public bool EscapeSucceeded { get; }
         public bool SaveEligible { get; }
@@ -1048,6 +1057,7 @@ namespace GreedLast
         private string activeInfiniteLoadoutDisplayProfile = string.Empty;
         private string reviewTargetText = string.Empty;
         private string lastPracticeOpeningContext = string.Empty;
+        private int practiceOpeningStep;
         private int activeInfiniteFocusGiftStacks;
         private int activeInfiniteSurvivalGiftStacks;
         private int activeInfiniteChainGiftStacks;
@@ -1328,7 +1338,8 @@ namespace GreedLast
             ResetNormalRunState(refillRun: false);
             reviewTargetText = ExtractReviewTargetText(lastPracticeOpeningContext);
             practiceMode = true;
-            chapterProgress = ResolvePracticeOpeningStep(lastPracticeOpeningContext);
+            practiceOpeningStep = ResolvePracticeOpeningStep(lastPracticeOpeningContext);
+            chapterProgress = practiceOpeningStep;
             patternIndex = chapterProgress;
             startGift = "기초 연습";
             primaryGift = string.Empty;
@@ -1887,8 +1898,7 @@ namespace GreedLast
                 if (distance < ForkSteeringEndDistance && nextDistance >= ForkSteeringEndDistance)
                 {
                     forkAlignmentOrigin = ReadOpenForkLateralPosition(ForkSteeringEndDistance);
-                    int lane = Mathf.RoundToInt(forkAlignmentOrigin / ForkLaneSpacingMeters);
-                    forkChannel = (GreedLastRunChannel)((int)GreedLastRunChannel.Center + lane);
+                    forkChannel = ForkChannelAtAlignment(forkAlignmentOrigin);
                 }
             }
             distance = nextDistance;
@@ -2135,8 +2145,7 @@ namespace GreedLast
             AdvanceRunTime(now);
             inputConsumed = true;
             float elapsed = now - patternStartedAt;
-            float judgedElapsed = elapsed + inputTimingOffsetSeconds;
-            float signedDelta = judgedElapsed - currentPattern.CoreSeconds;
+            float signedDelta = CalibratedInputDelta(elapsed, inputTimingOffsetSeconds, currentPattern.CoreSeconds);
 
             GreedLastRunChannel responseChannel = currentPattern.ResponseChannel;
             if (channel != responseChannel)
@@ -2177,11 +2186,11 @@ namespace GreedLast
                 return;
             }
 
-            string reason = judgedElapsed < currentPattern.CoreSeconds ? "too_early" : "too_late";
+            string reason = signedDelta < 0f ? "too_early" : "too_late";
             Resolve(new GreedLastJudgementOutcome(
                 GreedLastJudgementResult.Miss,
                 currentPattern.TimingType,
-                (judgedElapsed < currentPattern.CoreSeconds ? "실수 - 너무 빠름" : "실수 - 너무 늦음")
+                (signedDelta < 0f ? "실수 - 너무 빠름" : "실수 - 너무 늦음")
                     + "\n" + FormatTimingDelta(signedDelta),
                 string.Empty,
                 reason), now, signedDelta, channel);
@@ -4413,6 +4422,10 @@ namespace GreedLast
             Publish(now);
         }
 
+        // Keep the addition before subtraction. Reordering changes exact-window edge cases.
+        internal static float CalibratedInputDelta(float elapsed, float offset, float center)
+            => (elapsed + offset) - center;
+
         public static string GetForkGift(GreedLastRunChannel channel)
         {
             switch (channel)
@@ -4427,6 +4440,11 @@ namespace GreedLast
         }
 
         internal static float BuildForkLaneFan(float progress) => Mathf.SmoothStep(0f, 1f, progress);
+
+        // A late steering request may not cross the lane boundary before alignment.
+        // Use the same rounding for the sign preview and the actual gate.
+        private static GreedLastRunChannel ForkChannelAtAlignment(float lateral)
+            => (GreedLastRunChannel)((int)GreedLastRunChannel.Center + Mathf.RoundToInt(lateral / ForkLaneSpacingMeters));
 
         private float ReadForkSteering(float atDistance)
         {
@@ -7275,7 +7293,12 @@ namespace GreedLast
                 ForkApproachActive ? ForkSteeringEndDistance : 0f,
                 ForkApproachActive ? ForkExitDistance : 0f,
                 ForkApproachActive ? ReadForkLateralPosition(distance) : 0f,
-                infiniteMode && infiniteAbandoned));
+                infiniteMode && infiniteAbandoned,
+                ForkApproachActive && distance < ForkSteeringEndDistance
+                    ? ForkChannelAtAlignment(ReadOpenForkLateralPosition(ForkSteeringEndDistance)) : forkChannel,
+                choiceKind == GreedLastChoiceKind.Relic && chapterIndex == 2 && lastCompletedSegment == "2장"
+                    ? primaryGift : null,
+                practiceMode ? practiceOpeningStep : 0));
         }
 
         private string GetPublishedTimingProfileText(bool reuse)

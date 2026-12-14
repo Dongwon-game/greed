@@ -814,7 +814,7 @@ namespace GreedLast.PlayerChecks
                 Button practiceExit = Read<Button>(practiceUi, "returnLobbyButton");
                 Button calibration = Read<Button[]>(practiceUi, "timingOffsetButtons")[1];
                 yield return WaitFor(() => practiceResult.activeInHierarchy && primary.IsInteractable()
-                    && VisibleText(primary.GetComponentInChildren<Text>()) == "정확권 다시 (Enter)");
+                    && VisibleText(primary.GetComponentInChildren<Text>()) == "3축 정확 재도전 (Enter)");
                 Require(VisibleText(Read<Text>(practiceUi, "pcRunResultTitle")) == "기초연습 완료"
                     && VisibleText(Read<Text>(practiceUi, "pcRunResultSummary")).Contains("Good 1", StringComparison.Ordinal)
                     && !Read<Text>(practiceUi, "titleText").enabled && !Read<Text>(practiceUi, "detailText").enabled
@@ -934,7 +934,9 @@ namespace GreedLast.PlayerChecks
                     Require(clearPanel.activeInHierarchy && clearTitle.text == "탈출 성공"
                         && clearScore.text == terminal.Score.ToString("N0") + "점"
                         && clearSummary.text.Contains("정확 " + terminal.SuccessCount, StringComparison.Ordinal)
+                        && clearSummary.text.Contains("집중 중 정확 " + terminal.FocusStateSuccessCount + "회", StringComparison.Ordinal)
                         && clearHint.text.Contains("무한 런", StringComparison.Ordinal)
+                        && clearHint.text.Contains("저장 없이 나가면", StringComparison.Ordinal)
                         && saveAction.transform.parent == clearPanel.transform && saveAction.IsInteractable()
                         && skipAction.transform.parent == clearPanel.transform && skipAction.IsInteractable()
                         && !Read<Text>(clearUi, "detailText").enabled,
@@ -1033,6 +1035,7 @@ namespace GreedLast.PlayerChecks
                 Require(saveAction.IsInteractable()
                     && VisibleText(saveAction.GetComponentInChildren<Text>()) == "슬롯 3에 저장 (Enter)"
                     && slots[2].text.Contains("저장 대기", StringComparison.Ordinal)
+                    && state.CurrentDetail.Contains("이 슬롯에 저장하면 이번 후보를 사용합니다.", StringComparison.Ordinal)
                     && backend.HasSaveLoadoutCandidate && EmptySlots(),
                     "Selecting S3 must show its Enter confirmation while the slot is still empty.");
                 if (captureSave) yield return CaptureFrame("save-confirm-slot", saveFrames);
@@ -2714,6 +2717,7 @@ namespace GreedLast.PlayerChecks
                 Button action = Read<Button>(ui, "nextPatternButton");
                 Text[] slots = Read<Text[]>(ui, "laneLabelTexts");
                 Require(VisibleText(action.GetComponentInChildren<Text>()) == "S3 덮어쓰기 확인 (Enter)"
+                    && state.CurrentDetail.Contains("비교한 뒤 덮어쓰기를 확정해야 저장됩니다.", StringComparison.Ordinal)
                     && slots[2].text.Contains("기존 조합 있음", StringComparison.Ordinal)
                     && slots[1].text.Contains("빈 슬롯", StringComparison.Ordinal),
                     "PC candidate selection must distinguish the occupied S3 and its review from a vacant slot.");
@@ -2905,7 +2909,10 @@ namespace GreedLast.PlayerChecks
                 }
                 if (name == "finish-relic-choice")
                 {
-                    Require(progress.cachedTextGenerator.lineCount == 1, "The PC choice prompt must stay on one line.");
+                    Require(progress.cachedTextGenerator.lineCount == 1
+                        && progress.text == GreedLastRunCore.GetForkGift(run.ForkChannel) + " 획득 · ← / ↓ / → 또는 클릭",
+                        "The relic prompt must acknowledge the actual second fork gift and keep controls on one line.");
+                    ScreenGlyphBounds(camera, progress);
                     Button primary = Read<Button>(ui, "nextPatternButton");
                     CanvasGroup primaryVisibility = primary.GetComponent<CanvasGroup>();
                     Button exit = Read<Button>(ui, "returnLobbyButton");
@@ -3746,6 +3753,7 @@ namespace GreedLast.PlayerChecks
             yield return CaptureFrame(phase, frames);
             Require(panel.activeInHierarchy && Read<Text>(ui, "pcRunResultTitle").text == (afterCore ? "탈출 실패" : "탐사 실패")
                 && Read<Text>(ui, "pcRunResultSummary").text.StartsWith(expected, StringComparison.Ordinal)
+                && Read<Text>(ui, "pcRunResultSummary").text.Contains("집중 중 정확 " + run.FocusStateSuccessCount + "회", StringComparison.Ordinal)
                 && primary.transform.parent == panel.transform
                 && VisibleText(primary.GetComponentInChildren<Text>()) == "다시 시작 (Enter)"
                 && !Read<Text>(ui, "detailText").enabled,
@@ -4087,6 +4095,20 @@ namespace GreedLast.PlayerChecks
                 settleFrame: false, film: film);
             Require(RunState().ForkSteeringOpen, "The sign layout must be sampled while the runner can still steer.");
             var lateSignLayout = MeasureForkSigns(exitSigns, chase, head, gauges, started.ChapterIndex);
+            if (selected == GreedLastRunChannel.Center)
+            {
+                // There is less than 1.5m left to steer. The new request cannot reach the right lane.
+                Call(app, "HandleRunChannelInput", GreedLastRunChannel.Right);
+                yield return null;
+                Require(RunState().ForkSteeringOpen && RunState().ForkChannel == GreedLastRunChannel.Right,
+                    "The late direction request must be accepted before the steering cutoff.");
+            }
+            Text[] signs = Read<Text[]>(ui, "pcForkLabels");
+            var gold = new Color32(255, 203, 89, 255);
+            Require(RunState().ProjectedForkChannel == selected
+                && signs.Count(label => ((Color32)label.color).Equals(gold)) == 1
+                && ((Color32)signs[(int)selected - 1].color).Equals(gold),
+                "Only the reachable exit can be highlighted, even after a last-moment steering request.");
             yield return WaitFor(() => !SampleFork().ForkSteeringOpen,
                 settleFrame: false, film: film);
             GreedLastRunSnapshot committed = RunState();

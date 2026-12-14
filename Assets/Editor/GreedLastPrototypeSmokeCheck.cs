@@ -2061,7 +2061,7 @@ namespace GreedLast.Editor
                 "A mixed practice run must explain that its wrong-channel miss did not complete calibration sampling.");
             Require(!practiceSnapshot.JudgementText.Contains("패턴 묶음 완벽", StringComparison.Ordinal), "Practice completion must not grant a normal-run bundle reward.");
             Require(
-                InvokeRuntimeUiLabel("BuildPracticeRestartButtonLabel", practiceSnapshot) == "실수 구간 다시"
+                InvokeRuntimeUiLabel("BuildPracticeRestartButtonLabel", practiceSnapshot) == "3축 다시 연습"
                     && InvokeRuntimeUiLabel("BuildPracticeCompletionProgressLabel", practiceSnapshot) == "연습 완료 · 실수 복기",
                 "A missed practice run must offer a miss-focused restart action.");
             Require(
@@ -2069,7 +2069,7 @@ namespace GreedLast.Editor
                     && InvokeRuntimeUiLabel(
                         "BuildPracticeCompletionPrimaryButtonLabel",
                         practiceSnapshot,
-                        false) == "실수 구간 다시"
+                        false) == "3축 다시 연습"
                     && practiceSnapshot.JudgementText.Contains(
                         "다시 연습하거나 연습을 마친 뒤 일반 런을 시작하세요.",
                         StringComparison.Ordinal),
@@ -4989,7 +4989,7 @@ namespace GreedLast.Editor
                     StringComparison.Ordinal),
                 "A Good-only practice result must explain whether its calibration can be applied.");
             Require(
-                InvokeRuntimeUiLabel("BuildPracticeRestartButtonLabel", goodSnapshot) == "정확권 다시"
+                InvokeRuntimeUiLabel("BuildPracticeRestartButtonLabel", goodSnapshot) == "3축 정확 재도전"
                     && InvokeRuntimeUiLabel("BuildPracticeCompletionProgressLabel", goodSnapshot) == "연습 완료 · 정확권 복기",
                 "A Good-only practice run must offer an exact-window restart action.");
             Require(
@@ -4997,7 +4997,7 @@ namespace GreedLast.Editor
                     && InvokeRuntimeUiLabel(
                         "BuildPracticeCompletionPrimaryButtonLabel",
                         goodSnapshot,
-                        false) == "정확권 다시",
+                        false) == "3축 정확 재도전",
                 "A first practice completion with Good timing must keep exact-window review ahead of the normal run.");
 
             GreedLastRunSnapshot exactSnapshot = RunPracticeReviewSample(
@@ -15583,6 +15583,7 @@ namespace GreedLast.Editor
                 if (chapter == 2) core.HandleInput(GreedLastRunChannel.Right, clock);
                 else core.Tick(clock);
                 Require(run.ForkSteeringOpen && run.ForkChannel == (chapter == 2 ? GreedLastRunChannel.Right : expectedChannel)
+                    && run.ProjectedForkChannel == expectedChannel
                     && Mathf.Abs(run.Distance - (steeringEndDistance - boundaryMargin * runSpeed)) < distanceTolerance
                     && Mathf.Abs(run.ForkProgress - (run.Distance - startDistance) / (exitDistance - startDistance)) < 0.001f,
                     "Steering must remain open along the split at ordinary running speed.");
@@ -15590,6 +15591,7 @@ namespace GreedLast.Editor
                 clock = steeringEndsAt + boundaryMargin;
                 core.HandleInput(chapter == 3 ? GreedLastRunChannel.Left : GreedLastRunChannel.Right, clock);
                 Require(run.ForkApproachActive && !run.ForkSteeringOpen && run.ForkChannel == expectedChannel
+                    && run.ProjectedForkChannel == expectedChannel
                     && Mathf.Abs(run.Distance - (steeringEndDistance + boundaryMargin * runSpeed)) < distanceTolerance,
                     $"The occupied lane must determine the route before the gate in chapter {chapter}. "
                     + $"Expected {expectedChannel}, got {run.ForkChannel} at lateral {run.ForkLateralPosition:F2}m.");

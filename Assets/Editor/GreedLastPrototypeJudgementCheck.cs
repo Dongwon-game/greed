@@ -547,6 +547,7 @@ namespace GreedLast.Editor
                 (0f, -0.20f, "입력 대기", GreedLastJudgementResult.Good),
                 (0.41f, -0.10f, "Good 가능", GreedLastJudgementResult.Good),
                 (0.26f, -0.20f, "지금 입력", GreedLastJudgementResult.Success),
+                (1.25f - clutch.CoreSeconds, 0.16f, "지금 박", GreedLastJudgementResult.Success),
             })
             {
                 var core = new GreedLastRunCore();
@@ -562,7 +563,7 @@ namespace GreedLast.Editor
                     : clutch;
                 typeof(GreedLastRunCore).GetField("devNextPatternOverride", fields).SetValue(core, pattern);
                 core.RequestNextPattern(19f);
-                float inputAt = 19f + run.Pattern.CoreSeconds + rawDelta;
+                float inputAt = 19f + (run.Pattern.CoreSeconds + rawDelta);
                 core.Tick(inputAt);
                 Require(run.ActivePattern && Mathf.Abs(run.CoreDeltaSeconds - rawDelta) < 0.001f
                     && Label("BuildProjectedTimingGuide", run) == "클러치 · " + guide,

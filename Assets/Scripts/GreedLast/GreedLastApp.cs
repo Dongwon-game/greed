@@ -16149,7 +16149,9 @@ namespace GreedLast
             int slotNumber = Mathf.Max(1, slotIndex + 1);
             if (hasSaveLoadoutCandidate)
             {
-                return "슬롯 " + slotNumber + " 선택됨.\n저장을 누르면 이 슬롯으로 저장 절차를 진행하고 후보를 소모합니다.";
+                return "슬롯 " + slotNumber + " 선택됨.\n" + (IsSaveSlotOccupied(snapshot, slotIndex)
+                    ? "기존 조합과 비교한 뒤 덮어쓰기를 확정해야 저장됩니다."
+                    : "이 슬롯에 저장하면 이번 후보를 사용합니다.");
             }
 
             if (IsSaveSlotOccupied(snapshot, slotIndex))
@@ -18747,11 +18749,12 @@ namespace GreedLast
                 string place = !normalFailure ? string.Empty : snapshot.CoreRetrieved
                     ? "공명핵 회수 완료\n" : snapshot.ChapterIndex + "장 · 공명핵 미회수\n";
                 pcRunResultSummary.text = place + distance + " · 최대 콤보 " + snapshot.MaxCombo + counts
-                    + (string.IsNullOrEmpty(snapshot.ActiveChoiceProfile) ? string.Empty : "\n" + snapshot.ActiveChoiceProfile);
+                    + "\n집중 중 정확 " + snapshot.FocusStateSuccessCount + "회"
+                    + (string.IsNullOrEmpty(snapshot.ActiveChoiceProfile) ? string.Empty : " · " + snapshot.ActiveChoiceProfile);
                 pcRunResultHint.text = normalFailure ? "상세 복기에서 판정과 다음 연습을 확인합니다."
                     : hasUsableSlotOnEntry
-                    ? "기프트 조합을 슬롯에 저장할 수 있습니다."
-                    : "조합을 저장하면 무한 런이 열립니다.";
+                    ? "기프트 조합을 슬롯에 저장할 수 있습니다.\n저장 없이 나가면 이번 후보가 사라집니다."
+                    : "조합을 저장하면 무한 런이 열립니다.\n저장 없이 나가면 이번 후보가 사라집니다.";
                 SetPcLobbyRow(pcRunResultHint.rectTransform, 0.08f, 0.92f, 0.345f, 122f);
                 SetPcLobbyRow(nextPatternButton.transform, 0.08f, 0.92f, 0.223f, 108f);
                 SetPcLobbyRow(returnLobbyButton.transform, 0.08f, 0.92f, 0.122f, 86f);
@@ -20660,7 +20663,8 @@ namespace GreedLast
 
             runProgressRoot.SetActive(true);
             int target = Mathf.Max(1, snapshot.ChapterTarget);
-            float ratio = Mathf.Clamp01(snapshot.ChapterProgress / (float)target);
+            int firstStep = snapshot.PracticeOpeningStep;
+            float ratio = Mathf.Clamp01((snapshot.ChapterProgress - firstStep) / (float)Mathf.Max(1, target - firstStep));
             bool compact = (!DevToolsEnabled || devCleanViewEnabled) && !snapshot.Stopped;
             bool showChoiceControls = compact && snapshot.ChoiceActive && !Application.isMobilePlatform;
             runProgressTrack.SetActive(!showChoiceControls);
@@ -20679,7 +20683,8 @@ namespace GreedLast
             if (compact)
             {
                 label = showChoiceControls
-                    ? "← / ↓ / → 또는 클릭"
+                    ? (string.IsNullOrEmpty(snapshot.RelicEntryGift) ? string.Empty : snapshot.RelicEntryGift + " 획득 · ")
+                        + "← / ↓ / → 또는 클릭"
                     : BuildCompactRunProgressLabel(snapshot, target);
             }
             else if (snapshot.PracticeMode)
@@ -20777,7 +20782,8 @@ namespace GreedLast
                 if (dockPcProgress) progressAnchorY = 0.796f;
                 SetAnchored(runProgressRoot.GetComponent<RectTransform>(), dockPcProgress ? 0.829f : 0.5f,
                     progressAnchorY, dockPcProgress ? 600f : 760f, 64f);
-                SetAnchored(runProgressText.rectTransform, 0.5f, compact ? 1.3f : 1.1f, dockPcProgress ? 560f : 720f,
+                SetAnchored(runProgressText.rectTransform, 0.5f, compact ? 1.3f : 1.1f,
+                    dockPcProgress ? 560f : showChoiceControls && !string.IsNullOrEmpty(snapshot.RelicEntryGift) ? 1050f : 720f,
                     showChoiceControls ? 64f : compact ? 56f : 40f);
                 Color32 baseTextColor = new Color32(218, 226, 218, 230);
                 float downbeatTextBlend = BuildRunProgressDownbeatColorBlend(progressDownbeatLift);
@@ -21194,7 +21200,8 @@ namespace GreedLast
                 return;
             }
 
-            bool visible = BuildRouteCadencePipState(snapshot, 0) != "hidden";
+            int firstStep = snapshot.PracticeOpeningStep;
+            bool visible = BuildRouteCadencePipState(snapshot, firstStep) != "hidden";
             routeCadencePipsRoot.SetActive(visible);
             if (!visible || !TryBuildHudCadence(snapshot, out TimingCadence timings))
             {
@@ -21214,6 +21221,21 @@ namespace GreedLast
                 Text actionText = routeCadenceActionTexts != null && i < routeCadenceActionTexts.Length
                     ? routeCadenceActionTexts[i]
                     : null;
+                // Keep the original timing/action indices. Only the remaining lessons
+                // occupy the progress bar, including after restarting a full course.
+                bool included = i >= firstStep;
+                if (pip.gameObject.activeSelf != included) pip.gameObject.SetActive(included);
+                if (actionText != null && actionText.gameObject.activeSelf != included)
+                    actionText.gameObject.SetActive(included);
+                if (!included) continue;
+                float x = (i - firstStep + 0.5f) / (routeCadencePips.Length - firstStep);
+                if (!Mathf.Approximately(pip.rectTransform.anchorMin.x, x))
+                {
+                    var anchor = new Vector2(x, 0.5f);
+                    pip.rectTransform.anchorMin = pip.rectTransform.anchorMax = anchor;
+                    if (actionText != null)
+                        actionText.rectTransform.anchorMin = actionText.rectTransform.anchorMax = anchor;
+                }
                 if (actionText != null)
                 {
                     actionText.text = BuildRouteCadencePipActionSymbol(snapshot, i);
@@ -21300,7 +21322,7 @@ namespace GreedLast
 
         private static string BuildRouteCadencePipState(GreedLastRunSnapshot snapshot, int index)
         {
-            if (index < 0
+            if (index < snapshot.PracticeOpeningStep
                 || index >= 3
                 || snapshot.InfiniteMode
                 || snapshot.ChoiceActive
@@ -21435,7 +21457,7 @@ namespace GreedLast
 
             if (snapshot.PracticeMode)
             {
-                return "연습 " + (Mathf.Min(BuildPracticePresentedStep(snapshot), target - 1) + 1) + "/" + target;
+                return BuildPracticeStepCounter(snapshot, target);
             }
 
             if (snapshot.InfiniteMode)
@@ -26354,7 +26376,15 @@ namespace GreedLast
         }
 
         private static string BuildPcPracticeHeading(GreedLastRunSnapshot snapshot)
-            => snapshot.ChapterTarget < 3 ? "동작 복기" : "기초연습";
+            => snapshot.PracticeOpeningStep > 0 ? "동작 복기" : "기초연습";
+
+        private static string BuildPracticeStepCounter(GreedLastRunSnapshot snapshot, int target)
+        {
+            int start = snapshot.PracticeOpeningStep;
+            int count = Mathf.Max(1, target - start);
+            int current = Mathf.Clamp(BuildPracticePresentedStep(snapshot) - start + 1, 1, count);
+            return (start > 0 ? "복기 " : "연습 ") + current + "/" + count;
+        }
 
         private static string BuildPracticeStepTitle(GreedLastRunSnapshot snapshot, bool keyboardHints)
         {
@@ -26365,7 +26395,8 @@ namespace GreedLast
                 1 => keyboardHints ? "클러치 상단 숙이기" : "클러치 상단→↓숙이기",
                 _ => keyboardHints ? "엇박 측면 비틀기" : "엇박 측면→↔비틀기"
             };
-            string title = (keyboardHints ? "연습 " : "기초연습 ") + $"{step + 1}/3 · ";
+            string title = (keyboardHints || snapshot.PracticeOpeningStep > 0
+                ? BuildPracticeStepCounter(snapshot, snapshot.ChapterTarget) : $"기초연습 {step + 1}/3") + " · ";
             if (keyboardHints && snapshot.ActivePattern && snapshot.Pattern.IsValid)
             {
                 string hint = snapshot.Pattern.ResponseChannel == GreedLastRunChannel.Center
@@ -26405,7 +26436,8 @@ namespace GreedLast
                     break;
             }
 
-            return "기초연습 단계 " + (step + 1) + "/" + target + " · " + lesson;
+            return (snapshot.PracticeOpeningStep > 0 ? BuildPracticeStepCounter(snapshot, target)
+                : "기초연습 단계 " + (step + 1) + "/" + target) + " · " + lesson;
         }
 
         private static string BuildPracticeCompletionTitle(GreedLastRunSnapshot snapshot)
@@ -26432,10 +26464,10 @@ namespace GreedLast
         {
             if (snapshot.MissCount > 0)
             {
-                return "실수 구간 다시";
+                return snapshot.PracticeOpeningStep > 0 ? "복기 다시 연습" : "3축 다시 연습";
             }
 
-            if (snapshot.GoodCount > 0) return "정확권 다시";
+            if (snapshot.GoodCount > 0) return snapshot.PracticeOpeningStep > 0 ? "복기 정확 재도전" : "3축 정확 재도전";
             return snapshot.SuccessCount < 3
                 ? "복기 다시 확인" : "3축 다시 확인";
         }
@@ -33349,7 +33381,7 @@ namespace GreedLast
                             : BuildRouteChoiceRewardText(choice))
                     : key + "  " + BuildRouteChoiceShortName(choice);
                 pcForkLabels[i].color = live
-                    && latestRunSnapshot.ForkChannel == channel ? PosterGold : PosterIvory;
+                    && latestRunSnapshot.ProjectedForkChannel == channel ? PosterGold : PosterIvory;
             }
 
             string ForkLabel(GreedLastRunChannel channel) => channel == GreedLastRunChannel.Left ? latestRunSnapshot.ChoiceLeft
@@ -49966,7 +49998,8 @@ namespace GreedLast
         }
 
         private static float GetTimingGuideInputDelta(GreedLastRunSnapshot snapshot)
-            => snapshot.CoreDeltaSeconds + snapshot.InputTimingOffsetSeconds;
+            => GreedLastRunCore.CalibratedInputDelta(snapshot.ElapsedSeconds,
+                snapshot.InputTimingOffsetSeconds, snapshot.Pattern.CoreSeconds);
 
         private static string BuildTimingGuideLabel(GreedLastRunSnapshot snapshot)
         {

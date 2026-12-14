@@ -3567,7 +3567,7 @@ namespace GreedLast.Editor
                         Click(ui, "practiceRunButton");
                         CompleteLesson(outcome, step);
                         string expected = outcome == "exact" ? "복기 다시 확인"
-                            : outcome == "good" ? "정확권 다시" : "실수 구간 다시";
+                            : outcome == "good" ? "복기 정확 재도전" : "복기 다시 연습";
                         Require(Read<Button>(ui, "nextPatternButton").GetComponentInChildren<Text>().text == expected + " (Enter)",
                             "Focused practice must offer the action matching its actual outcome: " + outcome);
                         Require(Read<Text>(ui, "titleText").text == "복기 연습 완료",
@@ -3651,6 +3651,21 @@ namespace GreedLast.Editor
                     GreedLastRunSnapshot before = latest();
                     Require(before.ActivePattern && (int)before.Pattern.AvoidanceType == step + attempt + 1,
                         "Focused outcomes must use only their real remaining authored traps.");
+                    string progress = Read<Text>(ui, "runProgressText").text;
+                    string count = (attempt + 1) + "/" + (3 - step);
+                    Require(before.PracticeOpeningStep == step && progress.Contains(count, StringComparison.Ordinal)
+                        && (step == 0 || progress.StartsWith("복기 ", StringComparison.Ordinal))
+                        && Mathf.Abs(Read<Image>(ui, "runProgressFill").rectTransform.anchorMax.x
+                            - attempt / (float)(3 - step)) < 0.001f,
+                        $"Practice must count only the requested steps. Expected {count}, saw {progress}.");
+                    Image[] pips = Read<Image[]>(ui, "routeCadencePips");
+                    Text[] symbols = Read<Text[]>(ui, "routeCadenceActionTexts");
+                    for (int i = 0; i < pips.Length; i++)
+                        Require(pips[i].gameObject.activeSelf == (i >= step)
+                            && symbols[i].gameObject.activeSelf == (i >= step)
+                            && (i < step || Mathf.Abs(pips[i].rectTransform.anchorMin.x
+                                - (i - step + 0.5f) / (3 - step)) < 0.001f),
+                            "Skipped practice axes must not be shown as completed or displace the remaining lessons.");
                     if (outcome == "no-input")
                         core.Tick(clock += Mathf.Max(before.Pattern.HitSeconds,
                             before.Pattern.CoreSeconds + before.Pattern.GoodWindowSeconds - core.InputTimingOffsetSeconds)
