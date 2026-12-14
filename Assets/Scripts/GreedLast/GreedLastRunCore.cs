@@ -4424,7 +4424,10 @@ namespace GreedLast
 
         // Keep the addition before subtraction. Reordering changes exact-window edge cases.
         internal static float CalibratedInputDelta(float elapsed, float offset, float center)
-            => (elapsed + offset) - center;
+        {
+            float judgedElapsed = (float)(elapsed + offset);
+            return judgedElapsed - center;
+        }
 
         public static string GetForkGift(GreedLastRunChannel channel)
         {

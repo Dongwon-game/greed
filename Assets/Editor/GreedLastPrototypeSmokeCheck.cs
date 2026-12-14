@@ -674,6 +674,7 @@ namespace GreedLast.Editor
         {
             GreedLastSceneBuilder.RunBuildChecksumNoticeCheck();
             GreedLastPlayerPersistenceBuilder.VerifyFixtureIsolation();
+            GreedLastPrototypeJudgementCheck.VerifyAdjustedInputGuide();
             GreedLastPrototypeSaveDataGuardCheck.Run();
             GreedLastPrototypeRankingIdentityCheck.Run();
             GreedLastPrototypeRecordCultureCheck.Run();

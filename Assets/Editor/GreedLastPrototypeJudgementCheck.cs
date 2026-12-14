@@ -66,7 +66,6 @@ namespace GreedLast.Editor
                 }
 
                 VerifyCalibratedWaitingGuide(ui);
-                VerifyAdjustedInputGuide();
                 VerifyInputMotionOutsideJudgement(ui);
                 var capped = GreedLastPrototypeScoreCheck.VerifyJudgement(int.MaxValue - 5, GreedLastJudgementResult.Success);
                 Require(capped.after.LastResult == GreedLastJudgementResult.Success && capped.after.LastJudgementScoreGain == 5,
@@ -533,7 +532,7 @@ namespace GreedLast.Editor
             Debug.Log($"Greed calibrated waiting guide passed: {cases} cases, three timing types and five offsets, compact/detail/lane state and actual input agreement. Authored beat/visual travel unchanged; no personal preferences written.");
         }
 
-        private static void VerifyAdjustedInputGuide()
+        internal static void VerifyAdjustedInputGuide()
         {
             const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
             var deck = (GreedLastPatternModel[])typeof(GreedLastRunCore).GetField("patternDeck", fields)
@@ -565,9 +564,13 @@ namespace GreedLast.Editor
                 core.RequestNextPattern(19f);
                 float inputAt = 19f + (run.Pattern.CoreSeconds + rawDelta);
                 core.Tick(inputAt);
+                string shown = Label("BuildProjectedTimingGuide", run);
+                float shownDelta = (float)typeof(GreedLastRuntimeUi).GetMethod("GetTimingGuideInputDelta",
+                    BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { run });
                 Require(run.ActivePattern && Mathf.Abs(run.CoreDeltaSeconds - rawDelta) < 0.001f
-                    && Label("BuildProjectedTimingGuide", run) == "클러치 · " + guide,
-                    "Projected PC guidance must reflect the calibrated input window at raw delta " + rawDelta + ".");
+                    && shown == "클러치 · " + guide,
+                    $"Expected {guide}, saw {shown}, elapsed {run.ElapsedSeconds:G9}, raw {run.CoreDeltaSeconds:G9}, "
+                    + $"offset {run.InputTimingOffsetSeconds:G9}, adjusted {shownDelta:G9}, window {run.Pattern.SuccessWindowSeconds:G9}.");
                 if (narrow)
                 {
                     Color32 pcColor = (Color32)typeof(GreedLastRuntimeUi).GetMethod("BuildTimingGuideColor",
