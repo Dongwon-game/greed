@@ -512,6 +512,8 @@ namespace GreedLast.Editor
             var music = (IDisposable)Activator.CreateInstance(musicField.FieldType, BindingFlags.Instance | BindingFlags.NonPublic,
                 null, new object[] { ui.transform, silentClip }, null);
             var pendingBeat = musicField.FieldType.GetField("pendingAccentAt", BindingFlags.Instance | BindingFlags.NonPublic);
+            AudioSource Voice(string name) => (AudioSource)musicField.FieldType
+                .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(music);
             try
             {
                 musicField.SetValue(ui, music);
@@ -539,6 +541,8 @@ namespace GreedLast.Editor
                     Require(Read<bool>(ui, "targetCuePlayed"), "The first timing cue must reach its played state.");
                     // Represent a scheduled beat without submitting an audible clip to the device.
                     double beatTime = AudioSettings.dspTime + 10d;
+                    AudioSource earned = Voice("accent");
+                    earned.clip = silentClip;
                     pendingBeat.SetValue(music, beatTime);
                     core.HandleInput(run.Pattern.ResponseChannel, clock);
                     ui.RenderRun(run);
@@ -552,7 +556,10 @@ namespace GreedLast.Editor
                     ui.RenderRun(run);
                     Require(run.ActivePattern && !Read<bool>(ui, "lastActivePatternVisual") && !Read<bool>(ui, "targetCuePlayed"),
                         "The next trap must not inherit already-played cues when no UI Update occurred in the gap.");
-                    Require((double)pendingBeat.GetValue(music) < 0d, "The next trap must cancel the preceding reservation.");
+                    AudioSource next = Voice("accent");
+                    Require((double)pendingBeat.GetValue(music) < 0d && next != earned && next.clip == null
+                        && Voice("previousAccent") == earned && earned.clip == silentClip,
+                        "The next trap must have a clean voice without canceling the judged trap's pending beat.");
                     Call(ui, "UpdateRunTimingVisuals");
                     Require(Read<bool>(ui, "lastActivePatternVisual") && !Read<bool>(ui, "targetCuePlayed"),
                         "The next displayed trap must recover its entry cue.");
@@ -563,12 +570,14 @@ namespace GreedLast.Editor
                     for (int repeat = 0; repeat < 3; repeat++) ui.RenderRun(run);
                     Require(Read<bool>(ui, "lastActivePatternVisual") && Read<bool>(ui, "targetCuePlayed"),
                         "An unchanged active snapshot must not rearm and replay either cue.");
+                    next.clip = silentClip;
                     pendingBeat.SetValue(music, AudioSettings.dspTime + 10d);
                     core.TogglePause(clock);
                     ui.RenderRun(run);
                     Require(!Read<bool>(ui, "lastActivePatternVisual") && !Read<bool>(ui, "targetCuePlayed"),
                         "Pause publication must rearm cues even without a paused UI Update.");
-                    Require((double)pendingBeat.GetValue(music) < 0d, "Pause must cancel the pending beat before the next UI Update.");
+                    Require((double)pendingBeat.GetValue(music) < 0d && earned.clip == null && next.clip == null,
+                        "Pause must clear both the earned accent and the next cue before another UI Update.");
                 }
                 Debug.Log("Greed trap cue publications passed: clean/detailed real-core exact judgement, inactive-to-next-trap without UI Update, recovered entry/target states, unchanged redraw deduplication and pause publication. Synthetic ticks and private in-memory calibration only; no preferences, audible output, engine FPS or hardware testing.");
             }

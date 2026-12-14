@@ -49,6 +49,7 @@ namespace GreedLast.PlayerChecks
             public double pausedBeatSeconds, resumedBeatSeconds;
             public float forkAccentEarlyInputSeconds;
             public float effectsMixPeak, backingMixPeak;
+            public float earlierAccentPeak, nextAccentPeak, betweenAccentsPeak;
             public string[] timingAccentClips;
             public ImportedAudioClip[] importedAudioClips;
             public ChoiceBoundary[] choiceBoundaries;
@@ -1531,7 +1532,8 @@ namespace GreedLast.PlayerChecks
                 "The backing track must load in the real private player.");
             var clock = Read<GreedLastRunMusicClock>(music, "clock");
             AudioSource rhythm = Read<AudioSource>(ui, "rhythmAudio");
-            AudioSource accent = Read<AudioSource>(music, "accent");
+            AudioSource Accent() => Read<AudioSource>(music, "accent");
+            AudioSource PreviousAccent() => Read<AudioSource>(music, "previousAccent");
             var clips = new[] {
                 (AudioClip)Call(ui, "GetInstrumentTimingCue", GreedLastTimingType.Perfect),
                 (AudioClip)Call(ui, "GetInstrumentTimingCue", GreedLastTimingType.Clutch),
@@ -1550,6 +1552,25 @@ namespace GreedLast.PlayerChecks
             Require(rhythm.mute && Read<float>(ui, "musicVolume") == 0.65f,
                 "Turning effects off must preserve the default music volume.");
             Call(ui, "SetSfxVolume", 1f);
+            // Queue the next trap while the prior one is still in the future. Stay in the quiet lobby
+            // and sample actual output in two disjoint intervals, separated by a silent interval.
+            yield return MeasureOfflineAudioMix(() =>
+            {
+                Call(music, "CueTrapBeat", clips[0], -0.075f, 0.7f);
+                AudioSource prior = Accent();
+                Call(music, "BeginTrap", true);
+                Call(music, "CueTrapBeat", clips[1], -0.75f, 0.7f);
+                Require(prior == PreviousAccent() && prior.clip == clips[0] && Accent().clip == clips[1],
+                    "An incoming trap must not displace the preceding scheduled voice.");
+            }, _ => { }, 68, (frame, peak) =>
+            {
+                if (frame < 20) result.earlierAccentPeak = Mathf.Max(result.earlierAccentPeak, peak);
+                if (frame >= 34 && frame < 40) result.betweenAccentsPeak = Mathf.Max(result.betweenAccentsPeak, peak);
+                if (frame >= 44) result.nextAccentPeak = Mathf.Max(result.nextAccentPeak, peak);
+            });
+            Call(music, "StopTrapBeat");
+            Require(result.earlierAccentPeak > 0.005f && result.nextAccentPeak > 0.005f && result.betweenAccentsPeak < 0.001f,
+                $"Expected two distinct offline accent attacks. Peaks {result.earlierAccentPeak}, {result.betweenAccentsPeak}, {result.nextAccentPeak}.");
             yield return MeasureOfflineAudioMix(
                 () => Call(ui, "PlayClip", Resources.Load<AudioClip>(GreedLastRunMusic.ResourcePath + "EscapeExact"), 1f),
                 peak => result.effectsMixPeak = peak);
@@ -1567,12 +1588,14 @@ namespace GreedLast.PlayerChecks
             // Seed a queued clip in the existing controller without executing an audio playback command.
             void ArmSilentAccent(AudioClip clip)
             {
-                accent.clip = clip;
+                Accent().clip = clip;
                 pendingAt.SetValue(music, AudioSettings.dspTime + 1d);
             }
-            bool AccentCleared() => accent.clip == null && (double)pendingAt.GetValue(music) < 0d;
+            bool AccentCleared() => Accent().clip == null && PreviousAccent().clip == null && (double)pendingAt.GetValue(music) < 0d;
 
             ArmSilentAccent(clips[0]);
+            Call(music, "BeginTrap", true);
+            ArmSilentAccent(clips[1]);
             Call(app, "RequestToggleRunPause");
             Require(RunState().Paused && AccentCleared(),
                 "Opening the pause menu must clear the queued timing accent.");
@@ -1636,7 +1659,7 @@ namespace GreedLast.PlayerChecks
                 Require(RunState().SuccessCount == trap.SuccessCount + 1,
                     "The actual normal course must accept every response in the first chapter.");
             }
-            Require(RunState().ForkApproachActive && finalTrapAccent != null && accent.clip == finalTrapAccent
+            Require(RunState().ForkApproachActive && finalTrapAccent != null && Accent().clip == finalTrapAccent
                 && (double)pendingAt.GetValue(music) > AudioSettings.dspTime,
                 "Entering a live fork must preserve the final trap's queued timing accent.");
             double forkBeat = clock.ReferenceSeconds;
@@ -1648,7 +1671,8 @@ namespace GreedLast.PlayerChecks
             result.scope = "Muted private Windows player. Offline Unity mixes for effects and live backing, imported PCM, real music clock, pause and focus callbacks, and seeded timing accent preservation from an early chapter clear into the live fork and cancellation on pause. No device audio playback.";
         }
 
-        private static IEnumerator MeasureOfflineAudioMix(Action trigger, Action<float> reportPeak)
+        private static IEnumerator MeasureOfflineAudioMix(Action trigger, Action<float> reportPeak,
+            int frames = 16, Action<int, float> reportFrame = null)
         {
             Require(AudioSettings.GetConfiguration().speakerMode == AudioSpeakerMode.Stereo && AudioListener.volume == 0f,
                 "Use the private stereo project with its hardware output initially muted.");
@@ -1669,13 +1693,16 @@ namespace GreedLast.PlayerChecks
                 AudioListener.volume = 1f;
                 trigger?.Invoke();
                 float peak = 0f;
-                for (int frame = 0; frame < 16; frame++)
+                for (int frame = 0; frame < frames; frame++)
                 {
                     yield return null;
                     Require(!audioReset, "The audio device changed during offline capture. Device output was muted.");
                     using var samples = new NativeArray<float>(AudioRenderer.GetSampleCountForCaptureFrame() * 2, Allocator.Temp);
                     Require(AudioRenderer.Render(samples), "Render the main stereo mix inside Unity.");
-                    foreach (float sample in samples) peak = Mathf.Max(peak, Mathf.Abs(sample));
+                    float framePeak = 0f;
+                    foreach (float sample in samples) framePeak = Mathf.Max(framePeak, Mathf.Abs(sample));
+                    reportFrame?.Invoke(frame, framePeak);
+                    peak = Mathf.Max(peak, framePeak);
                 }
                 reportPeak(peak);
             }
@@ -3185,18 +3212,24 @@ namespace GreedLast.PlayerChecks
             Require(generator.Populate(label.text, label.GetGenerationSettings(rect.rect.size)),
                 "The PC cue text must generate glyphs: " + label.name);
             IList<UIVertex> vertices = generator.verts;
-            Require(vertices.Count > 4 && generator.characterCountVisible >= label.text.Length,
-                "The PC cue text must render without truncation: " + label.text);
+            Require(vertices.Count >= 4 && generator.characterCountVisible >= label.text.Length,
+                $"The PC cue text must render without truncation: {label.text}, vertices={vertices.Count}, visible={generator.characterCountVisible}.");
             Vector2 lower = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
             Vector2 upper = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
-            // UI Text emits a trailing empty quad that is outside the rendered lettering.
-            for (int i = 0; i < vertices.Count - 4; i++)
+            // Keep single digits and the final glyph. Only exclude quads with no visible area.
+            for (int i = 0; i + 3 < vertices.Count; i += 4)
             {
-                Vector3 world = rect.TransformPoint(vertices[i].position / label.pixelsPerUnit);
-                Vector2 screen = RectTransformUtility.WorldToScreenPoint(camera, world);
-                lower = Vector2.Min(lower, screen);
-                upper = Vector2.Max(upper, screen);
+                Vector3 extent = vertices[i + 2].position - vertices[i].position;
+                if (extent.x == 0f || extent.y == 0f) continue;
+                for (int corner = i; corner < i + 4; corner++)
+                {
+                    Vector3 world = rect.TransformPoint(vertices[corner].position / label.pixelsPerUnit);
+                    Vector2 screen = RectTransformUtility.WorldToScreenPoint(camera, world);
+                    lower = Vector2.Min(lower, screen);
+                    upper = Vector2.Max(upper, screen);
+                }
             }
+            Require(upper.x > lower.x && upper.y > lower.y, "Expected at least one visible glyph in " + label.name);
             return Rect.MinMaxRect(lower.x, lower.y, upper.x, upper.y);
         }
 

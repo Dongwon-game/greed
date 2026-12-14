@@ -722,12 +722,13 @@ try {
         if ($phase -eq 'audio-boundaries') {
             if (!$result.audioBoundariesVerified -or $result.resumedBeatSeconds -le $result.pausedBeatSeconds -or
                 $result.effectsMixPeak -le 0.005 -or $result.backingMixPeak -le 0.005 -or
+                $result.earlierAccentPeak -le 0.005 -or $result.nextAccentPeak -le 0.005 -or $result.betweenAccentsPeak -ge 0.001 -or
                 @($result.timingAccentClips | Select-Object -Unique).Count -ne 3 -or
                 @($result.importedAudioClips.name | Select-Object -Unique).Count -ne 10 -or
                 $result.clears -ne 0 -or $result.failures -ne 0 -or $result.abandons -ne 0 -or $result.infiniteRuns -ne 0 -or $result.candidate) {
                 throw 'Muted audio controls must be verified without settling any gameplay record.'
             }
-            $report.AudioBoundaries = $result | Select-Object effectsMixPeak,backingMixPeak,pausedBeatSeconds,resumedBeatSeconds,timingAccentClips,importedAudioClips
+            $report.AudioBoundaries = $result | Select-Object effectsMixPeak,backingMixPeak,earlierAccentPeak,betweenAccentsPeak,nextAccentPeak,pausedBeatSeconds,resumedBeatSeconds,timingAccentClips,importedAudioClips
         }
         if ($filmNormal) {
             $samples = @($result.normalRunFrames)

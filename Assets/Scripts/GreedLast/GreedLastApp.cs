@@ -18514,9 +18514,9 @@ namespace GreedLast
             {
                 lastActivePatternVisual = false;
                 targetCuePlayed = false;
-                // An early response can resolve the trap while its beat is still ahead.
-                // Keep that beat during live follow-through, and replace it when an active trap is presented again.
-                if (ShouldShowActivePatternVisuals(snapshot)) runMusic?.CancelPendingTrapBeat();
+                if (ShouldShowActivePatternVisuals(snapshot))
+                    runMusic?.BeginTrap(hadPreviousSnapshot && !previousSnapshot.ActivePattern
+                        && previousSnapshot.LastResult != GreedLastJudgementResult.None);
                 if (hadPreviousSnapshot && ShouldShowActivePatternVisuals(snapshot)
                     && snapshot.LastResult == GreedLastJudgementResult.None)
                 {

@@ -12,7 +12,8 @@ namespace GreedLast
         private const float LateAccentToleranceSeconds = 0.045f;
         private const float MinimumScheduleLeadSeconds = 0.018f;
         private readonly AudioSource source;
-        private readonly AudioSource accent;
+        private AudioSource accent;
+        private AudioSource previousAccent;
         private readonly GreedLastRunMusicClock clock = new GreedLastRunMusicClock();
         private double pendingAccentAt = -1d;
         private bool playing;
@@ -26,9 +27,16 @@ namespace GreedLast
             source.loop = true;
             source.clip = clip;
             source.spatialBlend = 0f;
-            accent = player.AddComponent<AudioSource>();
-            accent.playOnAwake = false;
-            accent.spatialBlend = 0f;
+            accent = CreateAccent(player);
+            previousAccent = CreateAccent(player);
+        }
+
+        private static AudioSource CreateAccent(GameObject player)
+        {
+            AudioSource voice = player.AddComponent<AudioSource>();
+            voice.playOnAwake = false;
+            voice.spatialBlend = 0f;
+            return voice;
         }
 
         internal bool Update(float distance, float beatSeconds, bool live, float volume, out int beat)
@@ -70,7 +78,8 @@ namespace GreedLast
         {
             if (volume <= 0f || AudioListener.volume <= 0f || secondsFromCenter > LateAccentToleranceSeconds) return;
 
-            StopTrapBeat();
+            ClearVoice(accent);
+            pendingAccentAt = -1d;
             accent.clip = clip;
             accent.volume = volume;
             if (secondsFromCenter > -MinimumScheduleLeadSeconds)
@@ -83,20 +92,39 @@ namespace GreedLast
             accent.PlayScheduled(pendingAccentAt);
         }
 
-        internal void CancelPendingTrapBeat()
+        internal void BeginTrap(bool previousJudged)
         {
-            if (pendingAccentAt >= 0d && AudioSettings.dspTime < pendingAccentAt)
+            if (!previousJudged)
+            {
                 StopTrapBeat();
+                return;
+            }
+            // A calibrated early dodge can open the next trap before the previous target.
+            // Rotate the sources without stopping or rescheduling the earned accent.
+            if (accent.clip != null && (pendingAccentAt > AudioSettings.dspTime || accent.isPlaying))
+            {
+                ClearVoice(previousAccent);
+                (previousAccent, accent) = (accent, previousAccent);
+            }
+            else
+            {
+                ClearVoice(accent);
+            }
+            pendingAccentAt = -1d;
         }
 
         internal void StopTrapBeat()
         {
-            if (accent.clip != null)
-            {
-                accent.Stop();
-                accent.clip = null;
-            }
+            ClearVoice(accent);
+            ClearVoice(previousAccent);
             pendingAccentAt = -1d;
+        }
+
+        private static void ClearVoice(AudioSource voice)
+        {
+            if (voice.clip == null) return;
+            voice.Stop();
+            voice.clip = null;
         }
 
         internal void Reset()
