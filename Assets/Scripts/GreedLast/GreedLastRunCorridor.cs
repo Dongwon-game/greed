@@ -1018,6 +1018,14 @@ namespace GreedLast
             float sideOfRock = bay % 2 == 0 ? -1f : 1f;
             float rockZ = bay % 3 == 1 ? 5.35f : 1.62f;
             mesh.GroundShadow(sideOfRock, rockZ - 0.66f, rockZ + 0.94f, RoadShadow);
+            if (bay == OfferingHallBay)
+            {
+                // Break the rising cliff line between the two offering gates. Both crowns
+                // stay outside the road, with a staggered cadence as the runner passes.
+                AddOfferingColumn(mesh, -5.37f, rockZ, 3.46f, cliff);
+                AddOfferingColumn(mesh, 5.37f, 5.62f, 2.76f, cliff);
+                return mesh.Finish();
+            }
             float wingHeight = sanctuary ? 6.9f : offering ? 5.9f : 4.15f + (bay % 3) * 0.84f;
             mesh.Pylon(new Vector3(sideOfRock * 4.22f, -0.21f, rockZ), wingHeight,
                 new Vector2(1.68f, 2.32f), new Vector2(0.36f, 0.72f), cliff, sideOfRock * 1.38f);
@@ -1115,6 +1123,24 @@ namespace GreedLast
             mesh.Triangle(new Vector3(x - 1.3f, height, z - 0.45f),
                 new Vector3(x, height + 0.93f, z - 0.45f),
                 new Vector3(x + 1.3f, height, z - 0.45f), accent, emissive: true);
+        }
+
+        private static void AddOfferingColumn(StoneGeometry mesh, float x, float z, float neck, Color32 stone)
+        {
+            mesh.Box(new Vector3(x, 0.29f, z), new Vector3(2.18f, 0.62f, 2.03f), stone);
+            mesh.Pylon(new Vector3(x, 0.60f, z), neck - 0.60f,
+                new Vector2(1.54f, 1.58f), new Vector2(0.94f, 1.02f), NightPlum, 0f);
+            mesh.Box(new Vector3(x, neck, z), new Vector3(1.19f, 0.16f, 1.18f), SunGold);
+            // Three faceted lotus petals, with a recessed outer pair and a lit central fold.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                mesh.Pylon(new Vector3(x + side * 0.22f, neck + 0.07f, z + 0.12f), 1.53f,
+                    new Vector2(0.56f, 0.78f), new Vector2(0.14f, 0.31f), stone, side * 1.02f);
+            }
+            mesh.Pylon(new Vector3(x, neck + 0.07f, z - 0.18f), 0.98f,
+                new Vector2(0.62f, 0.72f), new Vector2(1.01f, 0.94f), stone, 0f);
+            mesh.Spike(new Vector3(x, neck + 1.05f, z - 0.18f), 1.01f, 0.97f,
+                new Color32(221, 152, 226, 255));
         }
 
         private static void AddCorePortal(StoneGeometry mesh)

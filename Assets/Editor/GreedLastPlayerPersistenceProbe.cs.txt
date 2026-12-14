@@ -3003,6 +3003,14 @@ namespace GreedLast.PlayerChecks
                 }
                 if (name is "practice-exact-feedback" or "practice-good-feedback")
                 {
+                    foreach (string gauge in new[] { "healthGauge", "focusGauge" })
+                    {
+                        Text label = Read<Text>(ui, gauge + "Text");
+                        Transform track = Read<Image>(ui, gauge + "Fill").transform.parent;
+                        Require(label.GetComponent<Outline>() is { isActiveAndEnabled: true }
+                            && track.GetComponent<Outline>() is { isActiveAndEnabled: true, useGraphicAlpha: false },
+                            $"Frame the PC {gauge} text and track against the overhead trap.");
+                    }
                     var badge = (RectTransform)Read<GameObject>(ui, "comboBadgeRoot").transform;
                     var history = (RectTransform)Read<GameObject>(ui, "judgementHistoryRoot").transform;
                     Rect historyBox = ScreenBounds(camera, history);

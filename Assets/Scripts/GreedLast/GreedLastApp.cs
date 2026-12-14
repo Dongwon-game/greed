@@ -29867,6 +29867,15 @@ namespace GreedLast
             SetAnchored(valueText.rectTransform, 0.5f, 0.92f, 360f, 52f);
             valueText.color = new Color32(237, 239, 231, 240);
             valueText.raycastTarget = false;
+            if (IsWindowsDesktop)
+            {
+                // At contact the overhead trap can fill the whole gauge background.
+                AddRunGuideOutline(valueText);
+                var border = back.gameObject.AddComponent<Outline>();
+                border.effectColor = WithAlpha(PosterInk, 255);
+                border.effectDistance = new Vector2(4f, -4f);
+                border.useGraphicAlpha = false;
+            }
 
             return gaugeRoot;
         }
