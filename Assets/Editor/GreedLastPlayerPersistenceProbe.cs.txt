@@ -3439,8 +3439,7 @@ namespace GreedLast.PlayerChecks
             var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
             string summary = VisibleText(Read<Text>(ui, "pcRunResultSummary"));
             Require(summary.Contains(clock, StringComparison.Ordinal)
-                && summary.Contains(record.LoadoutName, StringComparison.Ordinal)
-                && summary.Contains(expectedBestStatus, StringComparison.Ordinal)
+                && summary.Contains("\n" + record.LoadoutName + " · " + expectedBestStatus, StringComparison.Ordinal)
                 && summary.Contains(end, StringComparison.Ordinal),
                 "The basic Windows infinite result must show survival, the used loadout, best-record status and why the run ended.");
             string fallback = (string)typeof(GreedLastRuntimeUi)

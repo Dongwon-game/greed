@@ -18718,7 +18718,7 @@ namespace GreedLast
                 pcRunResultScore.text = points + " · " + BuildInfiniteSnapshotGrade(snapshot) + " 등급";
                 pcRunResultSummary.text = FormatSurvivalClock(Mathf.FloorToInt(snapshot.ActiveRunSeconds))
                     + " · " + distance + " · " + snapshot.InfiniteSectionsCleared + "구간 완주"
-                    + "\n조합 " + FormatActiveInfiniteLoadoutName(snapshot.ActiveInfiniteLoadoutName)
+                    + "\n" + FormatActiveInfiniteLoadoutName(snapshot.ActiveInfiniteLoadoutName)
                     + (string.IsNullOrEmpty(infiniteResultBestStatus) ? string.Empty : " · " + infiniteResultBestStatus)
                     + "\n종료 · " + FormatInfiniteRunEndReason(snapshot)
                     + counts;
