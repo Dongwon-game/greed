@@ -845,8 +845,8 @@ try {
                     throw 'The route choice must show three actual corridor exits.'
                 }
                 if ($_.name -eq 'finish-relic-choice' -and
-                    ($_.progressText -cne '← / ↓ / → 또는 클릭' -or $_.choicePromptHeightPixels -lt 11 -or $_.choicePromptToCardPixels -le 0)) {
-                    throw 'The PC choice prompt must remain readable above the choice cards.'
+                    ($_.progressText -cne '집중 축 획득 · ← / ↓ / → 또는 클릭' -or $_.choicePromptHeightPixels -lt 11 -or $_.choicePromptToCardPixels -le 0)) {
+                    throw 'The scripted center exit must acknowledge its focus gift and keep the controls readable above the cards.'
                 }
                 if ($_.name -eq 'finish-escape') {
                     if ($_.exitSlotAlpha -le 0) { throw 'The normal escape stage must retain its visible exit marker.' }
