@@ -2784,6 +2784,11 @@ namespace GreedLast.PlayerChecks
                     Button retry = Read<Button>(ui, "infiniteRetryButton");
                     Text label = retry.GetComponentInChildren<Text>();
                     bool offered = name == "same-setup-offered";
+                    string hint = VisibleText(Read<Text>(ui, "pcRunResultHint"));
+                    Require(offered ? !hint.Contains("모두 썼습니다", StringComparison.Ordinal)
+                        : hint.Contains("사용권을 모두 썼습니다", StringComparison.Ordinal)
+                            && hint.Contains(name == "same-setup-reserve" ? "다른 조합" : "보충 런", StringComparison.Ordinal),
+                        "An exhausted setup must explain both the spent use and the remaining path: " + hint);
                     GameObject panel = Read<GameObject>(ui, "pcRunResultPanel");
                     Require(panel.activeInHierarchy && Read<Text>(ui, "pcRunResultTitle").text == "무한 런 결과"
                         && Read<Text>(ui, "pcRunResultScore").text.StartsWith(run.Score.ToString("N0") + "점", StringComparison.Ordinal)
@@ -2959,6 +2964,28 @@ namespace GreedLast.PlayerChecks
                         + $"track={progressTrack}, label={progressLabel}, cue={plateBounds}, pause={pauseBounds}.");
                 }
                 string judgementFeedback = VisibleText(Read<Text>(ui, "judgementFeedbackText"));
+                if (name == "opening")
+                {
+                    var primary = Read<Button>(ui, "nextPatternButton");
+                    var visibility = primary.GetComponent<CanvasGroup>();
+                    Rect count = ScreenGlyphBounds(camera, Read<Text>(ui, "judgementFeedbackText"));
+                    Rect heading = ScreenGlyphBounds(camera, Read<Text>(ui, "titleText"));
+                    Require(visibility.alpha == 0f && !visibility.blocksRaycasts && !primary.IsInteractable()
+                        && count.yMin > Screen.height * 0.67f && count.yMax < heading.yMin,
+                        "Keep a single countdown above the runner without a second disabled start button.");
+                }
+                if (name is "practice-exact-feedback" or "practice-good-feedback")
+                {
+                    var badge = (RectTransform)Read<GameObject>(ui, "comboBadgeRoot").transform;
+                    var history = (RectTransform)Read<GameObject>(ui, "judgementHistoryRoot").transform;
+                    Rect historyBox = ScreenBounds(camera, history);
+                    Rect feedback = ScreenGlyphBounds(camera, Read<Text>(ui, "judgementFeedbackText"));
+                    Require(history.gameObject.activeInHierarchy && historyBox.xMax < Screen.width * 0.36f
+                        && historyBox.yMin > feedback.yMax + 2f && feedback.xMin >= Screen.safeArea.xMin
+                        && feedback.xMax < Screen.width * 0.40f
+                        && (!badge.gameObject.activeInHierarchy || ScreenBounds(camera, badge).yMin > historyBox.yMax + 2f),
+                        $"The PC score, recent hits and judgement must occupy separate rows beside the runner. History {historyBox}, feedback {feedback}.");
+                }
                 int feedbackFlashAlpha = ((Color32)Read<Image>(ui, "feedbackFlash").color).a;
                 Text comboBadge = Read<Text>(ui, "comboBadgeText");
                 string comboText = VisibleText(comboBadge);
@@ -3599,6 +3626,9 @@ namespace GreedLast.PlayerChecks
             SameRecord(From(Read<GreedLastInfiniteRunRecord>(backend, "lastInfiniteRunRecord")), prior.record);
             if (phase == "same-setup-verify-again")
             {
+                var lobbyUi = Read<GreedLastRuntimeUi>(app, "runtimeUi");
+                Require(VisibleText(Read<Text>(lobbyUi, "pcLobbyUnlockHint")).Contains("보충 런", StringComparison.Ordinal),
+                    "After dismissing an exhausted result, the lobby must explain replenishment instead of promising entry.");
                 Result verified = Previous("same-setup-verify");
                 Require(verified.recoveredInfiniteResultDismissed && verified.growthPoints == Count("growthPoints"),
                     "Booting after the restored result was dismissed must not duplicate either reward.");

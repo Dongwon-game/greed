@@ -1512,6 +1512,11 @@ namespace GreedLast
 
         internal int LastConsumedSaveSlotIndex => lastConsumedSaveSlotIndex;
 
+        internal bool WasEmptiedOnLastUse(int slot, GreedLastRunRecord record)
+            => slot >= 0 && slot < SaveSlotCount && lastConsumedSaveSlotIndex == slot
+                && lastConsumedSaveSlotAutoCleared && lastConsumedSaveSlotRemainingAfterUse == 0
+                && record.IsValid && lastConsumedSaveSlotName == record.LoadoutName && !saveLoadoutSlots[slot].IsValid;
+
         internal bool CanRetryInfiniteLoadout(int slot, GreedLastRunRecord expected)
             => IsSaveSlotUsable(slot) && saveLoadoutSlots[slot].Equals(expected);
 
@@ -11634,7 +11639,8 @@ namespace GreedLast
                 bool infiniteResult = snapshot.Stopped && snapshot.InfiniteMode;
                 runtimeUi.SetInfiniteResultActions(infiniteResult && CanRetryInfiniteRun(),
                     !infiniteResult || backend.HasAnyUsableSaveLoadoutSlot(),
-                    infiniteResult ? backend.BuildInfiniteBestStatus(runCore.CreateInfiniteRunRecord(), runResultRegistered) : string.Empty);
+                    infiniteResult ? backend.BuildInfiniteBestStatus(runCore.CreateInfiniteRunRecord(), runResultRegistered) : string.Empty,
+                    infiniteResult && infiniteRetrySetup is { } used && backend.WasEmptiedOnLastUse(used.Slot, used.Record));
                 runtimeUi.RenderRun(snapshot);
             }
         }
@@ -16558,7 +16564,7 @@ namespace GreedLast
         internal Func<int, (string Overview, string Review, string PracticeName)> BuildPcRecordPage { private get; set; }
         internal event Action<int> PcRecordPageRequested;
         internal event Action PcRecordPracticeRequested;
-        private bool firstSaveCompleted;
+        private bool hasUsableSlotOnEntry;
         private bool runCorridorCreationAttempted;
         private RectTransform runnerPresentationRoot;
         private CanvasGroup runDepthDecoration;
@@ -16637,6 +16643,7 @@ namespace GreedLast
         private Button infiniteRetryButton;
         private bool infiniteRetryAvailable;
         private bool infiniteResultHasUsableSlot = true;
+        private bool infiniteSourceExhausted;
         private string infiniteResultBestStatus;
         private Button[] devShortcutButtons;
         private Button[] timingOffsetButtons;
@@ -17021,10 +17028,11 @@ namespace GreedLast
         public event Action InfiniteRetryRequested;
         public event Action InfiniteAbandonRequested;
 
-        internal void SetInfiniteResultActions(bool retryAvailable, bool hasUsableSlot, string bestStatus)
+        internal void SetInfiniteResultActions(bool retryAvailable, bool hasUsableSlot, string bestStatus, bool sourceExhausted)
         {
             infiniteRetryAvailable = retryAvailable;
             infiniteResultHasUsableSlot = hasUsableSlot;
+            infiniteSourceExhausted = sourceExhausted;
             infiniteResultBestStatus = bestStatus;
         }
 
@@ -17155,7 +17163,9 @@ namespace GreedLast
             bool liveHeader = runModeActive && hasRunSnapshot
                 && !latestRunSnapshot.Stopped && !latestRunSnapshot.Paused
                 && !choosing && !latestRunSnapshot.CountdownActive;
-            SetAnchored(titleText.rectTransform, 0.5f, liveHeader ? 0.88f : 0.82f,
+            bool pcDeparture = runModeActive && hasRunSnapshot && cleanView && IsWindowsDesktop
+                && !pauseSettings && latestRunSnapshot.StartCountdownActive && !latestRunSnapshot.Stopped;
+            SetAnchored(titleText.rectTransform, 0.5f, liveHeader || pcDeparture ? 0.88f : 0.82f,
                 liveHeader ? 1200f : 900f, liveHeader ? 200f : 110f);
             if (pauseSettings) UpdatePauseMenuOverlay(latestRunSnapshot);
             SetCleanViewGroupsVisible(devCleanViewGroups, !cleanView);
@@ -17167,7 +17177,7 @@ namespace GreedLast
             bool choiceControls = runModeActive && hasRunSnapshot && choosing
                 && !latestRunSnapshot.Paused && !latestRunSnapshot.Stopped;
             bool hidePrimary = practiceFinishMotion || cleanView && !Application.isMobilePlatform
-                && (choiceControls || liveHeader && latestRunSnapshot.AutoFlow);
+                && (pcDeparture || choiceControls || liveHeader && latestRunSnapshot.AutoFlow);
             bool showPrimary = !hidePrimary;
             primaryRunButtonVisibility.alpha = showPrimary ? 1f : 0f;
             primaryRunButtonVisibility.interactable = showPrimary;
@@ -17652,7 +17662,7 @@ namespace GreedLast
         {
             EnsureUi();
             pendingSaveCandidate = snapshot.SaveLoadoutCandidateAvailable;
-            firstSaveCompleted = snapshot.FirstSaveCompleted;
+            hasUsableSlotOnEntry = HasAnyUsableSaveSlot(snapshot);
             HidePcRunResult();
             ClearLanePointerHolds();
             if (runModeActive && snapshot.State != GreedLastScreenState.RunCoreTest
@@ -18393,8 +18403,9 @@ namespace GreedLast
             bool canManage = snapshot.SaveLoadoutUnlocked || snapshot.FirstSaveCompleted;
             bool candidate = snapshot.SaveLoadoutCandidateAvailable;
             pcLobbyUnlockHint.text = candidate ? "후보를 슬롯에 저장하면 무한 런을 준비할 수 있습니다."
-                : canManage ? "저장 조합으로 무한 런에 진입합니다."
-                : "일반 런 탈출 후 조합을 저장하면 무한 런이 열립니다.";
+                : !canManage ? "일반 런 탈출 후 조합을 저장하면 무한 런이 열립니다."
+                : HasAnyUsableSaveSlot(snapshot) ? "저장 조합으로 무한 런에 진입합니다."
+                : "사용할 조합이 없습니다. 보충 런에서 탈출한 뒤 조합을 저장하세요.";
 
             if (!onboardingComplete && !candidate)
                 SetButtonLabel(normalRunButton, "일반 런 · 약 1분 20초", " (Enter)");
@@ -18712,6 +18723,9 @@ namespace GreedLast
                     + "\n종료 · " + FormatInfiniteRunEndReason(snapshot)
                     + counts;
                 pcRunResultHint.text = infiniteRetryAvailable ? "같은 기프트와 유물로 처음부터 시작합니다."
+                    : infiniteSourceExhausted ? infiniteResultHasUsableSlot
+                        ? "이 조합의 사용권을 모두 썼습니다. 다른 조합을 선택하세요."
+                        : "사용권을 모두 썼습니다. 보충 런에서 새 조합을 저장하세요."
                     : infiniteResultHasUsableSlot ? "다른 저장 조합으로 다음 런을 준비할 수 있습니다."
                     : "조합을 보충하면 무한 런에 다시 도전할 수 있습니다.";
                 SetPcLobbyRow(pcRunResultHint.rectTransform, 0.08f, 0.92f, 0.397f, 96f);
@@ -18735,7 +18749,7 @@ namespace GreedLast
                 pcRunResultSummary.text = place + distance + " · 최대 콤보 " + snapshot.MaxCombo + counts
                     + (string.IsNullOrEmpty(snapshot.ActiveChoiceProfile) ? string.Empty : "\n" + snapshot.ActiveChoiceProfile);
                 pcRunResultHint.text = normalFailure ? "상세 복기에서 판정과 다음 연습을 확인합니다."
-                    : firstSaveCompleted
+                    : hasUsableSlotOnEntry
                     ? "기프트 조합을 슬롯에 저장할 수 있습니다."
                     : "조합을 저장하면 무한 런이 열립니다.";
                 SetPcLobbyRow(pcRunResultHint.rectTransform, 0.08f, 0.92f, 0.345f, 122f);
@@ -22287,6 +22301,9 @@ namespace GreedLast
             }
 
             bool showHistory = ShouldShowJudgementHistory(snapshot, judgementHistoryCount);
+            bool dock = UsePcCorridorHud();
+            SetAnchored((RectTransform)judgementHistoryRoot.transform, dock ? GetCorridorHudCenterRatio() : 0.5f,
+                dock ? 0.612f : 0.626f, 258f, 34f);
             judgementHistoryRoot.SetActive(showHistory);
         }
 
@@ -47497,7 +47514,7 @@ namespace GreedLast
                     + "보정 추천 준비 " + FormatTimingRecommendation(snapshot);
             bool dockFeedback = UsePcCorridorHud();
             SetAnchored(judgementFeedbackText.rectTransform, dockFeedback ? 0.18f : 0.5f,
-                dockFeedback ? 0.638f : 0.42f, dockFeedback ? 825f : 1100f, 124f);
+                dockFeedback ? 0.53f : 0.42f, dockFeedback ? 825f : 1100f, 124f);
             if (compact)
             {
                 judgementFeedbackText.fontSize = snapshot.LastResult == GreedLastJudgementResult.Miss ? 36 : 40;
@@ -47559,7 +47576,9 @@ namespace GreedLast
             lastPresentedJudgementSnapshot = default;
             lastPresentedJudgementRecommendationReady = false;
             // Leave room for the largest GO pulse above the health/focus gauges.
-            SetAnchored(judgementFeedbackText.rectTransform, 0.5f, 0.44f, 850f, 160f);
+            bool pcDeparture = IsWindowsDesktop && UsePlayerRunControls && snapshot.StartCountdownActive
+                && !snapshot.Paused && !snapshot.ResumeCountdownActive;
+            SetAnchored(judgementFeedbackText.rectTransform, 0.5f, pcDeparture ? 0.78f : 0.44f, 850f, 160f);
             judgementFeedbackOffsetX = 0f;
             judgementFeedbackPopUntil = 0f;
             judgementFeedbackText.text = BuildResumeCountdownFeedbackText(snapshot);
