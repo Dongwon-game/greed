@@ -388,13 +388,17 @@ namespace GreedLast.Editor
 
                     void VerifyLabels(int step)
                     {
-                        string number = (step + 1) + "/3";
-                        Require(Read<Text>(ui, "titleText").text.Contains(number, StringComparison.Ordinal)
+                        string number = (step - start + 1) + "/" + (3 - start);
+                        string counter = (start > 0 ? "복기 " : "연습 ") + number;
+                        Require(run.PracticeOpeningStep == start
+                            && (string)Call(null, "BuildPcPracticeHeading", run) == (start > 0 ? "동작 복기" : "기초연습")
+                            && Read<Text>(ui, "titleText").text.Contains(number, StringComparison.Ordinal)
                             && Read<Text>(ui, "titleText").text.Contains(actions[step], StringComparison.Ordinal)
                             && ((string)Call(null, "BuildPracticeObjectiveLine", run)).Contains(actions[step], StringComparison.Ordinal)
-                            && ((string)Call(null, "BuildPracticeProgressLabel", run, 3)).Contains("단계 " + number, StringComparison.Ordinal)
-                            && ((string)Call(null, "BuildCompactRunProgressLabel", run, 3)) == "연습 " + number,
-                            "Practice labels must keep the resolved action until the next trap actually starts.");
+                            && ((string)Call(null, "BuildPracticeProgressLabel", run, 3))
+                                .StartsWith(start > 0 ? counter : "기초연습 단계 " + number, StringComparison.Ordinal)
+                            && ((string)Call(null, "BuildCompactRunProgressLabel", run, 3)) == counter,
+                            $"Practice labels must keep {counter} and {actions[step]} until the next trap actually starts.");
                     }
                 }
             }
