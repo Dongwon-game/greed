@@ -12,6 +12,7 @@ namespace GreedLast
         private const float CameraFollowDistance = 2.78f;
         private const float ChaseFieldOfView = 56f;
         private const float ForkExitSpacing = GreedLastRunCore.ForkLaneSpacingMeters;
+        private const float MaxForkTurnDegreesPerMeter = 30f;
         private const float ForkPortalInset = 0.48f;
         private const float LiveForkPortalHeight = 3.3f;
         private const int LiveForkModuleCount = (int)(GreedLastRunCore.ForkSteeringLengthMeters / ModuleLength);
@@ -474,7 +475,10 @@ namespace GreedLast
             if (step > 0f)
             {
                 float yaw = Mathf.Clamp(Mathf.Atan((lateral - forkLateralPosition) / step) * Mathf.Rad2Deg, -30f, 30f);
-                forkRunnerYaw = Mathf.LerpAngle(forkRunnerYaw, yaw, 1f - Mathf.Exp(-step * 4f));
+                // A late request can reverse the lateral velocity at the steering cutoff.
+                // Let the body turn over the next strides without moving the lane or camera.
+                float easedYaw = Mathf.LerpAngle(forkRunnerYaw, yaw, 1f - Mathf.Exp(-step * 4f));
+                forkRunnerYaw = Mathf.MoveTowardsAngle(forkRunnerYaw, easedYaw, MaxForkTurnDegreesPerMeter * step);
                 forkChaseLateral = Mathf.Lerp(forkChaseLateral, lateral, 1f - Mathf.Exp(-step * 0.85f));
             }
             forkLateralPosition = lateral;
