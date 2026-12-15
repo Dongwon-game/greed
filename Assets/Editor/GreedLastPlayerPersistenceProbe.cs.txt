@@ -920,7 +920,7 @@ namespace GreedLast.PlayerChecks
                     "The actual clear must be unsettled, or already settled once in a native menu mode only.");
                 if (finishFrames != null)
                 {
-                    Require(finishFrames.Count == 7 && RunState().EscapeSucceeded
+                    Require(finishFrames.Count == 8 && RunState().EscapeSucceeded
                         && RunState().CoreRetrieved && RunState().MissCount == 0,
                         "The render must reach escape and clear without losing the earlier choice frames or taking a miss.");
                     var clearUi = Read<GreedLastRuntimeUi>(app, "runtimeUi");
@@ -3222,7 +3222,8 @@ namespace GreedLast.PlayerChecks
             Require(corridor.CorePickupVisible && frame.coreProgress >= 0f && frame.coreProgress < 0.94f
                 && frame.titleText == "탈출 준비" && frame.progressText == "공명핵 회수"
                 && frame.corePixels > span * span * 0.08f && last - first > span * 0.65f
-                && (frame.name == "pickup-return" || frame.coreOffset > 0.12f),
+                && (frame.name == "pickup-absorb" ? Mathf.Abs(frame.coreOffset) < 0.095f
+                    : frame.name == "pickup-return" || frame.coreOffset > 0.12f),
                 $"{frame.name}: {frame.titleText}, {frame.progressText}, draw {frame.coreProgress:F2}, "
                 + $"core {frame.corePixels}px, height {last - first}/{span:F1}, side {frame.coreOffset:F3}.");
         }
@@ -3865,14 +3866,20 @@ namespace GreedLast.PlayerChecks
                 GreedLastRunSnapshot run = RunState();
                 if (run.ActiveRunSeconds >= stopAtActiveSeconds) break;
                 film?.Tick(run);
-                if (finishFrames != null && finishFrames.Count >= 3 && finishFrames.Count <= 5
+                if (finishFrames != null && finishFrames.Count >= 3 && finishFrames.Count <= 6
                     && run.Phase == GreedLastRunPhase.CoreRetrieve && run.StartCountdownActive && !run.Paused)
                 {
                     int step = finishFrames.Count - 3;
                     float progress = 1f - run.StartCountdownRemainingSeconds / GreedLastRunCore.StartCountdownSeconds;
-                    if (progress >= (step == 0 ? 0.08f : step == 1 ? 0.48f : 0.71f))
-                        yield return CaptureFrame(step == 0 ? "pickup-start" : step == 1 ? "pickup-mid" : "pickup-return",
-                            finishFrames, settleSeconds: 0f);
+                    var sample = step switch
+                    {
+                        0 => (at: 0.08f, name: "pickup-start"),
+                        1 => (at: 0.48f, name: "pickup-mid"),
+                        2 => (at: 0.71f, name: "pickup-return"),
+                        _ => (at: 0.84f, name: "pickup-absorb")
+                    };
+                    if (progress >= sample.at)
+                        yield return CaptureFrame(sample.name, finishFrames, settleSeconds: 0f);
                 }
                 if (run.ActivePattern && !run.CountdownActive && !run.Paused
                     && (untilFirstTrap || (untilSideTrapAfter != null && IsSideTrap(run)
@@ -3906,7 +3913,7 @@ namespace GreedLast.PlayerChecks
                             "The first live trap after relic selection must restore run controls and progress.");
                         yield return CaptureFrame("finish-relic-to-run", finishFrames, settleSeconds: 0f);
                     }
-                    else if (finishFrames.Count == 6 && run.Phase == GreedLastRunPhase.EscapeRunning
+                    else if (finishFrames.Count == 7 && run.Phase == GreedLastRunPhase.EscapeRunning
                         && run.ActivePattern && !run.Paused && !run.CountdownActive && run.CoreRetrieved)
                     {
                         var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");
