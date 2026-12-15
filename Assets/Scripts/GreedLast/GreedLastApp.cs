@@ -33299,7 +33299,7 @@ namespace GreedLast
                     Vector2.zero, Vector2.zero, Vector2.one * 0.5f, new Vector2(326f, 232f));
                 exit.AddComponent<Image>().color = Color.clear;
                 Image signPlate = CreateRect("Plate", exit.transform, new Vector2(0.5f, 0.5f),
-                    new Vector2(0.5f, 0.5f), Vector2.one * 0.5f, new Vector2(258f, 105f)).AddComponent<Image>();
+                    new Vector2(0.5f, 0.5f), Vector2.one * 0.5f, new Vector2(316f, 116f)).AddComponent<Image>();
                 signPlate.color = PosterPanel;
                 signPlate.raycastTarget = false;
                 Button button = exit.AddComponent<Button>();
@@ -33388,9 +33388,7 @@ namespace GreedLast
                 string choice = ForkLabel(channel);
                 string key = BuildProjectedTrapInputHint(channel);
                 pcForkLabels[i].text = live
-                    ? key + " " + GreedLastRunCore.GetForkGift(channel) + "\n"
-                        + (choice == "압박 루트" ? "클러치+" + GreedLastRunCore.PressureRouteClutchScoreBonus + "점"
-                            : BuildRouteChoiceRewardText(choice))
+                    ? key + " " + GreedLastRunCore.GetForkGift(channel) + "\n" + BuildForkPayoff(choice)
                     : key + "  " + BuildRouteChoiceShortName(choice);
                 pcForkLabels[i].color = live
                     && latestRunSnapshot.ProjectedForkChannel == channel ? PosterGold : PosterIvory;
@@ -33398,6 +33396,20 @@ namespace GreedLast
 
             string ForkLabel(GreedLastRunChannel channel) => channel == GreedLastRunChannel.Left ? latestRunSnapshot.ChoiceLeft
                 : channel == GreedLastRunChannel.Right ? latestRunSnapshot.ChoiceRight : latestRunSnapshot.ChoiceCenter;
+        }
+
+        private static string BuildForkPayoff(string route)
+        {
+            // The extra focus and score require CenterHit, even on a successful dodge.
+            switch (route)
+            {
+                case "변주 루트":
+                    return "엇박 정박 집중+" + GreedLastRunCore.VariationRouteOffbeatFocusBonus;
+                case "압박 루트":
+                    return "클러치 정박 +" + GreedLastRunCore.PressureRouteClutchScoreBonus + "점";
+                default:
+                    return BuildRouteChoiceRewardText(route);
+            }
         }
 
         private void UpdatePrototypeRunCorridorBackdrop()

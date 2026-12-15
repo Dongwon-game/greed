@@ -2903,8 +2903,8 @@ namespace GreedLast.PlayerChecks
                         && exits.All(exit => exit.isActiveAndEnabled && exit.IsInteractable()),
                         "The live fork must present its three clickable exit signs during the approach.");
                     Require(forkSigns[0].EndsWith("생존 축\nGood 체력+" + GreedLastRunCore.StableRouteGoodHealthBonus, StringComparison.Ordinal)
-                        && forkSigns[1].EndsWith("집중 축\n엇박 집중+" + GreedLastRunCore.VariationRouteOffbeatFocusBonus, StringComparison.Ordinal)
-                        && forkSigns[2].EndsWith("연쇄 축\n클러치+" + GreedLastRunCore.PressureRouteClutchScoreBonus + "점", StringComparison.Ordinal)
+                        && forkSigns[1].EndsWith("집중 축\n엇박 정박 집중+" + GreedLastRunCore.VariationRouteOffbeatFocusBonus, StringComparison.Ordinal)
+                        && forkSigns[2].EndsWith("연쇄 축\n클러치 정박 +" + GreedLastRunCore.PressureRouteClutchScoreBonus + "점", StringComparison.Ordinal)
                         && labels.All(label => label.cachedTextGenerator.lineCount == 2),
                         "The exit signs must show the matching gift and route payoff on two lines before the runner commits.");
                     forkExitCount = exits.Length;
@@ -4255,6 +4255,14 @@ namespace GreedLast.PlayerChecks
                 ((RectTransform)sign.transform.Find("Plate")).GetWorldCorners(corners);
                 Vector2 plateLower = RectTransformUtility.WorldToScreenPoint(null, corners[0]);
                 Vector2 plateUpper = RectTransformUtility.WorldToScreenPoint(null, corners[2]);
+                if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                {
+                    Text label = sign.GetComponentInChildren<Text>();
+                    Rect ink = ScreenGlyphBounds(null, label);
+                    Require(label.cachedTextGenerator.lineCount == 2 && ink.xMin >= plateLower.x && ink.xMax <= plateUpper.x
+                        && ink.yMin >= plateLower.y && ink.yMax <= plateUpper.y,
+                        $"Chapter {chapter} fork lettering must stay on the plate: {label.text}, bounds {ink}, plate {plateLower}..{plateUpper}.");
+                }
                 float headClearance = Mathf.Max(plateLower.y - headLeft.y * Screen.height,
                     headLeft.x * Screen.width - plateUpper.x, plateLower.x - headRight.x * Screen.width);
                 minimumHeadClearance = Mathf.Min(minimumHeadClearance, headClearance);
