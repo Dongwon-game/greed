@@ -2818,7 +2818,8 @@ namespace GreedLast.PlayerChecks
                     Text label = retry.GetComponentInChildren<Text>();
                     bool offered = name == "same-setup-offered";
                     string hint = VisibleText(Read<Text>(ui, "pcRunResultHint"));
-                    Require(offered ? !hint.Contains("모두 썼습니다", StringComparison.Ordinal)
+                    Require(offered ? hint.Contains("재도전은 바로 시작", StringComparison.Ordinal)
+                            && hint.Contains("준비 화면", StringComparison.Ordinal) && !hint.Contains("모두 썼습니다", StringComparison.Ordinal)
                         : hint.Contains("사용권을 모두 썼습니다", StringComparison.Ordinal)
                             && hint.Contains(name == "same-setup-reserve" ? "다른 조합" : "보충 런", StringComparison.Ordinal),
                         "An exhausted setup must explain both the spent use and the remaining path: " + hint);
@@ -2837,8 +2838,10 @@ namespace GreedLast.PlayerChecks
                         "The same-setup action must show its use state on one readable line inside the screen.");
                     Button primary = Read<Button>(ui, "nextPatternButton");
                     Require(primary.IsInteractable() && VisibleText(primary.GetComponentInChildren<Text>())
-                        == (name == "same-setup-exhausted" ? "보충 안내 (Enter)" : "저장 조합 변경 (Enter)"),
+                        == (name == "same-setup-exhausted" ? "보충 안내 (Enter)" : "무한 런 준비 (Enter)"),
                         "The result primary action must match whether a usable slot still exists.");
+                    ScreenGlyphBounds(camera, primary.GetComponentInChildren<Text>());
+                    ScreenGlyphBounds(camera, Read<Text>(ui, "pcRunResultHint"));
                     foreach (string field in new[] { "nextPatternButton", "returnLobbyButton" })
                     {
                         Button other = Read<Button>(ui, field);
@@ -3463,10 +3466,12 @@ namespace GreedLast.PlayerChecks
             result.record = From(last);
             if (otherSlot)
             {
-                Read<Button>(ui, "nextPatternButton").onClick.Invoke();
+                Require((bool)Call(app, "TryHandlePrimaryKeyboardChannelFrame", true, GreedLastRunChannel.None),
+                    "The preparation shortcut must accept Enter on the result screen.");
                 yield return WaitFor(() => state.CurrentState == GreedLastScreenState.InfiniteStartReady);
-                Require(UsesMatch(0) && Count("infiniteRunCount") == priorInfiniteRuns + 2,
-                    "Change Loadout must settle once and open preparation without spending the remaining slot.");
+                Require(UsesMatch(0) && Count("infiniteRunCount") == priorInfiniteRuns + 2
+                    && VisibleText(Read<Button>(ui, "saveLoadoutButton").GetComponentInChildren<Text>()) == "저장 조합 변경",
+                    "Enter must settle once and open preparation with a separate loadout button without spending a use.");
                 Call(app, "RequestReturnToLobby");
                 yield return WaitFor(() => state.CurrentState == GreedLastScreenState.LobbyReady);
                 Require(UsesMatch(0) && Count("infiniteRunCount") == priorInfiniteRuns + 2,

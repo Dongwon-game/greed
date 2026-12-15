@@ -389,8 +389,8 @@ namespace GreedLast.Editor
                 for (int tick = 0; !run.Stopped && tick < 10000; tick++) core.Tick(clock += 0.05f);
                 Require(run.Stopped && run.Health == 0 && !run.DevInvincible,
                     "The result action check must reach a natural infinite failure without shortcuts.");
-                Require(run.JudgementText.Contains("저장 조합 변경", StringComparison.Ordinal),
-                    "A natural infinite end must name the current preparation action.");
+                Require(run.JudgementText.Contains("무한 런 결과", StringComparison.Ordinal),
+                    "A natural infinite end must defer slot-dependent choices to the result screen.");
                 GreedLastInfiniteRunRecord ended = core.CreateInfiniteRunRecord();
                 Require(ended.IsValid, "A naturally ended infinite run must have an actual played record.");
                 foreach (GreedLastRunChannel channel in new[] { GreedLastRunChannel.Left,
@@ -399,17 +399,17 @@ namespace GreedLast.Editor
                     core.HandleInput(channel, clock += 0.05f);
                     GreedLastInfiniteRunRecord after = core.CreateInfiniteRunRecord();
                     Require(run.Stopped && run.Health == 0 && !run.AutoFlow && !run.ActivePattern
-                        && run.JudgementText.Contains("저장 조합 변경", StringComparison.Ordinal)
+                        && run.JudgementText.Contains("무한 런 결과", StringComparison.Ordinal)
                         && !run.JudgementText.Contains("기록 정산", StringComparison.Ordinal),
                         "Input after an infinite result must keep its current action name without restarting play.");
                     Require(after.Score == ended.Score && after.Distance == ended.Distance
                         && after.SuccessCount == ended.SuccessCount && after.GoodCount == ended.GoodCount
                         && after.MissCount == ended.MissCount && after.TimingProfile == ended.TimingProfile,
                         "Ignored terminal input must preserve the actual record and its timing profile.");
-                    Require(InvokeRuntimeUiLabel("BuildRunNextActionButtonLabel", run, false) == "저장 조합 변경"
-                        && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", run, false, true) == "저장 조합 변경"
-                        && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", run, false, false) == "저장 조합 변경",
-                        "Core guidance and every infinite result button mode must name the same preparation action.");
+                    Require(InvokeRuntimeUiLabel("BuildRunNextActionButtonLabel", run, false) == "무한 런 준비"
+                        && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", run, false, true) == "무한 런 준비"
+                        && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", run, false, false) == "무한 런 준비",
+                        "Every infinite result button mode must name the actual preparation destination.");
                     stoppedInputs++;
                 }
                 naturalEnds++;
@@ -10174,9 +10174,9 @@ namespace GreedLast.Editor
 
             infiniteCore.ForceStopInfiniteRunForTest();
             Require(infiniteSnapshot.Stopped && infiniteSnapshot.InfiniteMode
-                && InvokeRuntimeUiLabel("BuildRunNextActionButtonLabel", infiniteSnapshot, false) == "저장 조합 변경"
-                && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", infiniteSnapshot, false, true) == "저장 조합 변경"
-                && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", infiniteSnapshot, false, false) == "저장 조합 변경",
+                && InvokeRuntimeUiLabel("BuildRunNextActionButtonLabel", infiniteSnapshot, false) == "무한 런 준비"
+                && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", infiniteSnapshot, false, true) == "무한 런 준비"
+                && InvokeRuntimeUiLabel("BuildRunPrimaryButtonLabelForMode", infiniteSnapshot, false, false) == "무한 런 준비",
                 "A stopped infinite run must name its preparation destination, not imply that it opens the record board.");
         }
 

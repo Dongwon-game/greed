@@ -17041,7 +17041,8 @@ namespace GreedLast
         internal void SetInfinitePreparationPreview(GreedLastInfinitePreparationPreview preview)
             => infinitePreparationPreview = preview;
 
-        private string InfiniteResultPrimaryAction => infiniteResultHasUsableSlot ? "저장 조합 변경" : "보충 안내";
+        private const string InfinitePreparationTitle = "무한 런 준비";
+        private string InfiniteResultPrimaryAction => infiniteResultHasUsableSlot ? InfinitePreparationTitle : "보충 안내";
 
         public void Initialize(
             Action onPracticeRunRequested,
@@ -18298,7 +18299,7 @@ namespace GreedLast
             var rect = (RectTransform)pcPreparationPanel.transform;
             rect.anchorMin = new Vector2(0.115f, 0.51f);
             rect.anchorMax = new Vector2(0.535f, 0.925f);
-            Text title = CreateText(rect, "Title", "무한 런 준비", 80, TextAnchor.MiddleLeft, FontStyle.Bold);
+            Text title = CreateText(rect, "Title", InfinitePreparationTitle, 80, TextAnchor.MiddleLeft, FontStyle.Bold);
             title.color = PosterGold;
             SetPcLobbyRow(title.rectTransform, 0.07f, 0.93f, 0.83f, 122f);
             pcPreparationSlot = CreateText(rect, "Slot", string.Empty, 46, TextAnchor.MiddleLeft, FontStyle.Bold);
@@ -18724,7 +18725,7 @@ namespace GreedLast
                     + (string.IsNullOrEmpty(infiniteResultBestStatus) ? string.Empty : " · " + infiniteResultBestStatus)
                     + "\n종료 · " + FormatInfiniteRunEndReason(snapshot)
                     + counts;
-                pcRunResultHint.text = infiniteRetryAvailable ? "같은 기프트와 유물로 처음부터 시작합니다."
+                pcRunResultHint.text = infiniteRetryAvailable ? "재도전은 바로 시작 · 준비 화면에서 조합 변경"
                     : infiniteSourceExhausted ? infiniteResultHasUsableSlot
                         ? "이 조합의 사용권을 모두 썼습니다. 다른 조합을 선택하세요."
                         : "사용권을 모두 썼습니다. 보충 런에서 새 조합을 저장하세요."
@@ -19593,7 +19594,7 @@ namespace GreedLast
 
                 if (snapshot.InfiniteMode)
                 {
-                    return "저장 조합 변경";
+                    return InfinitePreparationTitle;
                 }
 
                 return snapshot.RefillRun ? "보충 재시작" : "다시 시작";

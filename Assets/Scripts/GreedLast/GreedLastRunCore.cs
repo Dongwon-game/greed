@@ -2909,7 +2909,7 @@ namespace GreedLast
                         phase = GreedLastRunPhase.FailResolving;
                         saveEligible = false;
                         judgementText = infiniteMode
-                            ? "무한모드 종료 - 체력 0\n저장 조합 변경 또는 로비로 이동할 수 있습니다."
+                            ? "무한모드 종료 - 체력 0\n무한 런 결과에서 다음 행동을 선택하세요."
                             : "탈출 실패 - 체력 0\n로비로 돌아가거나 다시 시작하세요.";
                     }
                     else
@@ -6724,7 +6724,7 @@ namespace GreedLast
         {
             if (infiniteMode)
             {
-                return "무한모드 종료 - 저장 조합 변경 또는 로비를 선택하세요.";
+                return "무한모드 종료 - 무한 런 결과에서 다음 행동을 선택하세요.";
             }
 
             return saveEligible
