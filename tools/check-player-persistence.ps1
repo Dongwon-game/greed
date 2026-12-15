@@ -815,11 +815,18 @@ try {
             throw 'The post-render course must preserve and explicitly handle prior practice completion.'
         }
         if ($captureClear) {
-            $expected = @('finish-route-choice','finish-relic-choice','finish-relic-to-run','finish-escape','finish-clear','finish-clear-review')
+            $expected = @('finish-route-choice','finish-relic-choice','finish-relic-to-run',
+                'pickup-start','pickup-mid','pickup-return','finish-escape','finish-clear','finish-clear-review')
             if (($result.frames.name -join ',') -cne ($expected -join ',') -or !$result.terminalBeforeQuit) {
                 throw 'The rendered ordinary course must show its real choices, escape and terminal result.'
             }
             $clearResult = $result.frames | Where-Object name -CEQ 'finish-clear'
+            $gems = @($result.frames | Where-Object name -Like 'pickup-*')
+            if ($gems.Count -ne 3 -or $gems[0].coreProgress -ge 0.3 -or $gems[1].coreProgress -ge 0.68 -or
+                $gems[2].coreProgress -ge 0.94 -or $gems[2].coreOffset -ge $gems[1].coreOffset -or
+                $gems[2].coreHeight -ge $gems[1].coreHeight -or ($gems | Where-Object { $_.corePixels -le 0 })) {
+                throw 'The visible core must approach the runner and shrink before the escape starts.'
+            }
             if ($clearResult.primaryResultLabel -cne '저장 슬롯 선택 (Enter)') {
                 throw 'The PC clear result must identify Enter as the shortcut for save slot selection.'
             }

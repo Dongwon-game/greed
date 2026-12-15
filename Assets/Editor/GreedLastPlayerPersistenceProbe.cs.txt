@@ -214,6 +214,8 @@ namespace GreedLast.PlayerChecks
             public float comboToPausePixels, comboTextToPipsPixels;
             public float progressToTitlePixels, progressToLanePixels;
             public float choicePromptHeightPixels, choicePromptToCardPixels, pcCueGapPixels;
+            public float coreProgress, coreOffset, coreHeight;
+            public int corePixels;
             public int forkExitCount;
             public string[] forkSigns;
             public float sandTrapDistance, sandTrapViewportY;
@@ -918,7 +920,7 @@ namespace GreedLast.PlayerChecks
                     "The actual clear must be unsettled, or already settled once in a native menu mode only.");
                 if (finishFrames != null)
                 {
-                    Require(finishFrames.Count == 4 && RunState().EscapeSucceeded
+                    Require(finishFrames.Count == 7 && RunState().EscapeSucceeded
                         && RunState().CoreRetrieved && RunState().MissCount == 0,
                         "The render must reach escape and clear without losing the earlier choice frames or taking a miss.");
                     var clearUi = Read<GreedLastRuntimeUi>(app, "runtimeUi");
@@ -3143,6 +3145,10 @@ namespace GreedLast.PlayerChecks
                     motionComfortEnabled = motionComfortEnabled,
                     misses = run.MissCount, distance = run.Distance, elapsed = run.ElapsedSeconds,
                     paused = run.Paused, opening = run.StartCountdownActive, resuming = run.ResumeCountdownActive });
+                if (name.StartsWith("pickup-", StringComparison.Ordinal))
+                    MeasurePickup(frames[frames.Count - 1], ui, corridor, camera, texture);
+                if (name == "finish-escape")
+                    Require(!corridor.CorePickupVisible, "The core must be absorbed before the escape traps.");
                 result.frames = frames.ToArray();
                 deferRotationPng = rotation != null;
             }
@@ -3179,6 +3185,43 @@ namespace GreedLast.PlayerChecks
                 }
             }
             yield return null;
+        }
+
+        private static void MeasurePickup(Frame frame, GreedLastRuntimeUi ui, GreedLastRunCorridor corridor,
+            Camera overlay, Texture2D pixels)
+        {
+            Transform gem = Read<Transform>(corridor, "resonanceCore");
+            Camera chase = Read<Camera>(corridor, "camera");
+            var runner = Read<GreedLastCorridorRunner>(corridor, "runnerModel");
+            Transform head = Read<Transform>(runner, "head");
+            Rect area = ScreenBounds(overlay, Read<RawImage>(ui, "runCorridorImage").rectTransform);
+            Vector2 Project(Vector3 world) => area.min + Vector2.Scale(area.size, chase.WorldToViewportPoint(world));
+            Vector2 center = Project(gem.position);
+            float span = Vector2.Distance(Project(gem.TransformPoint(Vector3.up * 0.49f)),
+                Project(gem.TransformPoint(Vector3.down * 0.37f)));
+            frame.coreProgress = Read<float>(corridor, "renderedRetrieval");
+            frame.coreOffset = (center.x - Project(head.position).x) / area.height;
+            // Count lit glass in the actual composited image. An enabled transform
+            // or two narrow slivers either side of the head are not sufficient.
+            int first = pixels.height, last = 0;
+            for (int y = Mathf.Max(0, Mathf.FloorToInt(center.y - span * 0.54f));
+                 y < Mathf.Min(pixels.height, center.y + span * 0.64f); y++)
+                for (int x = Mathf.Max(0, Mathf.FloorToInt(center.x - span * 0.46f));
+                     x < Mathf.Min(pixels.width, center.x + span * 0.46f); x++)
+                {
+                    Color32 c = pixels.GetPixel(x, y);
+                    if (c.g < c.r + 30 || c.b < c.r + 18 || c.g < c.b || c.b < 60) continue;
+                    first = Mathf.Min(first, y);
+                    last = Mathf.Max(last, y);
+                    frame.corePixels++;
+                }
+            frame.coreHeight = (last - first + 1) / area.height;
+            Require(corridor.CorePickupVisible && frame.coreProgress >= 0f && frame.coreProgress < 0.94f
+                && frame.titleText == "탈출 준비" && frame.progressText == "공명핵 회수"
+                && frame.corePixels > span * span * 0.08f && last - first > span * 0.65f
+                && (frame.name == "pickup-return" || frame.coreOffset > 0.12f),
+                $"{frame.name}: {frame.titleText}, {frame.progressText}, draw {frame.coreProgress:F2}, "
+                + $"core {frame.corePixels}px, height {last - first}/{span:F1}, side {frame.coreOffset:F3}.");
         }
 
         private static void SaveFrameTexture(string path, Texture2D texture)
@@ -3817,6 +3860,15 @@ namespace GreedLast.PlayerChecks
                 GreedLastRunSnapshot run = RunState();
                 if (run.ActiveRunSeconds >= stopAtActiveSeconds) break;
                 film?.Tick(run);
+                if (finishFrames != null && finishFrames.Count >= 3 && finishFrames.Count <= 5
+                    && run.Phase == GreedLastRunPhase.CoreRetrieve && run.StartCountdownActive && !run.Paused)
+                {
+                    int step = finishFrames.Count - 3;
+                    float progress = 1f - run.StartCountdownRemainingSeconds / GreedLastRunCore.StartCountdownSeconds;
+                    if (progress >= (step == 0 ? 0.08f : step == 1 ? 0.48f : 0.71f))
+                        yield return CaptureFrame(step == 0 ? "pickup-start" : step == 1 ? "pickup-mid" : "pickup-return",
+                            finishFrames, settleSeconds: 0f);
+                }
                 if (run.ActivePattern && !run.CountdownActive && !run.Paused
                     && (untilFirstTrap || (untilSideTrapAfter != null && IsSideTrap(run)
                         && run.Pattern.PatternId != untilSideTrapAfter)
@@ -3849,7 +3901,7 @@ namespace GreedLast.PlayerChecks
                             "The first live trap after relic selection must restore run controls and progress.");
                         yield return CaptureFrame("finish-relic-to-run", finishFrames, settleSeconds: 0f);
                     }
-                    else if (finishFrames.Count == 3 && run.Phase == GreedLastRunPhase.EscapeRunning
+                    else if (finishFrames.Count == 6 && run.Phase == GreedLastRunPhase.EscapeRunning
                         && run.ActivePattern && !run.Paused && !run.CountdownActive && run.CoreRetrieved)
                     {
                         var ui = Read<GreedLastRuntimeUi>(app, "runtimeUi");

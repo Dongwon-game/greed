@@ -16533,7 +16533,7 @@ namespace GreedLast
         private Button[] pcForkButtons;
         private Text[] pcForkLabels;
         private bool showingWorldFork;
-        private bool stageTransitionForkGift;
+        private bool stageTransitionHideLine;
         private RawImage pcLobbyBackdrop;
         private GameObject pcLobbyPanel;
         private Text pcLobbyUnlockHint;
@@ -25873,7 +25873,8 @@ namespace GreedLast
 
             if (snapshot.StartCountdownActive)
             {
-                titleText.text = "박자 준비";
+                titleText.text = snapshot.Phase == GreedLastRunPhase.CoreRetrieve && UsePcCorridorHud()
+                    ? "탈출 준비" : "박자 준비";
                 string countdownContext = BuildStartCountdownContext(snapshot);
                 detailText.text = "카운트 " + Mathf.CeilToInt(snapshot.StartCountdownRemainingSeconds)
                     + "\n" + (string.IsNullOrEmpty(countdownContext)
@@ -28739,6 +28740,7 @@ namespace GreedLast
             SetAnchored(stageTransitionText.rectTransform, 0.5f, 0.665f, 1000f, 104f);
             stageTransitionText.color = new Color32(255, 238, 181, 0);
             stageTransitionText.raycastTarget = false;
+            if (IsWindowsDesktop) AddRunGuideOutline(stageTransitionText);
 
             GameObject transitionLine = CreateRect("StageTransitionLine", rootPanel.transform, new Vector2(0.5f, 0.63f), new Vector2(0.5f, 0.63f), new Vector2(0.5f, 0.5f), new Vector2(420f, 6f));
             stageTransitionLine = transitionLine.AddComponent<Image>();
@@ -32738,10 +32740,7 @@ namespace GreedLast
             }
 
             stageTransitionText.text = banner;
-            stageTransitionForkGift = gift;
-            stageTransitionText.fontSize = gift ? 34 : 50;
-            SetAnchored(stageTransitionText.rectTransform, 0.5f, gift ? 0.81f : 0.665f,
-                gift ? 550f : 1000f, gift ? 64f : 104f);
+            PositionStageBanner(snapshot, gift);
             stageTransitionColor = BuildRunAtmosphereAccent(snapshot);
             float now = Time.unscaledTime;
             stageTransitionStartedAt = now + BuildStageTransitionStartDelay(choiceConfirmationUntil - now);
@@ -32749,6 +32748,19 @@ namespace GreedLast
             stageTransitionUntil = stageTransitionStartedAt
                 + (stageTransitionCueEscape ? EscapeOpeningBannerDuration : StageTransitionBannerDuration);
             stageTransitionCuePending = true;
+        }
+
+        private void PositionStageBanner(GreedLastRunSnapshot snapshot, bool gift)
+        {
+            // Both chapter and streak messages reuse this label. A streak can arrive
+            // on the same frame as a pickup, before the escape countdown finishes.
+            bool dock = UsePcCorridorHud() && (snapshot.Phase == GreedLastRunPhase.CoreRetrieve
+                || snapshot.Phase == GreedLastRunPhase.EscapeRunning);
+            stageTransitionHideLine = gift || dock;
+            stageTransitionText.fontSize = gift || dock ? 34 : 50;
+            SetAnchored(stageTransitionText.rectTransform, dock ? 0.829f : 0.5f,
+                dock ? 0.54f : gift ? 0.81f : 0.665f,
+                dock ? 620f : gift ? 550f : 1000f, gift || dock ? 64f : 104f);
         }
 
         private static float BuildStageTransitionStartDelay(float choiceConfirmationRemainingSeconds)
@@ -32914,7 +32926,7 @@ namespace GreedLast
             stageTransitionText.rectTransform.localScale = Vector3.one * BuildStageTransitionTextScale(age);
 
             Color32 lineColor = stageTransitionColor;
-            lineColor.a = stageTransitionForkGift ? (byte)0 : (byte)Mathf.RoundToInt(210f * visibility);
+            lineColor.a = stageTransitionHideLine ? (byte)0 : (byte)Mathf.RoundToInt(210f * visibility);
             stageTransitionLine.color = lineColor;
             stageTransitionLine.rectTransform.localScale = new Vector3(BuildStageTransitionLineScaleX(fadeIn), 1f, 1f);
         }
@@ -47112,6 +47124,7 @@ namespace GreedLast
             {
                 stageTransitionCuePending = false;
                 stageTransitionText.text = bundleLabel;
+                PositionStageBanner(snapshot, false);
                 stageTransitionColor = WithAlpha(bundleColor, 255);
                 stageTransitionStartedAt = Time.unscaledTime;
                 stageTransitionUntil = stageTransitionStartedAt + 1.05f;

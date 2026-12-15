@@ -310,10 +310,15 @@ namespace GreedLast
             if (retrieving)
             {
                 float draw = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.16f, 0.94f, retrieval));
-                Vector3 offset = new Vector3(0f, Mathf.Lerp(1.38f, 1.23f, draw), Mathf.Lerp(4.1f, 0.12f, draw));
+                // Sweep past the shoulder opposite the sash, then reach the visible
+                // side of the runner's back. The countdown owns the entire motion.
+                float remaining = 1f - draw;
+                Vector3 offset = new Vector3(1.33f * remaining * (1f + draw),
+                    Mathf.Lerp(1.04f, 1.18f, draw) + 0.18f * Mathf.Sin(draw * Mathf.PI),
+                    Mathf.Lerp(-0.16f, 4.10f, remaining * remaining));
                 resonanceCore.SetLocalPositionAndRotation(runner.Position + runner.Rotation * offset,
                     runner.Rotation * Quaternion.Euler(0f, 18f + retrieval * 158f, retrieval * 21f));
-                resonanceCore.localScale = Vector3.one * Mathf.Lerp(1.28f, 0.06f, draw * draw);
+                resonanceCore.localScale = Vector3.one * Mathf.Lerp(1.28f, 0.06f, draw);
             }
             if (poseChanged)
             {
