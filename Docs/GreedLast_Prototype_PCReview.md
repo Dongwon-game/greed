@@ -6,7 +6,7 @@
 
 현재 Unity 프로젝트는 `C:\Users\ehddn\OneDrive\문서\ChatGPT\greed`다. 기존 배포본의 실행 파일과 ZIP은 이 폴더의 `Builds/PCReview-current.json`에 기록되어 있다. 최신 게임은 아래 Unity 프로젝트나 Windows 후보로 확인한다.
 
-Unity Hub의 **Greed - PC 플레이**에서 `Assets/Scenes/GreedLast_Boot.unity`를 열어 Play한다. 최신 비개발 후보 ZIP `GreedLast-PC-20261215-2045575.zip`은 작업 사본 옆 `validation-greed/Logs/EngineLoopChecks/9c8059766918487e9d19d4f2f21448da`에 있다. 기존 배포 링크의 Windows 체험본과 ZIP은 `53c3c31`이다. [보정과 갈림길 확인](GreedLast_Prototype_CheckHistory.md#2026-12-15-보정-경계와-갈림길-인계)
+Unity Hub의 **Greed - PC 플레이**에서 `Assets/Scenes/GreedLast_Boot.unity`를 열어 Play한다. 최신 비개발 후보 ZIP `GreedLast-PC-20261215-8622e3f.zip`은 작업 사본 옆 `validation-greed/Logs/EngineLoopChecks/6f3b5419a17b4fd3a099489e46fa9ed2`에 있다. 기존 배포 링크의 Windows 체험본과 ZIP은 `53c3c31`이다. [회전과 회수 검사](GreedLast_Prototype_CheckHistory.md#2026-12-15-갈림길-회전과-인계)
 
 [봉헌 회랑과 판정 표시](ArtDrafts/GreedPosterArt-20261206.md#12월-14일-봉헌-회랑과-주행-안내)를 확인할 수 있다. [무한 런 결과](Images/GreedLast-InfinitePreparation-20261215.png)에서 재도전은 바로 한 번을 쓴다. `무한 런 준비 (Enter)`로 가면 조합을 바꾸거나 취소할 수 있다. 사용 가능한 슬롯이 없으면 [보충 안내](Images/GreedLast-Exhausted-20261214.png)를 연다.
 
