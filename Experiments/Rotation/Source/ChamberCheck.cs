@@ -36,6 +36,21 @@ namespace GreedChamber
             try
             {
             Capture("home");
+            foreach(int device in new[]{1,3})
+            foreach(float offset in new[]{-.55f,0f,.20f,.38f})
+            {
+                Begin(false,0,true);
+                next=device;
+                Gate trap=chart.Gates[device];
+                Key dodge=device==1?Key.Left:Key.Right;
+                Tick(trap.Center+offset,dodge);
+                Require(next==device+1 && !missed && pose==GreedLast.GreedLastAvoidanceType.Twist &&
+                    direction==(device==1?-1:1),"directional pose");
+                Require(run.Miss==(Mathf.Abs(offset)>.35f?1:0),"preserve timing miss");
+                Tick(clock+.16f,Key.None);
+                DrawWorld();
+                if(offset==0)Capture(device==1?"dodge-left":"dodge-right");
+            }
             Begin(false,2);
             Auto(1.25f,2);
             Capture("cue");

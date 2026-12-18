@@ -200,7 +200,9 @@ namespace GreedChamber
         }
         void Animate(Key key,Move action,bool fail)
         {
-            moveAt=clock;missed=fail;
+            // A mistimed press still performs the requested action. Reserve the
+            // forward stumble for an unattended hazard, never for a directional tap.
+            moveAt=clock;missed=fail && key==Key.None;
             direction=key==Key.Left?-1:key==Key.Right?1:0;
             pose=direction!=0?Move.Twist:action==Move.Slide?Move.Slide:Move.Jump;
         }
