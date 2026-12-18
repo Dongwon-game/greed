@@ -4,7 +4,7 @@ using Result = GreedLast.GreedLastJudgementResult;
 namespace GreedChamber
 {
     // The chart reads Risk only. Neither a lucky roll nor a long combo can increase it.
-    internal sealed class Expedition
+    internal sealed partial class Expedition
     {
         // A saved gift's even ID is its guaranteed floor. The adjacent odd ID is its upgrade.
         static readonly string[] GiftNames = { "숨결", "큰숨결", "울림", "큰울림", "황금", "순금" };
@@ -22,6 +22,9 @@ namespace GreedChamber
         public readonly int[] Paths = { -1, -1, -1 };
         public readonly int[] Gifts = { -1, -1, -1 };
         public int Starter { get; private set; } = -1;
+        public int BonusGift { get; private set; } = -1;
+        public bool RecoveredCore { get; private set; }
+        public readonly int[] ChapterHits=new int[4],ChapterMisses=new int[4],ChapterPoints=new int[4];
         public int Relic { get; private set; } = -1;
         public int Hp { get; private set; }
         public int MaxHp { get; private set; }
@@ -95,6 +98,23 @@ namespace GreedChamber
             if (id == 0) AddHealth(1);
             LastAward = 0;
             LastEffect = RelicName(id);
+        }
+
+        public void GiveBonusGift(int id)
+        {
+            if(!infinite || (uint)id>=3 || BonusGift>=0 || Exact+Miss+Good!=0)return;
+            BonusGift=id;
+            if(id==0)AddHealth(1);
+            else if(id==1)evadeBonus+=8;
+            else exactBonus+=14;
+        }
+
+        public void RecoverCore()
+        {
+            if(infinite || RecoveredCore || Hp==0 || !Valid(Paths,Gifts))return;
+            RecoveredCore=true;
+            if(Hp<MaxHp){Hp++;LastEffect="체력 +1";}
+            else {Score+=100;ChapterPoints[3]+=100;LastEffect="만체력 +100점";}
         }
 
         public string Preview(int chapterIndex, int path) =>

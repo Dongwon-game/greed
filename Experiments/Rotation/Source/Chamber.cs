@@ -9,7 +9,7 @@ namespace GreedChamber
 {
     internal sealed partial class Chamber : MonoBehaviour
     {
-        enum Page { Home, Gift, Slots, Prep, Play, Pause, Result, Save, Replace, Discard }
+        enum Page { Home, Gift, Slots, Prep, Play, Pause, Result, Details, Save, Replace, Discard }
         Page page;
         Judge judge;
         Gallery hall;
@@ -17,8 +17,13 @@ namespace GreedChamber
         ChamberSave save;
         Course chart;
         Expedition run;
-        bool endless, demo, passed, missed;
-        int seed, slot, chosen, next, warned, forks;
+        bool endless, demo, passed, missed, retired, restored, writeFailed;
+        int seed, slot, chosen, next, warned, forks, extra, relic;
+        float ready,menuLock;
+        const float Pickup=47.55f;
+        int LaneChoice=>Mathf.Clamp(Mathf.RoundToInt(lane)+1,0,2);
+        bool HasSlot=>save.Uses(0)+save.Uses(1)+save.Uses(2)>0;
+        bool CanRetry=>endless && save.CanRetry(slot);
         float clock, lane, flashUntil, moveAt, direction;
         string flash="", check;
         Move pose;
@@ -51,7 +56,17 @@ namespace GreedChamber
                 sound=new ChamberAudio(transform);
                 font=Resources.Load<Font>("GreedLast/Fonts/NotoSansKR-Bold");
                 if(!font) throw new Exception("Missing font");
+                InitHud();
                 Home();
+                if(save.HasResult)
+                {
+                    var previous=save.RestoreResult(out clock,out slot,out retired,out seed);
+                    if(previous!=null)
+                    {
+                        run=previous;extra=run.BonusGift;relic=run.Relic;
+                        endless=restored=true;page=Page.Result;
+                    }
+                }
                 if(check!=null) StartCoroutine(Verify());
             }
             catch(Exception e) { Debug.LogException(e);Application.Quit(2); }
@@ -62,10 +77,12 @@ namespace GreedChamber
             sound.Stop();
             page=Page.Home;
             run=new Expedition(1);
-            endless=demo=false;
+            endless=demo=retired=restored=passed=writeFailed=false;
+            ready=0;
             clock=0;lane=0;next=0;forks=0;moveAt=-1;pose=Move.None;
             LoadChart(0);
             hall.ShowFork(-1,-1);
+            hall.CorePickup(-1);
             hall.Draw(0,false,Move.None,1,0,false,0);
         }
 
@@ -81,18 +98,20 @@ namespace GreedChamber
 
         void Begin(bool infinite,int pick,bool lesson=false)
         {
-            int roll=Guid.NewGuid().GetHashCode()&int.MaxValue;
+            int roll;
+            do roll=Guid.NewGuid().GetHashCode()&int.MaxValue; while(roll==seed);
             var candidate=infinite ? save.Take(slot,roll) : new Expedition(roll,lesson?9:6);
             if(candidate==null)return;
             seed=roll;run=candidate;
-            if(infinite) run.GiveRelic(pick); else run.StartGift(pick);
-            endless=infinite;demo=lesson;
+            if(infinite){run.GiveBonusGift(extra);run.GiveRelic(pick);} else run.StartGift(pick);
+            endless=infinite;demo=lesson;restored=retired=false;
             clock=0;forks=0;chosen=0;lane=0;moveAt=-2;pose=Move.None;
             passed=missed=false;
             page=Page.Play;
+            ready=check==null?1.5f:0;
             LoadChart(0);
             hall.ShowFork(-1,-1);
-            sound.Play();
+            if(ready<=0)sound.Play();
             Hint(demo?(save.Subtle?"다음 회랑에서 왼벽이 바닥이 됩니다":"같은 네 장치를 평지에서 반복합니다"):run.LastEffect,1.1f);
             DrawWorld();
         }
@@ -104,13 +123,21 @@ namespace GreedChamber
             passed=win;
             sound.Stop();
             page=Page.Result;
-            if(endless)save.Record(run.Score);
-            else if(win&&!demo)save.Offer(run);
+            menuLock=.25f;
+            if(endless)
+            {
+                retired=run.Hp>0;
+                if(retired && clock==0){save.Abandon();Home();return;}
+                writeFailed=!save.FinishInfinite(run,clock,slot,retired,seed);
+            }
+            else if(win&&!demo)writeFailed=!save.Offer(run);
         }
         void Pause(bool pause)
         {
             page=pause ? Page.Pause : Page.Play;
-            sound.Pause(pause);
+            if(pause)sound.Pause(true);
+            else if(check!=null)sound.Pause(false);
+            else ready=1.5f;
         }
         void OnApplicationFocus(bool active) {if(check==null && !active && Playing)Pause(true);}
         void OnDestroy() {sound?.Dispose();hall?.Dispose();}
@@ -118,6 +145,7 @@ namespace GreedChamber
         void Update()
         {
             if(check!=null || hall==null)return;
+            menuLock-=Time.unscaledDeltaTime;
             bool esc=Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(KeyCode.P);
             bool enter=Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter);
             Key key=ReadKey();
@@ -125,14 +153,24 @@ namespace GreedChamber
             if(Input.touchCount>0)click=Input.GetTouch(0).phase==TouchPhase.Began;
             if(!Playing)
             {
+                if(menuLock>0)return;
+                Page before=page;
                 if(esc)Back();
-                else if(enter)Choose(0);
+                else if(enter)Choose(page==Page.Result && endless && !CanRetry && !writeFailed?1:0);
                 else if(click)Click();
-                else if(key!=Key.None && (page==Page.Gift||page==Page.Prep||page==Page.Slots||page==Page.Save))
+                else if(page==Page.Prep && key!=Key.None)Choose(key==Key.Right?2:1);
+                else if(key!=Key.None && (page==Page.Gift||page==Page.Slots||page==Page.Save))
                     Choose((int)key-1);
+                if(before!=page)menuLock=.18f;
                 return;
             }
             if(esc || (click && PauseRect.Contains(CursorPoint))) {Pause(true);return;}
+            if(ready>0)
+            {
+                ready=Mathf.Max(0,ready-Time.unscaledDeltaTime);
+                if(ready==0){if(clock==0)sound.Play();else sound.Pause(false);}
+                return;
+            }
             if(click)key=Trial.Touch(CursorPoint.x/Width);
             Tick(clock+Mathf.Min(.10f,Time.unscaledDeltaTime),key);
             DrawWorld();
@@ -153,9 +191,17 @@ namespace GreedChamber
             float old=clock;
             clock=now;
             sound.Sync(clock,run.Risk);
-            if(endless && Local>=48)LoadChart(chart.First+4);
+            // A dropped frame may straddle the final deadline. Resolve in the old
+            // coordinate system before advancing. Keep a whole passage behind us.
+            while(next<chart.Gates.Length && Local>chart.Gates[next].Deadline)
+            {
+                Resolve(chart.Gates[next],Key.None);
+                if(!Playing)return;
+            }
+            if(endless && Local>=48)LoadChart(chart.First+3);
             if(!endless&&!demo && forks<3 && now>=forks*12+Trial.Commit)
             {
+                chosen=LaneChoice;
                 run.Choose(forks,chosen);
                 string note=run.LastEffect;
                 if(forks==1){run.GiveRelic(chosen);note+="   /   "+run.LastEffect;}
@@ -171,7 +217,12 @@ namespace GreedChamber
                 key=Key.None;
             }
             lane=Mathf.MoveTowards(lane,Fork ? chosen-1:0,(now-old)*3.8f);
-            if(!endless && !demo && old<47 && now>=47) {Hint("공명핵 회수   ·   탈출하세요",1.8f);sound.Choice(2);}
+            if(!endless && !demo && old<Pickup && now>=Pickup)
+            {
+                run.RecoverCore();
+                Hint("공명핵 회수   ·   "+run.LastEffect,1.2f);
+                sound.Choice(2);
+            }
             if(next<chart.Gates.Length)
             {
                 var g=chart.Gates[next];
@@ -180,17 +231,24 @@ namespace GreedChamber
                     warned=next;
                     sound.Warn(g.Answer,Mathf.Max(0,g.Center-Local));
                 }
-                if(Local>g.Deadline)Resolve(g,Key.None);
-                else if(key!=Key.None && Local>=g.Start) Resolve(g,key);
-                else if(key!=Key.None) Animate(key,Move.None,false);
+                if(key!=Key.None && Local>=g.Start) Resolve(g,key);
+                else if(key!=Key.None) Animate(key,Local>=g.Start-.55f?g.Pattern.AvoidanceType:Move.None,false);
             }
-            if(!endless && clock>=(demo?24:Trial.Duration))Finish(true);
+            else if(key!=Key.None)Animate(key,Move.None,false);
+            if(!endless && clock>=(demo?24:Trial.Duration))Finish(demo||run.RecoveredCore);
         }
 
         void Resolve(Gate g,Key key)
         {
             var r=judge.Decide(g,key,Local-g.Center);
             run.Resolve(r,chart.Difficulty[next]);
+            if(!endless&&!demo)
+            {
+                int chapter=Mathf.Min(3,(int)(g.Center/12));
+                if(r==Result.Miss)run.ChapterMisses[chapter]++;
+                else run.ChapterHits[chapter]++;
+                run.ChapterPoints[chapter]+=run.LastAward;
+            }
             next++;
             sound.Judge(r);
             string note=r!=Result.Miss?run.LastEffect:key==Key.None?"놓침":key!=g.Answer?"방향 실수":Local<g.Center?"너무 일러요":"너무 늦어요";
@@ -208,7 +266,8 @@ namespace GreedChamber
         }
         void DrawWorld()
         {
-            hall.ShowFork(Fork?forks*12+Trial.Commit:-1,chosen);
+            hall.CorePickup(!demo&&!endless?clock:-1);
+            hall.ShowFork(Fork?forks*12+Trial.Commit:-1,LaneChoice);
             float t=Mathf.Clamp01((clock-moveAt)/.65f);
             hall.Draw(Local,true,t>=1?Move.None:pose,t,direction,t<1&&missed,lane);
         }
@@ -220,8 +279,23 @@ namespace GreedChamber
                 case Page.Pause:Pause(false);break;
                 case Page.Replace:case Page.Discard:page=Page.Save;break;
                 case Page.Prep:page=Page.Slots;break;
+                case Page.Details:page=Page.Result;break;
+                case Page.Result:
+                    if(writeFailed){Application.Quit();break;}
+                    if(!endless||save.ClearResult())Home();
+                    break;
                 default:Home();break;
             }
+        }
+        void Prepare(int index)
+        {
+            slot=index;
+            // Sensible defaults, editable on the same page. Browsing costs no use.
+            var preview=save.Peek(slot,0);
+            if(preview==null)return;
+            extra=preview.Starter;
+            relic=preview.Paths[1];
+            page=Page.Prep;
         }
         void Choose(int i)
         {
@@ -230,33 +304,43 @@ namespace GreedChamber
             {
                 case Page.Home:
                     if(i==0)page=save.Pending?Page.Save:Page.Gift;
-                    if(i==1)page=Page.Slots;
+                    if(i==1&&HasSlot)page=Page.Slots;
                     if(i==2)Begin(false,0,true);
                     if(i==3)save.SetSubtle(!save.Subtle);
                     break;
                 case Page.Gift: Begin(false,i);break;
-                case Page.Slots: if(save.Uses(i)>0){slot=i;page=Page.Prep;}break;
-                case Page.Prep:Begin(true,i);break;
+                case Page.Slots: if(save.Uses(i)>0)Prepare(i);break;
+                case Page.Prep:
+                    if(i==0)Begin(true,relic);
+                    else if(i==1)extra=(extra+1)%3;
+                    else if(i==2)relic=(relic+1)%3;
+                    break;
                 case Page.Pause:
                     if(i==0)Pause(false);
                     else if(i==1){if(endless){Pause(false);Finish(false);}else Home();}
                     else Application.Quit();
                     break;
                 case Page.Result:
+                    if(writeFailed)
+                    {
+                        if(i==0)writeFailed=!(endless?save.FinishInfinite(run,clock,slot,retired,seed):save.Offer(run));
+                        break;
+                    }
+                    if(i==2){page=Page.Details;break;}
                     if(demo)Begin(false,0,true);
                     else if(endless)
                     {
-                        if(i==0 && save.Uses(slot)>0)Begin(true,run.Relic);
-                        else page=Page.Slots;
+                        if(i==0 && CanRetry)Begin(true,run.Relic);
+                        else if(i==1&&save.ClearResult()){if(HasSlot)page=Page.Slots;else Home();}
                     }
                     else page=passed?Page.Save:Page.Gift;
                     break;
                 case Page.Save:
                     if(i==3)page=Page.Discard;
                     else if(save.Uses(i)>0){slot=i;page=Page.Replace;}
-                    else if(save.Store(i)){slot=i;page=Page.Prep;}
+                    else if(save.Store(i))Prepare(i);
                     break;
-                case Page.Replace:if(save.Store(slot))page=Page.Prep;break;
+                case Page.Replace:if(save.Store(slot))Prepare(slot);break;
                 case Page.Discard:if(save.Discard())Home();break;
             }
         }

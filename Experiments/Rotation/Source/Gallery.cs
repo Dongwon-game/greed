@@ -21,7 +21,7 @@ namespace GreedChamber
         public float DistanceOffset { get; set; }
         public float Distance { get; private set; }
 
-        readonly Transform root, skyline, fork, highlight;
+        readonly Transform root, skyline, fork, highlight, core;
         readonly Material ink;
         readonly Texture2D shadow;
         readonly GreedLastCorridorRunner runner;
@@ -62,6 +62,8 @@ namespace GreedChamber
             highlight = Item("Chosen seal",Selection());
             highlight.SetParent(fork,false);
             fork.gameObject.SetActive(false);
+            core = Item("Winged resonance core",ResonanceCore());
+            core.gameObject.SetActive(false);
         }
 
         void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
@@ -122,6 +124,68 @@ namespace GreedChamber
             item.AddComponent<MeshFilter>().sharedMesh=mesh;
             item.AddComponent<MeshRenderer>().sharedMaterial=ink;
             return item.transform;
+        }
+
+        Mesh ResonanceCore()
+        {
+            var turquoise=Hex(0x36efda);
+            var teal=Hex(0x057a91);
+            var rim=Hex(0xa75929);
+            for(int d=-1;d<=1;d+=2)
+            {
+                // Splayed, stepped gold feathers, folded slightly away from the lens.
+                Vector3 Wing(float x,float y) => new Vector3(x*d,y,x*.16f);
+                for(int n=0;n<4;n++)
+                {
+                    float x=1.25f-n*.16f, y=.47f-n*.214f;
+                    var p=Wing(.25f,.17f-n*.10f);
+                    var q=Wing(x,y);
+                    var edge=Wing(x-.12f,y-.17f);
+                    var basePoint=p-Vector3.up*.095f;
+                    Quad(p,q,edge,basePoint,Ink);
+                    Tri(p,q,Vector3.Lerp(q,edge,.76f),n==0?Light:Gold);
+                    Tri(p,Vector3.Lerp(q,edge,.76f),basePoint,n==0?Gold:rim);
+                }
+            }
+            Disc(Vector3.zero,.48f,Ink,24);
+            Disc(Vector3.back*.012f,.445f,Gold,24);
+            Disc(Vector3.back*.024f,.377f,Ink,24);
+            var crown=Vector3.up*.448f+Vector3.back*.06f;
+            Disc(crown,.17f,Ink);
+            Disc(crown+Vector3.back*.01f,.135f,Gold);
+            Disc(crown+Vector3.back*.02f,.085f,Light);
+            // Cut facets of the two scarab wing cases meet along a gold spine.
+            for(int d=-1;d<=1;d+=2)
+            {
+                var top=new Vector3(.018f*d,.33f,-.06f);
+                var upper=new Vector3(.244f*d,.206f,-.078f);
+                var wide=new Vector3(.306f*d,-.07f,-.066f);
+                var lower=new Vector3(.153f*d,-.246f,-.09f);
+                var bottom=new Vector3(.018f*d,-.34f,-.055f);
+                var peak=new Vector3(.10f*d,.08f,-.235f);
+                Tri(top,upper,peak,Hex(0xc5ffec));
+                Tri(upper,wide,peak,d<0?turquoise:teal);
+                Tri(wide,lower,peak,teal);
+                Tri(lower,bottom,peak,Hex(0x065a71));
+                Tri(bottom,top,peak,d<0?teal:turquoise);
+            }
+            Diamond(Vector3.back*.10f,.027f,.34f,Gold);
+            return Bake("Scarab of dawn");
+        }
+
+        public void CorePickup(float time)
+        {
+            const float collect=47.55f;
+            bool visible=time>=43.5f && time<collect;
+            if(core.gameObject.activeSelf!=visible)core.gameObject.SetActive(visible);
+            if(!visible)return;
+            // Stay above and beyond the final obstacle until its input window is clear.
+            float pull=Mathf.SmoothStep(0,1,Mathf.InverseLerp(46.93f,collect,time));
+            float hover=2.72f+.052f*Mathf.Sin(time*Mathf.PI*2);
+            core.localPosition=new Vector3(0,Mathf.Lerp(hover,1.21f,pull),collect*Trial.Speed-.18f*pull);
+            core.localRotation=Quaternion.Euler(0,10*Mathf.Sin((time-43.5f)*2),0);
+            float appear=Mathf.SmoothStep(0,1,(time-43.5f)/.52f);
+            core.localScale=Vector3.one*(appear*(1-pull));
         }
 
         Mesh Sky()

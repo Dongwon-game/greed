@@ -1,9 +1,30 @@
 using System;
 using System.IO;
 using UnityEngine;
+using Result = GreedLast.GreedLastJudgementResult;
 
 namespace GreedChamber
 {
+    internal sealed partial class Expedition
+    {
+        // The result screen reads a snapshot. Never replay judgements to reconstruct its score.
+        internal void RestoreTotals(ChamberSave.Summary s)
+        {
+            Hp = s.hp;
+            Score = s.score;
+            Exact = s.exact;
+            Good = s.good;
+            Miss = s.miss;
+            Combo = s.combo;
+            BestCombo = s.bestCombo;
+            LastAward = s.award;
+            LastEffect = s.effect;
+            Array.Copy(s.hits, ChapterHits, 4);
+            Array.Copy(s.misses, ChapterMisses, 4);
+            Array.Copy(s.points, ChapterPoints, 4);
+        }
+    }
+
     // Private to the experiment. Slots 0..2 are playable, slot 3 is the unsaved clear.
     internal sealed class ChamberSave
     {
@@ -22,7 +43,7 @@ namespace GreedChamber
         }
 
         [Serializable]
-        sealed class State
+        sealed class Legacy
         {
             public int version = 1, best;
             public bool subtle = true;
@@ -37,12 +58,64 @@ namespace GreedChamber
             }
         }
 
+        [Serializable]
+        internal sealed class Summary
+        {
+            public int slot = -1, seed, starter, bonus, relic;
+            public int[] gifts = new int[3];
+            public int[] hits = new int[4], misses = new int[4], points = new int[4];
+            public float seconds;
+            public bool retired, record;
+            public int hp, score, exact, good, miss, combo, bestCombo, award;
+            public string effect = "";
+
+            static bool Counts(int[] values) => values != null && values.Length == 4 && Array.TrueForAll(values, n => n >= 0);
+            public Expedition Restore()
+            {
+                if ((uint)slot >= 3 || (uint)starter >= 3 || bonus < -1 || bonus > 2 || (uint)relic >= 3 ||
+                    gifts == null || gifts.Length != 3 || !Array.TrueForAll(gifts, id => (uint)id < 6) ||
+                    !Counts(hits) || !Counts(misses) || !Counts(points) ||
+                    !(seconds >= 0 && seconds < float.PositiveInfinity) || retired != (hp > 0) || hp < 0 ||
+                    score < 0 || exact < 0 || good < 0 || miss < 0 || combo < 0 || bestCombo < combo ||
+                    bestCombo > exact || award < 0 || award > score || effect == null || effect.Length > 100) return null;
+                var run = Expedition.Infinite(seed, Array.ConvertAll(gifts, id => id / 2), gifts);
+                run.StartGift(starter);
+                if (bonus >= 0) run.GiveBonusGift(bonus);
+                run.GiveRelic(relic);
+                if (run.MaxHp - miss != hp) return null;
+                run.RestoreTotals(this);
+                return run;
+            }
+        }
+
+        [Serializable]
+        sealed class State
+        {
+            public int version = 2, best;
+            public bool subtle = true, showResult;
+            public Pack[] slots = { new Pack(), new Pack(), new Pack(), new Pack() };
+            public Summary last = new Summary();
+            public string seal = "";
+
+            public string Encode()
+            {
+                seal = "";
+                seal = Hash128.Compute(JsonUtility.ToJson(this)).ToString();
+                return JsonUtility.ToJson(this);
+            }
+        }
+
         readonly string path;
         State data = new State();
         bool recovered, locked;
+        Expedition active;
+        int activeSlot, activeSeed;
         public int Best => data.best;
         public bool Subtle => data.subtle;
         public bool Pending => data.slots[3].uses == 2;
+        public string PendingName => Pending ? Label(data.slots[3]) : "";
+        public bool HasResult => data.showResult;
+        public bool ResultIsBest => HasResult && data.last.record;
         public string Error { get; private set; } = "";
 
         public ChamberSave(string directory)
@@ -66,11 +139,24 @@ namespace GreedChamber
             {
                 if (!File.Exists(file) || new FileInfo(file).Length > 8192) return false;
                 string json = File.ReadAllText(file);
-                var candidate = JsonUtility.FromJson<State>(json);
-                if (candidate == null || candidate.version != 1 || candidate.best < 0 ||
+                State candidate;
+                if (json.StartsWith("{\"version\":1,", StringComparison.Ordinal))
+                {
+                    // Verify the original v1 seal with the exact v1 field order. Upgrade on the next commit.
+                    var old = JsonUtility.FromJson<Legacy>(json);
+                    if (old == null || old.version != 1 || old.Encode() != json) return false;
+                    candidate = new State { best = old.best, subtle = old.subtle, slots = old.slots, seal = old.seal };
+                }
+                else
+                {
+                    candidate = JsonUtility.FromJson<State>(json);
+                    if (candidate == null || candidate.version != 2 || candidate.Encode() != json) return false;
+                }
+                if (candidate.best < 0 || candidate.last == null ||
+                    (candidate.last.slot == -1 ? candidate.showResult :
+                        candidate.last.score > candidate.best || candidate.last.Restore() == null) ||
                     candidate.slots == null || candidate.slots.Length != 4 || candidate.slots[3] == null ||
-                    candidate.slots[3].uses == 1 || !Array.TrueForAll(candidate.slots, p => p != null && p.Valid()) ||
-                    string.IsNullOrEmpty(candidate.seal) || candidate.Encode() != json) return false;
+                    candidate.slots[3].uses == 1 || !Array.TrueForAll(candidate.slots, p => p != null && p.Valid())) return false;
                 state = candidate;
                 return true;
             }
@@ -119,10 +205,9 @@ namespace GreedChamber
         public bool Discard() => Pending && Commit(next => next.slots[3] = new Pack());
         public int Uses(int slot) => (uint)slot < 3 ? data.slots[slot].uses : 0;
 
-        public string Describe(int slot)
+        public string Describe(int slot) => Uses(slot) == 0 ? "빈 칸" : Label(data.slots[slot]);
+        static string Label(Pack p)
         {
-            if (Uses(slot) == 0) return "빈 칸";
-            Pack p = data.slots[slot];
             int risk = p.gifts[0] / 2 + p.gifts[1] / 2 + p.gifts[2] / 2;
             string start = Expedition.StarterName(p.starter).Split(' ')[0];
             return $"위험 {risk} · {start} · " + string.Join("/", Array.ConvertAll(p.gifts, Expedition.GiftName));
@@ -137,13 +222,130 @@ namespace GreedChamber
             return run;
         }
 
+        public bool CanRetry(int slot)
+        {
+            var last = data.last;
+            if (!HasResult || last.slot != slot || Uses(slot) == 0 || last.bonus < 0 || last.relic < 0) return false;
+            var pack = data.slots[slot];
+            if (pack.starter != last.starter) return false;
+            for (int i = 0; i < 3; i++)
+                if (pack.gifts[i] != last.gifts[i]) return false;
+            return true;
+        }
+
         public Expedition Take(int slot, int seed)
         {
+            if (active != null || (HasResult && (!CanRetry(slot) || data.last.seed == seed))) return null;
             var run = Peek(slot, seed);
+            if (run != null && HasResult)
+            {
+                run.GiveBonusGift(data.last.bonus);
+                run.GiveRelic(data.last.relic);
+            }
             if (run == null || !Commit(next => {
                 if (--next.slots[slot].uses == 0) next.slots[slot] = new Pack();
+                next.showResult = false;
             })) return null;
+            active = run;
+            activeSlot = slot;
+            activeSeed = seed;
             return run;
+        }
+
+        public void Abandon() => active = null;
+        public bool ClearResult() => !HasResult || Commit(next => next.showResult = false);
+
+        public bool FinishInfinite(Expedition e, float seconds, int slot, bool retired, int seed)
+        {
+            if (e == null || e != active || activeSlot != slot || activeSeed != seed || HasResult) return false;
+            var ended = new Summary {
+                slot = slot, seed = seed, seconds = seconds, retired = retired,
+                starter = e.Starter, bonus = e.BonusGift, relic = e.Relic, gifts = (int[])e.Gifts.Clone(),
+                score = e.Score, record = e.Score > Best, hp = e.Hp,
+                exact = e.Exact, good = e.Good, miss = e.Miss, combo = e.Combo,
+                hits = (int[])e.ChapterHits.Clone(), misses = (int[])e.ChapterMisses.Clone(),
+                points = (int[])e.ChapterPoints.Clone(),
+                bestCombo = e.BestCombo, award = e.LastAward, effect = e.LastEffect
+            };
+            if (ended.Restore() == null || !Commit(next => {
+                next.best = Math.Max(next.best, ended.score);
+                next.last = ended;
+                next.showResult = true;
+            })) return false;
+            active = null;
+            return true;
+        }
+
+        public Expedition RestoreResult(out float seconds, out int slot, out bool retired, out int seed)
+        {
+            seconds = HasResult ? data.last.seconds : 0;
+            slot = HasResult ? data.last.slot : -1;
+            retired = HasResult && data.last.retired;
+            seed = HasResult ? data.last.seed : 0;
+            return HasResult ? data.last.Restore() : null;
+        }
+
+        // Use one dedicated fixture directory across two actual player launches.
+        public static void CrossCheck(string directory, bool first)
+        {
+            string dir = Path.Combine(directory, "expedition-cross-check");
+            if (first)
+            {
+                if (Directory.Exists(dir)) throw new InvalidOperationException("Fixture directory already exists");
+                Directory.CreateDirectory(dir);
+                // Match the golden v1 seal produced by the previous isolated Windows test.
+                var legacy = new Legacy { best = 30345 };
+                legacy.slots[0] = new Pack { starter = 0, uses = 2, gifts = new[] { 0, 0, 0 } };
+                legacy.slots[1] = new Pack { starter = 1, uses = 2, gifts = new[] { 2, 3, 2 } };
+                string old = legacy.Encode();
+                if (legacy.seal != "c29f379da7b372dbc585a97fd6ff813b") throw new InvalidOperationException("v1 schema");
+                string file = Path.Combine(dir, "greed-chamber-v1.json");
+                File.WriteAllText(file, old);
+                var a = new ChamberSave(dir);
+                if (a.Pending || !a.Subtle || a.HasResult || a.Best != 30345 || a.Uses(0) != 2 || a.Uses(1) != 2 ||
+                    a.Peek(1, 92)?.Starter != 1 || File.ReadAllText(file) != old)
+                    throw new InvalidOperationException("Version 1 compatibility");
+                var clear = new Expedition(17);
+                clear.StartGift(0);
+                for (int i = 0; i < 3; i++) clear.Choose(i, i);
+                clear.RecoverCore();
+                if (!a.Offer(clear) || !a.SetSubtle(false)) throw new InvalidOperationException("Migration");
+                var run = a.Take(1, 92);
+                run.GiveBonusGift(0);
+                run.GiveRelic(2);
+                run.Resolve(Result.Miss, 2);
+                run.Resolve(Result.Good, 3);
+                for (int i = 0; i < 180; i++) run.Resolve(Result.Success, 4);
+                run.ChapterPoints[0] = run.Score;
+                if (a.Take(1, 92) != null || !a.FinishInfinite(run, 315.75f, 1, true, 92) ||
+                    a.FinishInfinite(run, 316, 1, true, 92) || a.Uses(1) != 1 || !a.ResultIsBest)
+                    throw new InvalidOperationException("First process finish");
+                return;
+            }
+
+            var b = new ChamberSave(dir);
+            var restored = b.RestoreResult(out float seconds, out int slot, out bool retired, out int seed);
+            if (!b.Pending || b.Subtle || !b.ResultIsBest || b.Uses(1) != 1 || restored == null ||
+                seconds != 315.75f || slot != 1 || !retired || seed != 92 || restored.Starter != 1 ||
+                restored.BonusGift != 0 || restored.Relic != 2 || restored.Exact != 180 || restored.Good != 1 ||
+                restored.Miss != 1 || restored.Combo != 180 || restored.BestCombo != 180 ||
+                restored.Hp != restored.MaxHp - 1 || restored.Score != b.Best || restored.ChapterPoints[0] != b.Best ||
+                restored.Gifts[0] != 2 || restored.Gifts[1] != 3 || restored.Gifts[2] != 2 || b.Uses(0) != 2)
+                throw new InvalidOperationException("Second process restore");
+            if (!b.CanRetry(slot) || b.Take(0, seed + 1) != null || b.Take(slot, seed) != null ||
+                b.Uses(0) != 2 || b.Uses(slot) != 1) throw new InvalidOperationException("Invalid retry spent a use");
+            var retry = b.Take(slot, seed + 1);
+            if (b.HasResult || b.Uses(slot) != 0 || retry.Score != 0 || retry.Hp != restored.MaxHp ||
+                retry.BuildName != restored.BuildName || retry.Starter != restored.Starter ||
+                retry.BonusGift != restored.BonusGift || retry.Relic != restored.Relic)
+                throw new InvalidOperationException("New attempt");
+            while (retry.Hp > 0) retry.Resolve(Result.Miss, 2);
+            if (!b.FinishInfinite(retry, 25.5f, slot, false, seed + 1)) throw new InvalidOperationException("Death");
+            b = new ChamberSave(dir);
+            if (b.RestoreResult(out _, out _, out bool quit, out _)?.Hp != 0 || quit || b.ResultIsBest ||
+                b.Best != restored.Score || !b.ClearResult() || !b.Store(2) || b.Peek(2, 42)?.Starter != 0 ||
+                b.Uses(2) != 2 || new ChamberSave(dir).HasResult)
+                throw new InvalidOperationException("Death reload or pending clear");
         }
 
         public static void Check(string directory)
