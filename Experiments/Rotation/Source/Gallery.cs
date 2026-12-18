@@ -393,12 +393,13 @@ namespace GreedChamber
                     if ((j&1)==0)
                     {
                         Tri(p+.25f*left,p+up*.94f,p-.25f*left,stone);
-                        Tri(p+.10f*left+up*.61f,p+up*.94f,p-.10f*left+up*.61f,Gold);
+                        var cap=p+Vector3.back*.01f;
+                        Tri(cap+.10f*left+up*.61f,cap+up*.94f,cap-.10f*left+up*.61f,Gold);
                         Diamond(p-up*.65f+Vector3.back*.01f,.12f,.39f,hue);
                     }
                     else
                     {
-                        Diamond(p+up*.48f,.32f,.66f,hue);
+                        Diamond(p+up*.48f+Vector3.forward*.025f,.32f,.66f,hue);
                         for(int d=-1;d<=1;d+=2)
                             Tri(p,p+.57f*up,p+.76f*d*left+.78f*up,stone);
                     }
@@ -504,12 +505,14 @@ namespace GreedChamber
             Diamond(new Vector3(0,3.05f,0),.105f,.13f,Light);
             return Bake("Guide");
         }
-        public void ShowFork(float atTime,int selected)
+        public void ShowFork(float atTime,int selected,float now=0)
         {
             bool visible=atTime>=0f;
             if (visible!=fork.gameObject.activeSelf)fork.gameObject.SetActive(visible);
             if(!visible)return;
             fork.localPosition=Vector3.forward*(atTime*Trial.Speed);
+            float appear=Mathf.SmoothStep(0,1,(now-atTime+Trial.Commit-Trial.ForkSight)/.62f);
+            fork.localScale=new Vector3(1,appear,appear);
             bool chosen=selected>=0 && selected<3;
             if (chosen!=highlight.gameObject.activeSelf)highlight.gameObject.SetActive(chosen);
             if (chosen)highlight.localPosition=Vector3.right*((selected-1)*LaneWidth);

@@ -14,7 +14,7 @@ namespace GreedChamber
     internal static class Trial
     {
         public const float Beat = 0.5f, Passage = 24 * Beat, Duration = Passage * 5;
-        public const float ForkOpen = 8f, Commit = 11.5f;
+        public const float ForkSight = 5.5f, ForkOpen = 7.75f, Commit = 11.5f;
         public const float Speed = GreedLastRunCore.RunSpeedMetersPerSecond;
         public static readonly string[] Names = { "바닥", "오른벽", "천장", "왼벽" };
         public static readonly string[] Actions = { "점프", "왼쪽 회피", "숙이기", "오른쪽 회피" };

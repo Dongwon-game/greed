@@ -28,7 +28,7 @@ namespace GreedChamber
         string flash="", check;
         Move pose;
         float Local => clock-chart.Origin;
-        bool Fork => !endless&&!demo && forks<3 && clock>=forks*12+Trial.ForkOpen && clock<forks*12+Trial.Commit;
+        bool Fork => Heist && forks<3 && clock>=forks*Trial.Passage+Trial.ForkOpen && clock<Crossing;
         bool Playing => page==Page.Play;
         bool Heist => !endless && !demo;
         float Crossing => forks * Trial.Passage + Trial.Commit;
@@ -182,7 +182,7 @@ namespace GreedChamber
                 if(ready==0){if(clock==0)sound.Play();else sound.Pause(false);}
                 return;
             }
-            if(click)key=Trial.Touch(CursorPoint.x/Width);
+            if(click)key=Fork ? ForkTouch(CursorPoint) : Trial.Touch(CursorPoint.x/Width);
             Tick(clock+Mathf.Min(.10f,Time.unscaledDeltaTime),key);
             DrawWorld();
         }
@@ -286,11 +286,17 @@ namespace GreedChamber
         void DrawWorld()
         {
             hall.CorePickup(!demo&&!endless?clock:-1);
-            hall.ShowFork(Fork?Crossing:-1,LaneChoice);
+            // See the next fork beyond the last trap. It cannot take an input until that
+            // trap's deadline has passed. Keep the previous threshold behind the runner.
+            float ahead=clock%Trial.Passage;
+            bool approach=Heist && forks<3 && ahead>=Trial.ForkSight && ahead<Trial.Commit;
+            bool crossing=Heist && forks>0 && clock<Crossing-Trial.Passage+.42f;
+            float mark=approach?Crossing:crossing?Crossing-Trial.Passage:-1;
+            hall.ShowFork(mark,Fork?LaneChoice:-1,clock);
             hall.SetPressure(run.Risk,run.RecoveredCore);
             float t=Mathf.Clamp01((clock-moveAt)/.65f);
             hall.Draw(Local,true,t>=1?Move.None:pose,t,direction,t<1&&missed,lane);
-            DrawTreasure();
+            DrawTreasure(approach?mark:-1);
         }
         void Back()
         {

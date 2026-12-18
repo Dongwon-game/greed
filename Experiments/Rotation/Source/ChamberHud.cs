@@ -31,6 +31,14 @@ namespace GreedChamber
         Rect PauseRect=>new Rect(Width-144,21,122,46);
         Rect Button(int i)=>new Rect(54,H/2-72+i*65,414,55);
         Rect ExitRect=>new Rect(54,H/2+209,414,48);
+        float ForkSpacing=>Mathf.Min(Width*.28f,342);
+        Key ForkTouch(Vector2 point)
+        {
+            // Taps on the outer edge of a plaque always steer toward that plaque.
+            if(point.y<H-180)return Trial.Touch(point.x/Width);
+            float x=point.x-Width*.5f;
+            return x<-.5f*ForkSpacing ? Key.Left : x>.5f*ForkSpacing ? Key.Right : Key.Center;
+        }
         void Click()
         {
             if(ExitRect.Contains(CursorPoint)){Back();return;}
@@ -79,6 +87,7 @@ namespace GreedChamber
             return item;
         }
         void Box(Rect rect,Color color)=>Widget<Image>(rect,color);
+        void Plate(Rect rect,Color color)=>Widget<SunPlate>(rect,color);
         void Text(Rect rect,string value,int size,Color color,bool middle=false)
         {
             var label=Widget<UnityEngine.UI.Text>(rect,color);
@@ -97,8 +106,8 @@ namespace GreedChamber
             Rect r=i==9?ExitRect:Button(i);
             bool active=enabled&&r.Contains(CursorPoint);
             Color accent=enabled?color:dim;
-            Box(r,active?accent:plum);
-            Box(new Rect(r.x,r.y,5,r.height),accent);
+            Plate(r,active?accent:plum);
+            Box(new Rect(r.x,r.y,5,r.height*.74f),accent);
             Text(new Rect(r.x+16,r.y,r.width-20,r.height),value,value.Length>24?17:20,active?ink:accent);
         }
         void LateUpdate()
@@ -137,7 +146,7 @@ namespace GreedChamber
                     title="첫 기프트";
                     detail="옆에서 오면 반대쪽으로, 위아래는 ↑ 또는 ↓\n회피하면 황금 +20, 3콤보마다 황금 +40";
                     for(int i=0;i<3;i++)Row(i,keys[i]+"    "+Expedition.StarterName(i),colors[i]);
-                    Text(Button(3),"갈림길에선 ← 로 확보하거나 ↓ → 로 더 챙기세요.",17,gold);
+                    Text(Button(3),"갈림길에서 ← 확보   /   ↓ 또는 → 더 챙기기",17,gold);
                     break;
                 case Page.Slots:case Page.Save:
                     bool store=page==Page.Save;
@@ -222,7 +231,7 @@ namespace GreedChamber
         {
             float w=Mathf.Min(418,Width-554), x=Width-w-19;
             float top=y+116;
-            Box(new Rect(x,top,w,187),ink);
+            Plate(new Rect(x,top,w,187),ink);
             Text(new Rect(x+19,top+6,w-32,35),"이번 판의 길",17,cream);
             for(int j=0;j<3;j++)
             {
@@ -254,16 +263,21 @@ namespace GreedChamber
         void GoldCounter()
         {
             float x=Width-251;
-            Box(new Rect(x,79,229,91),ink);
+            Plate(new Rect(x,79,229,91),ink);
             Text(new Rect(x+15,81,207,38),$"황금   {run.Gold:N0}",21,gold);
             Text(new Rect(x+15,118,207,29),$"탈출하면   +{run.Gold*2:N0}점",16,cream);
-            bool pulse=run.LastGold>20 && clock<flashUntil;
+            bool pulse=run.LastGold>20 && clock-burstAt<.65f;
             for(int i=0;i<3;i++)
                 Box(new Rect(x+14+68*i,155,62,5),pulse?cream:run.Combo%3>i?gold:plum);
-            if(run.Relic>=0&&!Fork)
+            if(!Fork && (run.Relic>=0||run.PulseValue>40))
             {
-                Box(new Rect(x,174,229,34),ink);
-                Text(new Rect(x,174,229,34),Expedition.RelicName(run.Relic),15,mint,true);
+                string extra=run.PulseValue>40?$"공명 황금 +{run.PulseValue}":"";
+                string artifact=run.Relic>=0?Expedition.RelicName(run.Relic):"";
+                bool both=extra!=""&&artifact!="";
+                if(both)artifact+="\n";
+                Rect mod=new Rect(x,174,229,both?54:34);
+                Plate(mod,ink);
+                Text(mod,artifact+extra,15,mint,true);
             }
         }
 
@@ -271,47 +285,79 @@ namespace GreedChamber
         {
             float m=Width/2;
             int picked=LaneChoice;
-            float top=H-(forks==1?174:146);
-            string sign=run.Gold>0?"지금 확보할까?   들고 탈출하면 두 배":"통과할 길을 고르세요   ·   탈출하면 황금 두 배";
-            Box(new Rect(m-207,top-46,414,37),ink);
-            Text(new Rect(0,top-46,Width,37),sign,17,cream,true);
+            float top=H-(forks==1?153:127);
+            string sign=forks==1?"유물까지 얻는 길":forks==2?"마지막 선택   ·   여기서 확보할까?":"쓰러지면 잃고, 탈출하면 두 배";
+            Plate(new Rect(m-176,top-43,352,34),ink);
+            Text(new Rect(0,top-43,Width,34),sign,17,cream,true);
             for(int i=0;i<3;i++)
             {
-                float x=m+(i-1)*Mathf.Min(Width*.28f,342);
-                Rect r=new Rect(x-123,top,246,forks==1?145:117);
+                float x=m+(i-1)*ForkSpacing;
+                Rect r=new Rect(x-123,top,246,forks==1?130:104);
                 bool selected=i==picked;
                 Color primary=selected?ink:colors[i], normal=selected?ink:cream;
-                Box(r,selected?colors[i]:ink);
-                Text(new Rect(r.x,top+5,r.width,31),$"{keys[i]}   {routes[i]}    함정 {Course.NextRoom(forks,i)}개",19,primary,true);
-                string reward=i==0?$"지금 {run.Gold}점 확보":$"황금 +{Expedition.Loot(i)}";
-                Text(new Rect(r.x,top+36,r.width,27),reward,18,normal,true);
-                Text(new Rect(r.x,top+63,r.width,26),run.Preview(forks,i),16,normal,true);
-                if(forks==1)Text(new Rect(r.x,top+89,r.width,26),Expedition.RelicName(i),15,normal,true);
-                string risk=forks==2?$"탈출 함정 {Course.EscapeRoom(run.Risk+i)}개":$"위험 +{i}";
-                Text(new Rect(r.x,r.yMax-29,r.width,25),risk,15,primary,true);
-                if(selected)Box(new Rect(r.x,r.yMax,r.width*(Crossing-clock)/(Trial.Commit-Trial.ForkOpen),5),cream);
+                Plate(r,selected?colors[i]:ink);
+                string risk=forks==2?$"탈출 {Course.EscapeRoom(run.Risk+i)}개":$"위험 +{i}";
+                Text(new Rect(r.x+15,top+4,104,30),$"{keys[i]}   {routes[i]}",17,primary);
+                Text(new Rect(r.x+143,top+4,91,30),risk,15,primary,true);
+                string reward=i==0?$"{run.Gold:N0}점 확보":$"황금 +{Expedition.Loot(i)}";
+                Text(new Rect(r.x,top+32,r.width,32),$"함정 {Course.NextRoom(forks,i)}개   /   {reward}",19,normal,true);
+                Text(new Rect(r.x,top+64,r.width,27),run.Preview(forks,i),16,primary,true);
+                if(forks==1)Text(new Rect(r.x,top+90,r.width,26),Expedition.RelicName(i),15,normal,true);
+                if(selected)Box(new Rect(r.x+16,r.yMax-5,(r.width-16)*(Crossing-clock)/(Trial.Commit-Trial.ForkOpen),5),cream);
             }
+        }
+
+        void RhythmLine(float mid)
+        {
+            // Keep the same scale throughout a passage. The small marks are the actual
+            // trap centres. Show the coming room as soon as a lane is committed.
+            int room=run.RecoveredCore ? 4 : forks;
+            float start=room*Trial.Passage;
+            float duration=room<3?Trial.ForkOpen:Trial.Passage;
+            float x=mid-137, y=76;
+            float elapsed=Mathf.Clamp01((clock-start)/duration);
+            Box(new Rect(x,y,274,3),plum);
+            Box(new Rect(x,y,274*elapsed,3),gold);
+            int marks=0;
+            for(int i=0;i<chart.Gates.Length;i++)
+            {
+                float at=chart.Gates[i].Center-start;
+                if(at<0 || at>=duration)continue;
+                float distance=Mathf.Abs(clock-chart.Gates[i].Center);
+                float h=distance<=.105f?15:9;
+                Box(new Rect(x+274*at/duration-3,y+1-h/2,6,h),i<next?gold:i==next?mint:cream);
+                marks++;
+            }
+            for(int i=marks;i<7;i++)Box(new Rect(0,0,0,0),Color.clear);
+            Box(new Rect(x+274*elapsed-1,y-6,2,15),cream);
         }
 
         void Hud()
         {
             float m=Width/2;
-            Box(new Rect(21,20,230,93),ink);
+            Plate(new Rect(21,20,230,93),ink);
             Text(new Rect(37,23,212,39),$"{run.Score:N0}   ·   {run.Combo} 콤보",21,cream);
             Text(new Rect(37,61,211,35),$"체력 {run.Hp}/{run.MaxHp}     위험 {run.Risk}/6",18,gold);
-            Box(new Rect(21,108,230f*run.Hp/run.MaxHp,5),mint);
-            Box(PauseRect,ink);
+            Box(new Rect(36,104,201f*run.Hp/run.MaxHp,5),run.Hp<=2?coral:mint);
+            Plate(PauseRect,ink);
             Text(PauseRect,"ESC   멈춤",17,cream,true);
             if(Heist)GoldCounter();
             string name=RoomName();
-            Box(new Rect(m-149,21,298,47),ink);
+            Plate(new Rect(m-149,21,298,Heist&&!Fork?67:47),ink);
             Text(new Rect(m-149,21,298,47),run.RecoveredCore?name:name+"     "+(int)clock+"초",19,run.RecoveredCore?gold:cream,true);
-            if(!endless)Box(new Rect(m-149,68,298*clock/(demo?24:60),4),gold);
+            if(Heist&&!Fork)RhythmLine(m);
+            else if(!endless)Box(new Rect(m-132,68,264*clock/(demo?24:60),4),gold);
             if(ready>0)
             {
                 Rect count=new Rect(m-115,H*.30f,230,80);
-                Box(count,ink);
+                Plate(count,ink);
                 Text(count,"준비    "+Mathf.CeilToInt(ready*2),32,gold,true);
+                if(clock==0 && Heist)
+                {
+                    Rect tips=new Rect(m-209,H-89,418,48);
+                    Plate(tips,ink);
+                    Text(tips,"두 표시가 만날 때 화살표 방향을 누르세요",18,cream,true);
+                }
                 return;
             }
             int block=(int)(Local/12);
@@ -328,8 +374,8 @@ namespace GreedChamber
             }
             if(clock<flashUntil)
             {
-                Box(new Rect(m-205,H-84,410,44),ink);
-                Text(new Rect(m-205,H-84,410,44),flash,18,cream,true);
+                Plate(new Rect(m-205,H-75,410,44),ink);
+                Text(new Rect(m-205,H-75,410,44),flash,18,run.LastGold>20&&clock-burstAt<.88f?gold:cream,true);
             }
             if(next>=chart.Gates.Length)return;
             var g=chart.Gates[next];
@@ -337,7 +383,7 @@ namespace GreedChamber
             float d=g.Center-Local;
             var c=d>g.Pattern.GoodWindowSeconds?gold:Mathf.Abs(d)<=g.Pattern.SuccessWindowSeconds?mint:cream;
             Rect cue=new Rect(m-134,94,268,55);
-            Box(cue,ink);
+            Plate(cue,ink);
             string action=g.Answer==Key.Center?"↑ ↓":g.Answer==Key.Left?"←":"→";
             float window=g.Pattern.GoodWindowSeconds;
             Text(cue,action+"    "+Trial.Actions[(int)g.Side]+"   ·   "+(d>window?"준비":d< -window?"늦음":"지금"),22,c,true);

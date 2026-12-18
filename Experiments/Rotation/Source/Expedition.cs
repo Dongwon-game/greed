@@ -7,11 +7,11 @@ namespace GreedChamber
     internal sealed partial class Expedition
     {
         // A saved gift's even ID is its guaranteed floor. The adjacent odd ID is its upgrade.
-        static readonly string[] GiftNames = { "숨결", "큰숨결", "울림", "큰울림", "황금", "순금" };
+        static readonly string[] GiftNames = { "숨결", "큰숨결", "울림", "큰울림", "매의 눈", "태양의 눈" };
         static readonly string[] Offers = {
             "숨결 체력 +1", "큰숨결 체력 +2",
             "울림 회피 +8", "큰울림 회피 +16",
-            "황금 정확 +16", "순금 정확 +32"
+            "매의 눈 정확 +16", "태양의 눈 정확 +32"
         };
         static readonly string[] Starters = { "생명 · 체력 +1", "집중 · 회피 +8", "본능 · 정확 +14" };
         static readonly string[] Relics = { "호루스 · 체력 +1", "매듭 · Good 콤보 유지", "태양 · 3콤보마다 +60" };

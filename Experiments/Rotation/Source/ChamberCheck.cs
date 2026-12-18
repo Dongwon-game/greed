@@ -167,6 +167,7 @@ namespace GreedChamber
                 Capture("mixed");
                 Choose(0);Choose(3);Choose(0);
                 Require(page==Page.Home && !save.Pending,"discard mixed");
+                CheckSteering();
                 for(int p=0;p<3;p++)
                 {
                     Begin(false,p);
@@ -203,9 +204,52 @@ namespace GreedChamber
                 Begin(false,0,true);Auto(24.02f,0);
                 Require(passed && run.Exact==8,"demo");
                 Home();
-                File.WriteAllText(Path.Combine(check,"passed.txt"),$"{Screen.width}x{Screen.height} {normalGates} normal gates, 27 paths x 100 seeds, mixed, bank, loss, escape, matched {tested} infinite gates, isolated save/reload, three slots, two uses, 180s infinite, pause, death, lesson, muted");
+                File.WriteAllText(Path.Combine(check,"passed.txt"),$"{Screen.width}x{Screen.height} {normalGates} normal gates, 27 paths x 100 seeds, 27 steering replays, mixed, bank, loss, escape, matched {tested} infinite gates, isolated save/reload, three slots, two uses, 180s infinite, pause, death, lesson, muted");
                 Application.Quit(0);
             }
+        }
+
+        void CheckSteering()
+        {
+            // Reuse one seed to measure only the player's decisions. Cross every combination,
+            // including left/right reversals, at different frame rates and with one tap per fork.
+            int safe=0,greedy=0,typical=0;
+            for(int code=0;code<27;code++)
+            {
+                int[] order={code%3,code/3%3,code/9};
+                Begin(false,1,false,72);
+                int directed=0;
+                int scored=0;
+                while(Playing && clock<61)
+                {
+                    float now=clock+1f/(code%3==0?30:code%3==1?60:90);
+                    Key tap=Key.None;
+                    if(Fork && directed==forks && now>Crossing-2.4f)
+                    {
+                        int route=order[directed++];
+                        var point=new Vector2(Width/2+(route-1)*ForkSpacing+120,H-70);
+                        tap=ForkTouch(point);
+                        Require(tap==(Key)(route+1),"plaque edge");
+                    }
+                    else if(next<chart.Gates.Length && now>=chart.Gates[next].Center)
+                        tap=chart.Gates[next].Answer;
+                    Tick(now,tap);
+                }
+                for(int j=0;j<3;j++)Require(run.Paths[j]==order[j],"single tap route");
+                int expected=3+Course.EscapeRoom(run.Risk);
+                for(int j=0;j<3;j++)expected+=Course.NextRoom(j,order[j]);
+                foreach(var amount in run.ChapterPoints)scored+=amount;
+                Require(run.Exact==expected && passed && run.Miss==0 && save.Pending && scored==run.Score &&
+                    run.Relic==order[1] && run.Settled,"accounted heist");
+                if(code==0)safe=run.Score;
+                if(code==13)typical=run.Score;
+                if(code==26)greedy=run.Score;
+                Choose(0);Choose(3);Choose(0);
+                Require(page==Page.Home && !save.Pending,"next route");
+            }
+            Require(safe<typical && typical<greedy,"same seed ceiling");
+            File.WriteAllText(Path.Combine(check,"comparison.txt"),
+                $"same seed 72, starter 1, perfect play: safe {safe} / middle {typical} / greedy {greedy}");
         }
 
         int CheckRoutes()

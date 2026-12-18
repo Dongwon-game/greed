@@ -22,10 +22,10 @@ namespace GreedChamber
             largeBurst=large;
         }
 
-        void DrawTreasure()
+        void DrawTreasure(float mark)
         {
             if(!Heist)return;
-            hall.Treasure(clock,Fork ? Crossing : -1,clock-burstAt,burstLane,lane,burstKind,largeBurst);
+            hall.Treasure(clock,mark,clock-burstAt,burstLane,lane,burstKind,largeBurst);
         }
     }
 
@@ -132,7 +132,11 @@ namespace GreedChamber
             if(leaving)exitArch.localScale=Vector3.one*Mathf.SmoothStep(0,1,(now-Trial.Duration+10)/1.5f);
             bool atFork=crossing>=0;
             if(atFork!=offerings.gameObject.activeSelf)offerings.gameObject.SetActive(atFork);
-            if(atFork)offerings.localPosition=new Vector3(0,.048f*Mathf.Sin(now*5),crossing*Trial.Speed-.08f);
+            if(atFork)
+            {
+                offerings.localPosition=new Vector3(0,.048f*Mathf.Sin(now*5),crossing*Trial.Speed-.08f);
+                offerings.localScale=fork.localScale;
+            }
 
             int count=large?coins.Length:4;
             for(int i=0;i<coins.Length;i++)
