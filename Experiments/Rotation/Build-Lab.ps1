@@ -1,0 +1,59 @@
+[CmdletBinding()]
+param(
+    [string]$OutputRoot = (Join-Path $env:LOCALAPPDATA 'GreedLabBuilds'),
+    [string]$Editor = 'C:\Program Files\Unity\Hub\Editor\6000.4.3f1\Editor\Unity.exe',
+    [switch]$PrepareOnly
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$rev = '9f99739b53755538f2f91c4d4e1fd7cfd741eb5a'
+if ([io.path]::GetPathRoot([io.path]::GetFullPath($OutputRoot)) -ine 'C:\' -or
+    (Get-PSDrive C).Free -lt 4GB) { throw 'Check free space and use a C: folder.' }
+$id = [guid]::NewGuid().ToString('N')
+$root = (New-Item -ItemType Directory -Path (Join-Path $OutputRoot $id)).FullName
+$project = Join-Path $root 'Chamber'
+Write-Output $root
+$resources = 'Assets/Resources/GreedLast'
+$paths = @('ProjectSettings/ProjectVersion.txt','ProjectSettings/ProjectSettings.asset',
+    'Assets/Scripts/GreedLast/GreedLastRunCore.cs','Assets/Scripts/GreedLast/GreedLastCorridorRunner.cs')
+foreach ($name in 'PyramidRunner.json','RunnerGroundShadow.shader','RunnerSurface.shader',
+    'Fonts/NotoSansKR-Bold.otf','Fonts/NotoSansKR-Regular.otf',
+    'RunAudio/EscapeGood.wav','RunAudio/EscapeExact.wav',
+    'RunAudio/PyramidRunLoop.wav','RunAudio/TimingTap.wav','RunAudio/TrapHit.wav',
+    'RunAudio/TrapLeft.wav','RunAudio/TrapCenter.wav','RunAudio/TrapRight.wav') {
+    $paths += @("$resources/$name","$resources/$name.meta")
+}
+$zip = Join-Path $root 'inputs.zip'
+git -C $repo archive --format=zip "--output=$zip" $rev -- $paths
+if ($LASTEXITCODE) { throw 'Cannot export pinned gameplay files.' }
+Expand-Archive -LiteralPath $zip -DestinationPath $project
+$settings = Join-Path $project 'ProjectSettings/ProjectSettings.asset'
+$yaml = [io.file]::ReadAllText($settings)
+$yaml = $yaml -replace '(?m)^  productGUID: [^\r\n]*', "  productGUID: $id"
+$yaml = $yaml -replace '(?m)^  companyName: [^\r\n]*', '  companyName: GreedLastPrototypeChecks'
+$yaml = $yaml -replace '(?m)^  productName: [^\r\n]*', "  productName: GreedChamber-$id"
+if (!$yaml.Contains("productName: GreedChamber-$id") -or !$yaml.Contains('companyName: GreedLastPrototypeChecks')) { throw 'Identity guard' }
+[io.file]::WriteAllText($settings,$yaml)
+New-Item -ItemType Directory -Path "$project\Packages" | Out-Null
+[io.file]::WriteAllText("$project\Packages\manifest.json",'{"dependencies":{"com.unity.ugui":"2.0.0","com.unity.modules.audio":"1.0.0","com.unity.modules.imageconversion":"1.0.0","com.unity.modules.physics":"1.0.0","com.unity.modules.imgui":"1.0.0","com.unity.modules.jsonserialize":"1.0.0","com.unity.modules.animation":"1.0.0"}}')
+Copy-Item -Recurse -LiteralPath (Join-Path $PSScriptRoot 'Source') -Destination "$project\Assets\Lab"
+Get-ChildItem -LiteralPath "$project\Assets\Lab" -Recurse -File | Get-FileHash | Select-Object Path,Hash | ConvertTo-Json | Set-Content "$root\source.json"
+$method = if ($PrepareOnly) {'Prepare'} else {'Build'}
+$editorLog = "$root\editor.log"
+$p = Start-Process -FilePath $Editor -WindowStyle Hidden -PassThru -ArgumentList @('-disableaudio','-batchmode','-nographics','-quit','-projectPath',('"'+$project+'"'),'-executeMethod',('ChamberBuilder.'+$method),'-logFile',('"'+$editorLog+'"'))
+$p.WaitForExit()
+if ($p.ExitCode) {throw "Editor $($p.ExitCode) - $editorLog"}
+if ($PrepareOnly) {return}
+$exe = "$root\Windows\GreedChamber.exe"
+if (!(Test-Path -LiteralPath $exe)) {throw 'No standalone'}
+foreach ($size in '1280x720','1024x768') {
+    $out = (New-Item -ItemType Directory -Path "$root\$size").FullName
+    $dim = $size.Split('x')
+    $p = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -ArgumentList @('-batchmode','-disableaudio','-force-d3d11','-screen-fullscreen','0','-screen-width',$dim[0],'-screen-height',$dim[1],'-chamberCheck',('"'+$out+'"'),'-logFile',('"'+$out+'\player.log"'))
+    if (!$p.WaitForExit(120000)) {throw "Isolated player timeout, process $($p.Id)"}
+    if ($p.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$out\passed.txt")) {throw "Check failed $out"}
+    Get-Content "$out\passed.txt"
+}
+Compress-Archive -Path "$root\Windows\*" -DestinationPath "$root\GreedChamber.zip" -CompressionLevel Fastest
+Get-FileHash "$root\GreedChamber.zip" | Select-Object Hash

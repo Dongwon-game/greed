@@ -42,14 +42,14 @@ namespace GreedChamber
                 // once per 48s. No turns on a fork, no ceiling, no roll or control remap.
                 Face face=Face.Floor;
                 if(lesson) face=(subtle&&index==1)?Face.Left:Face.Floor;
-                else if(subtle && risk>=2 && index>=4)
+                else if(risk>=2 && index>=4)
                 {
                     int segment=infinite ? index/4 : 1;
                     if((segment&1)!=0)
                         face=(Mix(seed,segment)&1)==0 ? Face.Left:Face.Right;
                 }
-                Faces[local]=face;
-                int n=lesson ? 4 : infinite ? Math.Min(8,5+pressure/8)
+                Faces[local]=subtle?face:Face.Floor;
+                int n=lesson ? 4 : infinite ? Math.Min(8,5+pressure/10)
                     : index<3 ? (index==0?3:4) : 5+(risk>=2?1:0)+(risk>=5?1:0);
                 // Anchor the first two presses of the lesson to the same devices before
                 // and after the wall transition. Normal sections remain independently playable.
@@ -70,7 +70,12 @@ namespace GreedChamber
                         float target=Mathf.Lerp(begin,end,i/(n-1f));
                         bool syncopate=rand.Next(100)<Math.Min(80,12+pressure*3);
                         float step=syncopate?.25f:.5f;
-                        beat=Mathf.Clamp(Mathf.Round(target/step)*step,prior+1.5f,end-(n-1-i)*1.5f);
+                        beat=n==8 ? 1f+1.5f*i :
+                            Mathf.Clamp(Mathf.Round(target/step)*step,prior+1.5f,end-(n-1-i)*1.5f);
+                        // The densest chart still has swing. Delay one note per pair by
+                        // an eighth of a second, keeping both judgement windows separate.
+                        if(n==8 && i%2==1 && i<7 && rand.Next(100)<Math.Min(85,pressure-10))
+                            beat+=.125f;
                     }
                     float center=local*Trial.Passage+beat;
                     Gate gate=new Gate(sources[device],face,center);
@@ -98,7 +103,7 @@ namespace GreedChamber
                     int difficulty=1+(off?1:0)+(gate.Pattern.TimingType==Timing.Clutch?1:0)
                         +(dense>0?1:0)+(face!=Face.Floor?1:0);
                     weights.Add(Math.Min(5,difficulty));
-                    gates.Add(gate);
+                    gates.Add(subtle?gate:new Gate(gate.Pattern,Face.Floor,center));
                     repeated=gate.Answer==previous?repeated+1:1;
                     previous=gate.Answer;
                     prior=beat;

@@ -29,8 +29,8 @@ namespace GreedChamber
         public readonly Face Source, Side;
         public readonly GreedLastPatternModel Pattern;
         public readonly float Center;
-        public float Start => Center - Mathf.Min(.90f, Pattern.CoreSeconds);
-        public float Deadline => Start + Mathf.Max(Pattern.HitSeconds, Pattern.CoreSeconds + Pattern.GoodWindowSeconds);
+        public float Start => Center - Mathf.Min(.85f, Pattern.CoreSeconds);
+        public float Deadline => Center + Mathf.Max(Pattern.HitSeconds - Pattern.CoreSeconds, Pattern.GoodWindowSeconds);
         public Key Answer => Pattern.ResponseChannel;
         public Gate(GreedLastPatternModel original, Face footing, float center)
         {
