@@ -116,7 +116,7 @@ namespace GreedChamber
         }
         void Menu()
         {
-            Box(new Rect(0,0,Width,H),new Color(.06f,.02f,.11f,.24f));
+            Box(new Rect(0,0,Width,H),new Color(.06f,.02f,.11f,page==Page.Home?.07f:.20f));
             Box(new Rect(0,0,516,H),ink);
             Box(new Rect(513,0,3,H),gold);
             float y=H/2;
@@ -125,8 +125,8 @@ namespace GreedChamber
             switch(page)
             {
                 case Page.Home:
-                    title="얼마나 가져갈까";
-                    detail="욕심낼수록 길은 험해지고 보상은 커진다.\n무한 최고 기록   "+save.Best.ToString("N0")+" 점";
+                    title="황금을 훔쳐라";
+                    detail="더 챙길수록 함정이 늘어난다. 탈출하면 황금은 두 배.\n일반 최고   "+save.NormalBest.ToString("N0")+"     /     무한 최고   "+save.Best.ToString("N0");
                     Row(0,save.Pending?"탈출한 조합 저장하기":"일반 런    /    60초      ENTER",gold);
                     Row(1,HasSlot?"무한 도전    /    저장 조합":"무한 도전    ·    조합 저장 후 열림",mint,HasSlot);
                     Row(2,"지형 체험    /    24초",cream);
@@ -135,8 +135,9 @@ namespace GreedChamber
                     break;
                 case Page.Gift:
                     title="첫 기프트";
-                    detail="좌우의 함정은 반대로 피하세요.\n바닥과 천장은 ↑ 또는 ↓로 대응합니다.";
+                    detail="옆에서 오면 반대쪽으로, 위아래는 ↑ 또는 ↓\n회피하면 황금 +20, 3콤보마다 황금 +40";
                     for(int i=0;i<3;i++)Row(i,keys[i]+"    "+Expedition.StarterName(i),colors[i]);
+                    Text(Button(3),"갈림길에선 ← 로 확보하거나 ↓ → 로 더 챙기세요.",17,gold);
                     break;
                 case Page.Slots:case Page.Save:
                     bool store=page==Page.Save;
@@ -174,8 +175,20 @@ namespace GreedChamber
                         Row(1,HasSlot?"다른 조합 선택":"다시 조합 만들기",mint);
                         Text(new Rect(54,y+129,420,48),(restored?"복구한 결과   ":"")+(save.ResultIsBest?"최고 기록 갱신   ":"최고 기록   ")+save.Best.ToString("N0"),18,gold);
                     }
-                    else Row(0,demo?"다시 체험":passed?"조합 저장":"다시 도전",gold);
-                    Row(2,"자세히 보기",cream);
+                    else
+                    {
+                        Row(0,demo?"다시 체험":passed?"조합 저장    /    무한 도전 준비":"다시 도전",gold);
+                        if(!demo)
+                        {
+                            string stakes=passed?$"탈출  {run.EscapeAward/2:N0} × 2 = {run.EscapeAward:N0}점"
+                                :$"잃은 황금  {run.LostGold:N0}";
+                            Text(Button(1),$"확보  {run.Secured:N0}점      /      {stakes}",18,passed?gold:coral);
+                            Text(Button(3),(personalBest?"일반 최고 갱신   ":"일반 최고   ")+save.NormalBest.ToString("N0")+
+                                $"점     ·     공명 {run.Resonances}회",17,mint);
+                            RouteSummary(y);
+                        }
+                    }
+                    Row(2,Heist?"어디서 얼마나 벌었나":"자세히 보기",cream);
                     back="입구로 돌아가기   ·   ESC";
                     break;
                 case Page.Details:
@@ -185,8 +198,13 @@ namespace GreedChamber
                     Text(Button(0),"시작    "+Expedition.StarterName(run.Starter),20,cream);
                     Text(Button(1),"유물    "+Expedition.RelicName(run.Relic),20,gold);
                     if(endless)Text(Button(2),"추가    "+Expedition.StarterName(run.BonusGift),20,mint);
-                    else if(!demo)for(int j=0;j<4;j++)
-                        Text(new Rect(54,y+54+j*31,431,29),$"{j+1}장      회피 {run.ChapterHits[j]}     실수 {run.ChapterMisses[j]}      {run.ChapterPoints[j]:N0} 점",17,dim);
+                    else if(!demo)
+                    {
+                        for(int j=0;j<4;j++)
+                            Text(new Rect(54,y+54+j*29,431,29),$"{(j==3?"4장과 탈출":(j+1)+"장")}     회피 {run.ChapterHits[j]}     실수 {run.ChapterMisses[j]}      {run.ChapterPoints[j]:N0} 점",17,dim);
+                        Text(new Rect(54,y+169,431,30),$"점수에 포함된 황금  {run.Secured+run.EscapeAward:N0}점",17,gold);
+                        RouteSummary(y);
+                    }
                     break;
                 case Page.Replace:case Page.Discard:
                     title=page==Page.Replace?"교체할까요?":"버릴까요?";
@@ -200,6 +218,81 @@ namespace GreedChamber
             Text(new Rect(54,y+268,455,42),save.Error,15,coral);
         }
 
+        void RouteSummary(float y)
+        {
+            float w=Mathf.Min(418,Width-554), x=Width-w-19;
+            float top=y+116;
+            Box(new Rect(x,top,w,187),ink);
+            Text(new Rect(x+19,top+6,w-32,35),"이번 판의 길",17,cream);
+            for(int j=0;j<3;j++)
+            {
+                int route=run.Paths[j];
+                float line=top+42+j*34;
+                if(route<0) {Text(new Rect(x+19,line,w-40,30),(j+1)+"   ·   도달 전",16,dim);continue;}
+                string loot=route==0?$"{run.AtFork[j]}점 확보":$"황금 +{run.AtFork[j]}";
+                Box(new Rect(x+18,line+8,4,16),colors[route]);
+                Text(new Rect(x+32,line,74,30),routes[route],17,colors[route]);
+                Text(new Rect(x+91,line,109,30),"함정 "+Course.NextRoom(j,route)+"개",16,cream);
+                Text(new Rect(x+183,line,w-198,30),loot,17,gold);
+            }
+            string ending=forks<3?"":$"누적 위험 {run.Risk}    /    탈출 구간 함정 {Course.EscapeRoom(run.Risk)}개";
+            Text(new Rect(x+18,top+144,w-27,34),ending,16,dim);
+        }
+
+        string RoomName()
+        {
+            if(demo)return clock<12?"바닥":save.Subtle?"왼벽":"평지";
+            if(endless)return $"무한  ·  {(int)(clock/12)+1}구간";
+            if(Fork)return $"갈림길   {forks+1} / 3";
+            if(run.RecoveredCore)return $"탈출   ·   {Mathf.CeilToInt(Trial.Duration-clock)}초 남음";
+            if(forks==0)return "1장   ·   진입";
+            int path=run.Paths[forks-1];
+            string room=forks==3?"공명핵":routes[path];
+            return $"{room}   ·   함정 {Course.NextRoom(forks-1,path)}개";
+        }
+
+        void GoldCounter()
+        {
+            float x=Width-251;
+            Box(new Rect(x,79,229,91),ink);
+            Text(new Rect(x+15,81,207,38),$"황금   {run.Gold:N0}",21,gold);
+            Text(new Rect(x+15,118,207,29),$"탈출하면   +{run.Gold*2:N0}점",16,cream);
+            bool pulse=run.LastGold>20 && clock<flashUntil;
+            for(int i=0;i<3;i++)
+                Box(new Rect(x+14+68*i,155,62,5),pulse?cream:run.Combo%3>i?gold:plum);
+            if(run.Relic>=0&&!Fork)
+            {
+                Box(new Rect(x,174,229,34),ink);
+                Text(new Rect(x,174,229,34),Expedition.RelicName(run.Relic),15,mint,true);
+            }
+        }
+
+        void ForkHud()
+        {
+            float m=Width/2;
+            int picked=LaneChoice;
+            float top=H-(forks==1?174:146);
+            string sign=run.Gold>0?"지금 확보할까?   들고 탈출하면 두 배":"통과할 길을 고르세요   ·   탈출하면 황금 두 배";
+            Box(new Rect(m-207,top-46,414,37),ink);
+            Text(new Rect(0,top-46,Width,37),sign,17,cream,true);
+            for(int i=0;i<3;i++)
+            {
+                float x=m+(i-1)*Mathf.Min(Width*.28f,342);
+                Rect r=new Rect(x-123,top,246,forks==1?145:117);
+                bool selected=i==picked;
+                Color primary=selected?ink:colors[i], normal=selected?ink:cream;
+                Box(r,selected?colors[i]:ink);
+                Text(new Rect(r.x,top+5,r.width,31),$"{keys[i]}   {routes[i]}    함정 {Course.NextRoom(forks,i)}개",19,primary,true);
+                string reward=i==0?$"지금 {run.Gold}점 확보":$"황금 +{Expedition.Loot(i)}";
+                Text(new Rect(r.x,top+36,r.width,27),reward,18,normal,true);
+                Text(new Rect(r.x,top+63,r.width,26),run.Preview(forks,i),16,normal,true);
+                if(forks==1)Text(new Rect(r.x,top+89,r.width,26),Expedition.RelicName(i),15,normal,true);
+                string risk=forks==2?$"탈출 함정 {Course.EscapeRoom(run.Risk+i)}개":$"위험 +{i}";
+                Text(new Rect(r.x,r.yMax-29,r.width,25),risk,15,primary,true);
+                if(selected)Box(new Rect(r.x,r.yMax,r.width*(Crossing-clock)/(Trial.Commit-Trial.ForkOpen),5),cream);
+            }
+        }
+
         void Hud()
         {
             float m=Width/2;
@@ -209,10 +302,10 @@ namespace GreedChamber
             Box(new Rect(21,108,230f*run.Hp/run.MaxHp,5),mint);
             Box(PauseRect,ink);
             Text(PauseRect,"ESC   멈춤",17,cream,true);
-            string name=demo?(clock<12?"바닥":save.Subtle?"왼벽":"평지"):endless?"무한  ·  "+((int)(clock/12)+1)+"구간":
-                clock>=48?"공명핵 탈출":clock>=36?"4장  ·  공명핵 회수":(1+(int)(clock/12))+"장  ·  진입";
+            if(Heist)GoldCounter();
+            string name=RoomName();
             Box(new Rect(m-149,21,298,47),ink);
-            Text(new Rect(m-149,21,298,47),name+"     "+(int)clock+"초",19,cream,true);
+            Text(new Rect(m-149,21,298,47),run.RecoveredCore?name:name+"     "+(int)clock+"초",19,run.RecoveredCore?gold:cream,true);
             if(!endless)Box(new Rect(m-149,68,298*clock/(demo?24:60),4),gold);
             if(ready>0)
             {
@@ -224,25 +317,13 @@ namespace GreedChamber
             int block=(int)(Local/12);
             if(block+1<chart.Faces.Length && chart.Faces[block]!=chart.Faces[block+1] && Local%12>=9.25f)
             {
-                Rect sign=new Rect(m-160,174,320,40);
+                Rect sign=new Rect(21,126,230,39);
                 Box(sign,ink);
-                Text(sign,"곧 "+Trial.Names[(int)chart.Faces[block+1]]+" 회랑   ·   조작 유지",17,gold,true);
+                Text(sign,"곧 "+Trial.Names[(int)chart.Faces[block+1]]+" 회랑   ·   조작 유지",15,gold,true);
             }
             if(Fork)
             {
-                int picked=LaneChoice;
-                Box(new Rect(m-184,H-201,368,35),ink);
-                Text(new Rect(0,H-201,Width,35),"통과하는 길의 보상을 얻습니다",18,cream,true);
-                for(int i=0;i<3;i++)
-                {
-                    float x=m+(i-1)*Width*.26f;
-                    Rect r=new Rect(x-117,H-156,234,forks==1?119:88);
-                    Box(r,i==picked?colors[i]:ink);
-                    Text(new Rect(r.x,r.y+5,234,38),keys[i]+"   "+routes[i]+"   위험 +"+i,20,i==picked?ink:colors[i],true);
-                    Text(new Rect(r.x,r.y+41,234,37),run.Preview(forks,i),18,i==picked?ink:cream,true);
-                    if(forks==1)Text(new Rect(r.x+2,r.y+78,230,32),Expedition.RelicName(i),16,i==picked?ink:cream,true);
-                    if(i==picked)Box(new Rect(r.x,r.yMax,r.width*(11.5f+12*forks-clock)/3.5f,5),cream);
-                }
+                ForkHud();
                 return;
             }
             if(clock<flashUntil)

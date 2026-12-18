@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using Key = GreedLast.GreedLastRunChannel;
 using Result = GreedLast.GreedLastJudgementResult;
@@ -7,11 +8,14 @@ namespace GreedChamber
 {
     internal sealed class ChamberAudio : IDisposable
     {
-        readonly AudioSource music, effects, stroke, drum, reward;
+        readonly AudioSource music, effects, stroke, reward, strings, pulse, flight;
+        readonly AudioSource[] loops;
         readonly AudioClip left, right, center, exact, good, hit;
-        bool playing, paused, scheduled;
+        readonly AudioClip[] paths;
+        readonly AudioClip resonance, core, clear, fall;
+        readonly List<AudioClip> generated;
+        bool playing, paused, scheduled, escaping;
         float clock, target = -1f;
-        int lastEighth = -1;
         bool Live => playing && !paused && music != null;
 
         public ChamberAudio(Transform parent)
@@ -33,19 +37,72 @@ namespace GreedChamber
             AudioClip Load(string name) => Resources.Load<AudioClip>("GreedLast/RunAudio/" + name);
             music = Voice(.39f);
             music.clip = Load("PyramidRunLoop");
-            music.loop = true;
             effects = Voice(.36f);
             stroke = Voice(.31f);
             stroke.clip = Load("TimingTap");
-            drum = Voice(.11f);
-            drum.pitch = .65f;
-            reward = Voice(.33f);
+            reward = Voice(.24f);
             left = Load("TrapLeft");
             right = Load("TrapRight");
             center = Load("TrapCenter");
             exact = Load("EscapeExact");
             good = Load("EscapeGood");
             hit = Load("TrapHit");
+
+            // Make the parts once, before the first countdown. The original harp
+            // repeats a four-bar D / D / C / D bass figure in D minor.
+            generated = new List<AudioClip>();
+            var bass = new Phrase(16);
+            var roots = new[] { 50, 50, 48, 50 };
+            for (int bar = 0; bar < roots.Length; bar++)
+            {
+                bass.Pluck(bar * 4 + .5f, roots[bar], .78f);
+                bass.Pluck(bar * 4 + 1.5f, roots[bar] + 7, .52f);
+                bass.Pluck(bar * 4 + 3, roots[bar] - 12, .68f);
+            }
+            strings = Voice(0f);
+            strings.clip = Render("Low strings", bass);
+
+            var drum = new Phrase(8);
+            drum.Strike(0, .84f);
+            drum.Strike(.75f, .38f);
+            drum.Strike(2.5f, .58f);
+            drum.Strike(4, .84f);
+            drum.Strike(4.75f, .38f);
+            drum.Strike(6.5f, .48f);
+            drum.Strike(7.5f, .64f);
+            pulse = Voice(0f);
+            pulse.clip = Render("Frame drum", drum);
+
+            // The last passage starts at 48s, on the downbeat of both the
+            // original loop and this six-bar part. Gradually split the beat.
+            var chase = new Phrase(24);
+            for (int bar = 0; bar < 6; bar++)
+            {
+                int root = roots[bar % 4];
+                for (int beat = 0; beat < 4; beat++)
+                {
+                    int at = bar * 4 + beat;
+                    chase.Pluck(at, root + (beat % 2 == 0 ? 12 : 7), .64f, .5f);
+                    if (bar >= 2) chase.Pluck(at + .5f, root, .42f);
+                    if (bar >= 4) chase.Strike(at + .75f, .46f);
+                }
+            }
+            flight = Voice(0f);
+            flight.clip = Render("Escape", chase);
+            loops = new[] { music, strings, pulse, flight };
+            foreach (var part in loops) part.loop = true;
+
+            // Banking settles down to D. Stealing pulls up through C# to Bb.
+            paths = new[] {
+                Call("Vault", .5f, .12f, 69, 62, 50),
+                Call("Treasure", .25f, .5f, 57, 62, 65, 69),
+                Call("Theft", .25f, 1f, 50, 61, 62, 69, 70)
+            };
+            // A rest leaves the exact-hit harp's two attacks in the clear.
+            resonance = Call("Resonance", .25f, .8f, 0, 77, 81, 86);
+            core = Call("Core", .25f, .9f, 57, 58, 61, 64, 69);
+            clear = Call("Sunrise", .375f, .65f, 50, 57, 62, 65, 69, 74);
+            fall = Call("Sealed", .5f, .05f, 50, 49, 45);
         }
 
         public void Play()
@@ -53,33 +110,34 @@ namespace GreedChamber
             if (!music) return;
             Stop();
             playing = true;
-            if (music.clip) music.Play();
+            foreach (var part in loops)
+                if (part.clip) part.Play();
         }
 
         public void Sync(float time, int risk)
         {
             if (!Live) return;
             clock = Mathf.Max(0f, time);
-            var loop = music.clip;
-            if (loop && loop.samples > 0)
+            foreach (var part in loops)
             {
+                var loop = part.clip;
+                if (!loop || loop.samples == 0) continue;
                 // Recover after a stall without seeking over a normal loop seam.
                 int sample = (int)((double)clock * loop.frequency % loop.samples);
-                int delta = Mathf.Abs(music.timeSamples - sample);
+                int delta = Mathf.Abs(part.timeSamples - sample);
                 if (Mathf.Min(delta, loop.samples - delta) > .085f * loop.frequency)
-                    music.timeSamples = sample;
+                    part.timeSamples = sample;
             }
 
-            // Add quiet syncopation as risk rises. Never retime the main 120 BPM loop.
-            int eighth = Mathf.FloorToInt(clock * 4f);
-            if (eighth != lastEighth)
-            {
-                lastEighth = eighth;
-                int step = eighth % 8;
-                if (clock - eighth * .25f < .06f && stroke.clip &&
-                    ((risk >= 2 && step == 3) || (risk >= 4 && step == 7)))
-                    drum.PlayOneShot(stroke.clip);
-            }
+            // Risk changes instrumentation only. Dip the extra parts around the
+            // input centre so the scheduled rim tap stays distinct at full risk.
+            float room = Mathf.Lerp(.35f, 1f, Mathf.InverseLerp(.04f, .18f, Mathf.Abs(target - clock)));
+            float pressure = Mathf.Clamp01(risk / 6f);
+            float rush = escaping ? Mathf.InverseLerp(Trial.Duration - Trial.Passage, Trial.Duration, clock) : 0f;
+            strings.volume = risk > 0 ? (.055f + .055f * pressure) * room : 0f;
+            pulse.volume = risk >= 2 ? (.05f + .06f * pressure) * room : 0f;
+            flight.volume = rush > 0f ? (.045f + .055f * rush) * room : 0f;
+
             if (target >= 0f && !scheduled && stroke.clip)
             {
                 float lead = target - clock;
@@ -109,17 +167,35 @@ namespace GreedChamber
 
         public void Choice(int path)
         {
-            if (!Live || !exact) return;
-            reward.pitch = path == 0 ? .75f : path == 1 ? 1f : 1.5f;
-            reward.PlayOneShot(exact);
+            if (Live && (uint)path < paths.Length) reward.PlayOneShot(paths[path]);
+        }
+
+        public void Resonance()
+        {
+            if (Live) reward.PlayOneShot(resonance, .56f);
+        }
+
+        public void Core()
+        {
+            if (!Live || escaping) return;
+            escaping = true;
+            reward.PlayOneShot(core);
+        }
+
+        public void EndRun(bool won)
+        {
+            bool audible = Live;
+            Stop();
+            if (audible) reward.PlayOneShot(won ? clear : fall, .82f);
         }
 
         public void Pause(bool value)
         {
             if (!playing || !music || paused == value) return;
             paused = value;
-            if (!paused) { music.UnPause(); return; }
-            music.Pause();
+            foreach (var part in loops)
+                if (paused) part.Pause(); else part.UnPause();
+            if (!paused) return;
             StopAccents();
             // Restore a pending cue against game time, not the elapsed pause.
             if (target <= clock) target = -1f;
@@ -129,7 +205,6 @@ namespace GreedChamber
         {
             stroke.Stop();
             effects.Stop();
-            drum.Stop();
             reward.Stop();
             scheduled = false;
         }
@@ -137,19 +212,79 @@ namespace GreedChamber
         public void Stop()
         {
             if (!music) return;
-            music.Stop();
+            foreach (var part in loops) part.Stop();
+            strings.volume = pulse.volume = flight.volume = 0f;
             StopAccents();
-            playing = paused = false;
+            playing = paused = escaping = false;
             clock = 0f;
-            lastEighth = -1;
             target = -1f;
         }
 
         public void Dispose()
         {
-            if (!music) return;
             Stop();
-            UnityEngine.Object.Destroy(music.gameObject);
+            if (music) UnityEngine.Object.Destroy(music.gameObject);
+            if (generated == null) return;
+            foreach (var clip in generated) UnityEngine.Object.Destroy(clip);
+            generated.Clear();
+        }
+
+        AudioClip Call(string name, float spacing, float brightness, params int[] notes)
+        {
+            var phrase = new Phrase((notes.Length - 1) * spacing + 1.5f);
+            for (int i = 0; i < notes.Length; i++)
+                if (notes[i] != 0) phrase.Pluck(i * spacing, notes[i], .76f, brightness);
+            return Render(name, phrase);
+        }
+
+        AudioClip Render(string name, Phrase phrase)
+        {
+            var clip = AudioClip.Create(name, phrase.Samples.Length, 1, Phrase.Rate, false);
+            clip.SetData(phrase.Samples, 0);
+            generated.Add(clip);
+            return clip;
+        }
+
+        // All offsets are in beats, including the sixteenths in the escape.
+        // Mono keeps the sides free for the existing stereo wall warnings.
+        sealed class Phrase
+        {
+            public const int Rate = 24000;
+            public readonly float[] Samples;
+            static int Index(float beat) => Mathf.RoundToInt(beat * Trial.Beat * Rate);
+
+            public Phrase(float beats) => Samples = new float[Index(beats)];
+
+            public void Pluck(float beat, int midi, float gain, float brightness = 0f)
+            {
+                int first = Index(beat);
+                int end = Mathf.Min(Samples.Length, first + Index(1.5f));
+                float pitch = 440f * Mathf.Pow(2f, (midi - 69) / 12f);
+                for (int i = first; i < end; i++)
+                {
+                    float t = (i - first) / (float)Rate;
+                    float phase = 2 * Mathf.PI * pitch * t;
+                    float decay = Mathf.Exp(-6f * t);
+                    float edge = Mathf.Clamp01(t * 220f) * Mathf.Clamp01((end - i - 1) / (Rate * .02f));
+                    float ring = .19f * Mathf.Sin(2.003f * phase) + brightness *
+                        (.13f * Mathf.Sin(3.01f * phase) + .08f * Mathf.Sin(4.16f * phase));
+                    Samples[i] += gain * edge * decay * (.67f * Mathf.Sin(phase) + decay * ring);
+                }
+            }
+
+            public void Strike(float beat, float gain)
+            {
+                int first = Index(beat);
+                int end = Mathf.Min(Samples.Length, first + Index(.5f));
+                for (int i = first; i < end; i++)
+                {
+                    float t = (i - first) / (float)Rate;
+                    float phase = 2 * Mathf.PI * (73.4f * t + 1.25f * (1f - Mathf.Exp(-32f * t)));
+                    float edge = Mathf.Clamp01(t * 650f) * Mathf.Clamp01((end - i - 1) / (Rate * .01f));
+                    Samples[i] += gain * edge * Mathf.Exp(-16f * t) *
+                        (.78f * Mathf.Sin(phase) + .18f * Mathf.Sin(1.55f * phase));
+                }
+            }
         }
     }
 }

@@ -19,6 +19,27 @@ namespace GreedChamber
         internal readonly int[] Pressure;
         internal float Origin => First * Trial.Passage;
 
+        // The sign over each lane and the generator must make the same promise.
+        // Two short rooms have 8s before the next crossing, the vault has the full 12s.
+        public static int NextRoom(int fork, int path) => (fork == 2 ? 5 : 3) + path;
+        public static int EscapeRoom(int risk) => risk >= 5 ? 7 : risk >= 2 ? 6 : 5;
+
+        static float FirstRooms(int count, int i, int variant)
+        {
+            // Keep the opening on the beat. Teach the two sides and the centre once.
+            if (count == 3) return 2f + 2.5f * i;
+            if (count == 4)
+            {
+                if (i == 0) return 1.5f;
+                if (i == 1) return variant == 0 ? 3.25f : 3.5f;
+                if (i == 2) return variant == 1 ? 5.25f : 5f;
+                return 7f;
+            }
+            // Five calls need a different phrase instead of clamping the fourth and fifth
+            // beats together. The tightest spacing is 1.5s, the last deadline is < 8s.
+            return 1f + 1.5f * i + (i >= variant + 1 ? .25f : 0);
+        }
+
         public Course(GreedLastPatternModel[] sources, int seed, Expedition build, bool infinite,
             bool subtle, int first=0, bool lesson=false)
         {
@@ -50,7 +71,10 @@ namespace GreedChamber
                 }
                 Faces[local]=subtle?face:Face.Floor;
                 int n=lesson ? 4 : infinite ? Math.Min(8,5+pressure/10)
-                    : index<3 ? (index==0?3:4) : 5+(risk>=2?1:0)+(risk>=5?1:0);
+                    : index==0 ? 3 : index==4 ? EscapeRoom(risk)
+                    : NextRoom(index-1,Math.Max(0,build.Paths[index-1]));
+                bool shortRoom=!lesson&&!infinite&&index<3;
+                int phrase=shortRoom ? rand.Next(4) : 0;
                 // Anchor the first two presses of the lesson to the same devices before
                 // and after the wall transition. Normal sections remain independently playable.
                 int repeated=0;
@@ -61,10 +85,19 @@ namespace GreedChamber
                     int device=lesson ? i : rand.Next(4);
                     float beat;
                     if(lesson) beat=Trial.Centers[i];
+                    else if(shortRoom)
+                    {
+                        beat=FirstRooms(n,i,phrase);
+                        if(index==0)
+                        {
+                            int firstWall=(phrase&1)==0 ? 1 : 3;
+                            device=i==0?firstWall:i==1?2*(phrase/2):4-firstWall;
+                        }
+                    }
                     else
                     {
-                        float begin=(!infinite && index<3) ? 1.75f : 1.5f;
-                        float end=(!infinite && index<3) ? 7.25f : 10.5f;
+                        float begin=1.5f;
+                        float end=10.5f;
                         if(n==8){begin=1f;end=11.5f;}
                         float target=Mathf.Lerp(begin,end,i/(n-1f));
                         bool syncopate=rand.Next(100)<Math.Min(80,12+pressure*3);

@@ -3,7 +3,7 @@ using Result = GreedLast.GreedLastJudgementResult;
 
 namespace GreedChamber
 {
-    // The chart reads Risk only. Neither a lucky roll nor a long combo can increase it.
+    // The chart reads route decisions only. Neither a lucky roll nor a long combo can increase risk.
     internal sealed partial class Expedition
     {
         // A saved gift's even ID is its guaranteed floor. The adjacent odd ID is its upgrade.
@@ -36,6 +36,17 @@ namespace GreedChamber
         public int Good { get; private set; }
         public int Miss { get; private set; }
         public int LastAward { get; private set; }
+        // Only a normal heist carries gold. The saved loadout never carries its proceeds.
+        public int Gold { get; private set; }
+        public int Secured { get; private set; }
+        public int EscapeAward { get; private set; }
+        public int LostGold { get; private set; }
+        public int LastGold { get; private set; }
+        public int Resonances { get; private set; }
+        public int PulseValue { get; private set; } = 40;
+        public bool Settled { get; private set; }
+        public readonly int[] AtFork = new int[3];
+        public static int Loot(int path) => path==2 ? 240 : path==1 ? 100 : 0;
         public string LastEffect { get; private set; } = "";
         public string BuildName { get; private set; } = "위험 0 · 미선택";
 
@@ -122,9 +133,49 @@ namespace GreedChamber
 
         public void Choose(int chapterIndex, int path)
         {
-            if (infinite || Hp == 0 || (uint)chapterIndex >= 3 || (uint)path >= 3
+            if (infinite || Settled || Hp == 0 || (uint)chapterIndex >= 3 || (uint)path >= 3
                 || Paths[chapterIndex] != -1 || (chapterIndex > 0 && Paths[chapterIndex - 1] < 0)) return;
             ApplyGift(chapterIndex, offers[chapterIndex, path]);
+            if (path == 0)
+            {
+                AtFork[chapterIndex] = Gold;
+                Score += Gold;
+                Secured += Gold;
+                ChapterPoints[chapterIndex] += Gold;
+                Gold = 0;
+            }
+            else
+            {
+                AtFork[chapterIndex] = Loot(path);
+                Gold += Loot(path);
+            }
+        }
+
+        // Kept separate from the practice judgement and from the core pickup.
+        // Only the caller playing the normal run collects unsecured treasure.
+        void Collect(Result result)
+        {
+            LastGold = 20;
+            if (result == Result.Success && Combo > 0 && Combo % 3 == 0)
+            {
+                LastGold += PulseValue;
+                Resonances++;
+            }
+            Gold += LastGold;
+        }
+
+        public void Settle()
+        {
+            if (Settled || infinite || (Hp > 0 && !RecoveredCore)) return;
+            Settled = true;
+            if (Hp == 0) LostGold = Gold;
+            else
+            {
+                EscapeAward = Gold * 2;
+                Score += EscapeAward;
+                ChapterPoints[3] += EscapeAward;
+            }
+            Gold = 0;
         }
 
         void ApplyGift(int chapter, int gift)
@@ -136,16 +187,21 @@ namespace GreedChamber
             Risk += path;
             if (path == 0) AddHealth(power);
             else if (path == 1) evadeBonus += 8 * power;
-            else exactBonus += 16 * power;
+            else
+            {
+                exactBonus += 16 * power;
+                PulseValue += 20 * power;
+            }
             LastAward = 0;
             LastEffect = Offers[gift];
             BuildName = $"위험 {Risk} · {GiftName(Gifts[0])} / {GiftName(Gifts[1])} / {GiftName(Gifts[2])}";
         }
 
-        public void Resolve(Result result, int difficulty)
+        public void Resolve(Result result, int difficulty, bool heist = false)
         {
+            LastGold = 0;
             LastAward = 0;
-            if (Hp == 0 || result == Result.None) return;
+            if (Settled || Hp == 0 || result == Result.None) return;
             if (result == Result.Miss)
             {
                 Miss++;
@@ -181,6 +237,7 @@ namespace GreedChamber
             LastAward = Math.Min(int.MaxValue - Score, points);
             Score += LastAward;
             LastEffect += $" +{LastAward}";
+            if (heist && !infinite) Collect(result);
         }
     }
 }

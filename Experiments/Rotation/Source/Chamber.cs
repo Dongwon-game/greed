@@ -17,7 +17,7 @@ namespace GreedChamber
         ChamberSave save;
         Course chart;
         Expedition run;
-        bool endless, demo, passed, missed, retired, restored, writeFailed;
+        bool endless, demo, passed, missed, retired, restored, writeFailed, personalBest;
         int seed, slot, chosen, next, warned, forks, extra, relic;
         float ready,menuLock;
         const float Pickup=47.55f;
@@ -30,6 +30,8 @@ namespace GreedChamber
         float Local => clock-chart.Origin;
         bool Fork => !endless&&!demo && forks<3 && clock>=forks*12+Trial.ForkOpen && clock<forks*12+Trial.Commit;
         bool Playing => page==Page.Play;
+        bool Heist => !endless && !demo;
+        float Crossing => forks * Trial.Passage + Trial.Commit;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -83,6 +85,8 @@ namespace GreedChamber
             LoadChart(0);
             hall.ShowFork(-1,-1);
             hall.CorePickup(-1);
+            hall.SetPressure(0,false);
+            ResetTreasure();
             hall.Draw(0,false,Move.None,1,0,false,0);
         }
 
@@ -96,17 +100,19 @@ namespace GreedChamber
             warned=-1;
         }
 
-        void Begin(bool infinite,int pick,bool lesson=false)
+        void Begin(bool infinite,int pick,bool lesson=false,int? testSeed=null)
         {
             int roll;
             do roll=Guid.NewGuid().GetHashCode()&int.MaxValue; while(roll==seed);
+            if(check!=null && testSeed.HasValue && !infinite)roll=testSeed.Value;
             var candidate=infinite ? save.Take(slot,roll) : new Expedition(roll,lesson?9:6);
             if(candidate==null)return;
             seed=roll;run=candidate;
             if(infinite){run.GiveBonusGift(extra);run.GiveRelic(pick);} else run.StartGift(pick);
             endless=infinite;demo=lesson;restored=retired=false;
             clock=0;forks=0;chosen=0;lane=0;moveAt=-2;pose=Move.None;
-            passed=missed=false;
+            ResetTreasure();
+            passed=missed=personalBest=writeFailed=false;
             page=Page.Play;
             ready=check==null?1.5f:0;
             LoadChart(0);
@@ -121,7 +127,7 @@ namespace GreedChamber
         {
             if(!Playing)return;
             passed=win;
-            sound.Stop();
+            if(Heist)sound.EndRun(win);else sound.Stop();
             page=Page.Result;
             menuLock=.25f;
             if(endless)
@@ -130,7 +136,12 @@ namespace GreedChamber
                 if(retired && clock==0){save.Abandon();Home();return;}
                 writeFailed=!save.FinishInfinite(run,clock,slot,retired,seed);
             }
-            else if(win&&!demo)writeFailed=!save.Offer(run);
+            else if(!demo)
+            {
+                run.Settle();
+                personalBest=run.Score>save.NormalBest;
+                writeFailed=!save.FinishNormal(run);
+            }
         }
         void Pause(bool pause)
         {
@@ -199,15 +210,16 @@ namespace GreedChamber
                 if(!Playing)return;
             }
             if(endless && Local>=48)LoadChart(chart.First+3);
-            if(!endless&&!demo && forks<3 && now>=forks*12+Trial.Commit)
+            if(Heist && forks<3 && now>=Crossing)
             {
                 chosen=LaneChoice;
                 run.Choose(forks,chosen);
-                string note=run.LastEffect;
-                if(forks==1){run.GiveRelic(chosen);note+="   /   "+run.LastEffect;}
+                string note=run.LastEffect+"   ·   "+(chosen==0 ? run.AtFork[forks]+"점 확보" : "황금 +"+run.AtFork[forks]);
+                if(forks==1)run.GiveRelic(chosen);
                 forks++;
                 sound.Choice(chosen);
-                Hint(note,1.4f);
+                TreasureBurst(chosen,chosen!=0);
+                Hint(note,1.3f);
                 chosen=0;
                 LoadChart(0);
             }
@@ -216,12 +228,13 @@ namespace GreedChamber
                 if(key!=Key.None)chosen=(int)key-1;
                 key=Key.None;
             }
-            lane=Mathf.MoveTowards(lane,Fork ? chosen-1:0,(now-old)*3.8f);
+            lane=Mathf.MoveTowards(lane,Fork ? chosen-1:0,(now-old)*(Fork ? 2.8f : 1.8f));
             if(!endless && !demo && old<Pickup && now>=Pickup)
             {
                 run.RecoverCore();
                 Hint("공명핵 회수   ·   "+run.LastEffect,1.2f);
-                sound.Choice(2);
+                sound.Core();
+                TreasureBurst(1,true);
             }
             if(next<chart.Gates.Length)
             {
@@ -241,18 +254,24 @@ namespace GreedChamber
         void Resolve(Gate g,Key key)
         {
             var r=judge.Decide(g,key,Local-g.Center);
-            run.Resolve(r,chart.Difficulty[next]);
-            if(!endless&&!demo)
+            run.Resolve(r,chart.Difficulty[next],Heist);
+            if(Heist)
             {
                 int chapter=Mathf.Min(3,(int)(g.Center/12));
                 if(r==Result.Miss)run.ChapterMisses[chapter]++;
                 else run.ChapterHits[chapter]++;
                 run.ChapterPoints[chapter]+=run.LastAward;
+                if(run.LastGold>0)
+                {
+                    TreasureBurst(1,run.LastGold>20);
+                    if(run.LastGold>20)sound.Resonance();
+                }
             }
             next++;
             sound.Judge(r);
             string note=r!=Result.Miss?run.LastEffect:key==Key.None?"놓침":key!=g.Answer?"방향 실수":Local<g.Center?"너무 일러요":"너무 늦어요";
-            Hint(note,.6f);
+            if(run.LastGold>0)note+=(run.LastGold>20?"    공명!  황금 +":"    황금 +")+run.LastGold;
+            Hint(note,run.LastGold>20?.88f:.65f);
             Animate(key,g.Pattern.AvoidanceType,r==Result.Miss);
             if(run.Hp==0)Finish(false);
         }
@@ -267,9 +286,11 @@ namespace GreedChamber
         void DrawWorld()
         {
             hall.CorePickup(!demo&&!endless?clock:-1);
-            hall.ShowFork(Fork?forks*12+Trial.Commit:-1,LaneChoice);
+            hall.ShowFork(Fork?Crossing:-1,LaneChoice);
+            hall.SetPressure(run.Risk,run.RecoveredCore);
             float t=Mathf.Clamp01((clock-moveAt)/.65f);
             hall.Draw(Local,true,t>=1?Move.None:pose,t,direction,t<1&&missed,lane);
+            DrawTreasure();
         }
         void Back()
         {
@@ -323,7 +344,7 @@ namespace GreedChamber
                 case Page.Result:
                     if(writeFailed)
                     {
-                        if(i==0)writeFailed=!(endless?save.FinishInfinite(run,clock,slot,retired,seed):save.Offer(run));
+                        if(i==0)writeFailed=!(endless?save.FinishInfinite(run,clock,slot,retired,seed):save.FinishNormal(run));
                         break;
                     }
                     if(i==2){page=Page.Details;break;}

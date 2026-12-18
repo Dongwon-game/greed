@@ -8,7 +8,7 @@ namespace GreedChamber
 {
     // Keep the sun and the camera level. The new face travels down the edge of the
     // track over eight metres, outside the player's silhouette and response lane.
-    internal sealed class Gallery : IDisposable
+    internal sealed partial class Gallery : IDisposable
     {
         const float R = 2.35f, LaneWidth = 1.26f;
         const float Length = Trial.Passage * Trial.Speed;
@@ -21,7 +21,11 @@ namespace GreedChamber
         public float DistanceOffset { get; set; }
         public float Distance { get; private set; }
 
-        readonly Transform root, skyline, fork, highlight, core;
+        readonly Transform root, skyline, fork, highlight, core, eclipse;
+        readonly Transform[] guardians=new Transform[2], eyes=new Transform[2], seams=new Transform[2];
+        float pressure=-1, alarm, lastDistance;
+        int chosenRisk;
+        bool escaping;
         readonly Material ink;
         readonly Texture2D shadow;
         readonly GreedLastCorridorRunner runner;
@@ -48,7 +52,7 @@ namespace GreedChamber
             View.clearFlags = CameraClearFlags.SolidColor;
             View.backgroundColor = Hex(0xdf3f6e);
             View.transform.localRotation = Quaternion.Euler(5.5f,0,0);
-            View.gameObject.AddComponent<AudioListener>();
+            if(!Application.isBatchMode)View.gameObject.AddComponent<AudioListener>();
             shadow = new Texture2D(64,64,TextureFormat.RGBA32,false);
             for (int y=0;y<64;y++) for (int x=0;x<64;x++)
             {
@@ -58,6 +62,28 @@ namespace GreedChamber
             shadow.Apply();
             runner = GreedLastCorridorRunner.Create(root,shadow) ?? throw new Exception("Runner not loaded");
             skyline = Item("Split sun",Sky());
+            eclipse=Item("Eclipse",Eclipse());
+            eclipse.SetParent(skyline,false);
+            eclipse.localPosition=Vector3.up*6.6f;
+            var stone=Jackal();
+            Diamond(Vector3.zero,.99f,.39f,Gold);
+            Diamond(Vector3.back*.02f,.68f,.29f,Light);
+            var eye=Backdrop("Sun eye");
+            var seam=Seam();
+            for(int i=0;i<2;i++)
+            {
+                int side=i*2-1;
+                var guardian=guardians[i]=Item(stone.name,stone);
+                guardian.SetParent(skyline,false);
+                guardian.localPosition=new Vector3(side*18,0,49);
+                eyes[i]=Item(eye.name,eye);
+                eyes[i].SetParent(guardian,false);
+                eyes[i].localPosition=new Vector3(-2.2f,13.1f,-.21f);
+                eyes[i].localRotation=Quaternion.Euler(0,0,12);
+                seams[i]=Item(seam.name,seam);
+                seams[i].SetParent(skyline,false);
+                seams[i].localPosition=new Vector3(side*2.09f,.046f,0);
+            }
             fork = Item("Three paths",Fork());
             highlight = Item("Chosen seal",Selection());
             highlight.SetParent(fork,false);
@@ -198,20 +224,143 @@ namespace GreedChamber
                 for(int i=0;i<8;i++)
                 {
                     float x=side*(6f+i*8f);
-                    var peak=new Vector3(x,2.3f+(i*7%5)*2f,46);
-                    var a=new Vector3(x-8,-7,46);
-                    var b=new Vector3(x+8,-7,46);
-                    var center=new Vector3(x+2,-7,46);
+                    // Stagger the pyramids in depth so their faces never fight for a pixel.
+                    var peak=new Vector3(x,2.3f+(i*7%5)*2f,46f-.26f*i);
+                    var a=new Vector3(x-8,-7,peak.z);
+                    var b=new Vector3(x+8,-7,peak.z);
+                    var center=new Vector3(x+2,-7,peak.z);
                     Tri(a,peak,center,Violet);
                     Tri(center,peak,b,Plum);
                 }
             }
+            // Layer the valley below the causeway. No exposed sky under the pyramids.
+            for(int i=0;i<3;i++)
+            {
+                float z=42-i, y=-3.6f-i*3.6f;
+                Color tint=i==0?Hex(0x692d59):i==1?Hex(0x49214a):Hex(0x361b40);
+                Vector3 Edge(float x)=>new Vector3(x,y+Mathf.Sin(.19f*x+3*i)*1.24f,z);
+                for(int x=-72;x<72;x+=4)
+                    Quad(Edge(x),Edge(x+4),new Vector3(x+4,-60,z),new Vector3(x,-60,z),tint);
+            }
+            return Backdrop("Dawn");
+        }
+        Mesh Backdrop(string name)
+        {
             // Alpha zero tags the moving backdrop as exempt from corridor haze.
             for(int i=0;i<colors.Count;i++)
             {
                 Color c=colors[i]; c.a=0; colors[i]=c;
             }
-            return Bake("Dawn");
+            return Bake(name);
+        }
+
+        Mesh Eclipse()
+        {
+            // Rays grow from behind the original sun. The shadow on its face keeps
+            // the same slant as the split in the gold disc.
+            for(int i=-4;i<=4;i++)
+            {
+                float a=i*.33f;
+                var ray=new Vector3(Mathf.Sin(a),Mathf.Cos(a),0);
+                var half=new Vector3(ray.y,-ray.x,0)*.38f;
+                var centre=Vector3.forward*54;
+                var foot=centre+ray*7.5f;
+                Tri(foot-half,foot+half,centre+ray*(i%2==0?11.65f:10.25f),Gold);
+            }
+            Disc(Vector3.forward*51.6f,7.64f,Hex(0xff8444),64);
+            Disc(Vector3.forward*51.5f,7.28f,Hex(0x52204f),64);
+            var cut=Vector3.forward*51.4f;
+            var edge=new Vector3(1.42f,7.5f,0);
+            Quad(cut-edge,cut+Vector3.left*.43f,cut+edge,cut+Vector3.right*.43f,Light);
+            return Backdrop("Crown of the sun");
+        }
+
+        Mesh Jackal()
+        {
+            // One inward-facing profile, mirrored across the road. Its shoulders
+            // remain behind the distant pyramids even at full height.
+            Vector3 P(float x,float y,float z=0)=>new Vector3(x-18,y,z);
+            Color bronze=Hex(0xce633e), lapis=Hex(0x38204b);
+            Quad(P(16,10,.1f),P(21,14,.1f),P(29,0,.1f),P(13,0,.1f),lapis);
+            Quad(P(19.5f,14,.06f),P(21,14,.06f),P(29,0,.06f),P(22,0,.06f),Ink);
+            for(int i=0;i<3;i++)
+            {
+                float y=8.6f-i*1.3f;
+                Quad(P(15.7f-i*.38f,y,.03f),P(23.6f+i*.72f,y+1.25f,.03f),
+                     P(24+i*.72f,y+.65f,.03f),P(15.5f-i*.38f,y-.6f,.03f),i==0?Gold:bronze);
+            }
+            // Two tapered ears and a line of gold along the forehead and snout.
+            Tri(P(18.2f,14),P(22.7f,20.45f),P(21,13),Ink);
+            Tri(P(19.6f,14.4f,-.02f),P(22.7f,20.45f,-.02f),P(20.6f,14.4f,-.02f),bronze);
+            Tri(P(16,14),P(15.85f,21.5f),P(19.5f,14),Ink);
+            Tri(P(16.4f,14.9f,-.02f),P(15.85f,21.5f,-.02f),P(17.6f,15.2f,-.02f),Gold);
+            var nose=P(9.35f,10.95f,-.04f);
+            var bridge=P(13,12.05f,-.04f);
+            var brow=P(14.65f,14.45f,-.04f);
+            var cheek=P(21,13.6f,-.04f);
+            var jaw=P(10.7f,9.25f,-.04f);
+            Quad(bridge,brow,P(18,15.5f,-.04f),cheek,Ink);
+            Quad(nose,bridge,cheek,jaw,Ink);
+            Tri(jaw,cheek,P(17.5f,8.55f,-.04f),Ink);
+            Tri(P(10.7f,9.25f,-.06f),P(19.7f,12.6f,-.06f),P(17.5f,8.55f,-.06f),lapis);
+            var ridge=P(13,12.05f,-.08f);
+            var temple=P(14.65f,14.45f,-.08f);
+            var lower=P(15,14,-.08f);
+            Tri(P(9.35f,10.95f,-.08f),ridge,P(13.5f,11.6f,-.08f),bronze);
+            Tri(ridge,temple,lower,Gold);
+            Tri(lower,temple,P(18,15.5f,-.08f),Gold);
+            Tri(P(14.6f,12.7f,-.1f),P(19.65f,14.45f,-.1f),P(16.9f,12.8f,-.1f),bronze);
+            return Backdrop("Jackal of the gate");
+        }
+
+        Mesh Seam()
+        {
+            // Stay inside the black border of the causeway, clear of the three paths.
+            for(int i=-1;i<=1;i++)
+            {
+                float x=i*.05f;
+                Quad(new Vector3(x-.025f,0,-3),new Vector3(x-.025f,0,22),
+                     new Vector3(x+.025f,0,22),new Vector3(x+.025f,0,-3),i==0?Light:Gold);
+            }
+            return Bake("Gold seam");
+        }
+
+        public void SetPressure(int risk,bool escaping)
+        {
+            chosenRisk=Mathf.Clamp(risk,0,6);
+            this.escaping=escaping;
+        }
+
+        static void Reveal(Transform piece,float width,float height)
+        {
+            bool visible=width!=0;
+            if(piece.gameObject.activeSelf!=visible)piece.gameObject.SetActive(visible);
+            if(visible)piece.localScale=new Vector3(width,height,1);
+        }
+
+        void DressSky(float distance)
+        {
+            // Use travelled metres, including the endless chart offset. This clock
+            // freezes on pause and starts fresh on Home or a direct retry.
+            float dt=(distance-lastDistance)/Trial.Speed;
+            lastDistance=distance;
+            if(pressure==chosenRisk && alarm==(escaping?1:0))return;
+            bool restart=pressure<0 || distance<=0 || dt<0;
+            pressure=restart?chosenRisk:Mathf.MoveTowards(pressure,chosenRisk,dt*1.8f);
+            float target=escaping?1:0;
+            alarm=restart?target:Mathf.MoveTowards(alarm,target,dt/.95f);
+            float p=pressure/6f, wake=Mathf.SmoothStep(0,1,alarm);
+            View.backgroundColor=Color.Lerp(Color.Lerp(Hex(0xdf3f6e),Hex(0xf56557),p),
+                Color.Lerp(Hex(0xc83569),Hex(0xa72b58),p),wake);
+            float shadowSize=Mathf.Lerp(.87f*p,.46f+.54f*p,wake);
+            Reveal(eclipse,shadowSize,shadowSize);
+            float size=Mathf.Sqrt(p)*(.90f+.10f*wake);
+            for(int i=0;i<2;i++)
+            {
+                Reveal(guardians[i],(i*2-1)*size,size);
+                eyes[i].localScale=new Vector3(1,.08f+.92f*wake,1);
+                Reveal(seams[i],shadowSize,1);
+            }
         }
 
         Mesh Road(Face face)
@@ -254,7 +403,7 @@ namespace GreedChamber
                             Tri(p,p+.57f*up,p+.76f*d*left+.78f*up,stone);
                     }
                     // Distant layered pylons behind the open sides.
-                    Block(side*(4.7f+j%3),.6f,z+1.8f,1.2f,h+2,2.5f,side<0?Violet:Plum);
+                    Block(side*(4.7f+j%3),-2.4f,z+1.8f,1.2f,h+8,2.5f,side<0?Violet:Plum);
                     if(side<0)
                     {
                         Quad(new Vector3(-R,.012f,z-.4f),new Vector3(-R,.012f,z+.4f),
@@ -480,6 +629,7 @@ namespace GreedChamber
         public void Draw(float time,bool running,Move response,float phase,float direction,bool missed,float lane)
         {
             Distance=time*Trial.Speed;
+            DressSky(Distance+DistanceOffset);
             View.transform.localPosition=new Vector3(0,1.55f,Distance-3.02f);
             skyline.localPosition=Vector3.forward*Distance;
             for(int i=0;i<chart.Length;i++)

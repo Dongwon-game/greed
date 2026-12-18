@@ -89,7 +89,7 @@ namespace GreedChamber
         }
 
         [Serializable]
-        sealed class State
+        class VersionTwo
         {
             public int version = 2, best;
             public bool subtle = true, showResult;
@@ -105,12 +105,21 @@ namespace GreedChamber
             }
         }
 
+        // Keep the version 2 field layout intact so its seal can be verified before upgrading.
+        [Serializable]
+        sealed class State : VersionTwo
+        {
+            public int normalBest;
+            public State() { version=3; }
+        }
+
         readonly string path;
         State data = new State();
         bool recovered, locked;
         Expedition active;
         int activeSlot, activeSeed;
         public int Best => data.best;
+        public int NormalBest => data.normalBest;
         public bool Subtle => data.subtle;
         public bool Pending => data.slots[3].uses == 2;
         public string PendingName => Pending ? Label(data.slots[3]) : "";
@@ -147,12 +156,19 @@ namespace GreedChamber
                     if (old == null || old.version != 1 || old.Encode() != json) return false;
                     candidate = new State { best = old.best, subtle = old.subtle, slots = old.slots, seal = old.seal };
                 }
+                else if (json.StartsWith("{\"version\":2,", StringComparison.Ordinal))
+                {
+                    var old = JsonUtility.FromJson<VersionTwo>(json);
+                    if (old == null || old.version != 2 || old.Encode() != json) return false;
+                    candidate = new State { best=old.best, subtle=old.subtle, slots=old.slots, seal=old.seal,
+                        showResult=old.showResult, last=old.last };
+                }
                 else
                 {
                     candidate = JsonUtility.FromJson<State>(json);
-                    if (candidate == null || candidate.version != 2 || candidate.Encode() != json) return false;
+                    if (candidate == null || candidate.version != 3 || candidate.Encode() != json) return false;
                 }
-                if (candidate.best < 0 || candidate.last == null ||
+                if (candidate.best < 0 || candidate.normalBest < 0 || candidate.last == null ||
                     (candidate.last.slot == -1 ? candidate.showResult :
                         candidate.last.score > candidate.best || candidate.last.Restore() == null) ||
                     candidate.slots == null || candidate.slots.Length != 4 || candidate.slots[3] == null ||
@@ -195,9 +211,13 @@ namespace GreedChamber
 
         public bool SetSubtle(bool value) => Commit(next => next.subtle = value);
         public bool Record(int score) => score >= 0 && (score <= Best || Commit(next => next.best = score));
+        public bool FinishNormal(Expedition e) => e != null && e.Settled && (e.Hp > 0
+            ? Offer(e) : e.Score <= NormalBest || Commit(next => next.normalBest = e.Score));
         public bool Offer(Expedition e) => !Pending && e != null && e.Hp > 0 && (uint)e.Starter < 3 &&
-            Expedition.Valid(e.Paths, e.Gifts) && Commit(next => next.slots[3] = new Pack {
-                starter = e.Starter, uses = 2, gifts = (int[])e.Gifts.Clone() });
+            Expedition.Valid(e.Paths, e.Gifts) && Commit(next => {
+                if (e.Settled) next.normalBest = Math.Max(next.normalBest, e.Score);
+                next.slots[3] = new Pack { starter = e.Starter, uses = 2, gifts = (int[])e.Gifts.Clone() };
+            });
         public bool Store(int slot) => (uint)slot < 3 && Pending && Commit(next => {
             next.slots[slot] = next.slots[3];
             next.slots[3] = new Pack();
@@ -350,6 +370,25 @@ namespace GreedChamber
 
         public static void Check(string directory)
         {
+            string oldDir = Directory.CreateDirectory(Path.Combine(directory,"version-two")).FullName;
+            var v2 = new VersionTwo { best=573, subtle=false };
+            v2.slots[1] = new Pack {starter=1, uses=1, gifts=new[]{0,3,4}};
+            string oldPath = Path.Combine(oldDir,"greed-chamber-v1.json");
+            string legacy = v2.Encode();
+            File.WriteAllText(oldPath,legacy);
+            var migrated = new ChamberSave(oldDir);
+            var lost = new Expedition(1,1);
+            lost.Resolve(Result.Success,1,true);
+            lost.Choose(0,0);
+            lost.Choose(1,2);
+            while (lost.Hp > 0) lost.Resolve(Result.Miss, 1, true);
+            lost.Settle();
+            if (File.ReadAllText(oldPath)!=legacy || migrated.NormalBest!=0 || !migrated.FinishNormal(lost))
+                throw new InvalidOperationException("Version 2 upgrade");
+            migrated = new ChamberSave(oldDir);
+            if (migrated.Pending || migrated.Best!=573 || migrated.NormalBest!=120 || migrated.Subtle ||
+                migrated.Uses(1)!=1 || migrated.Peek(1,1)?.Gifts[1]!=3 || lost.LostGold!=240)
+                throw new InvalidOperationException("Banked score reload");
             string dir = Path.Combine(directory, "slot-check-" + Guid.NewGuid().ToString("N"));
             var e = new Expedition(19);
             e.StartGift(0);
