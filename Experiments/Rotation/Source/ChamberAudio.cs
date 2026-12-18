@@ -13,7 +13,7 @@ namespace GreedChamber
         readonly AudioClip left, right, center, exact, good, hit;
         readonly AudioClip[] paths;
         readonly AudioClip resonance, core, clear, fall;
-        readonly List<AudioClip> generated;
+        readonly Dictionary<string,AudioClip> generated;
         bool playing, paused, scheduled, escaping;
         float clock, target = -1f;
         bool Live => playing && !paused && music != null;
@@ -50,7 +50,25 @@ namespace GreedChamber
 
             // Make the parts once, before the first countdown. The original harp
             // repeats a four-bar D / D / C / D bass figure in D minor.
-            generated = new List<AudioClip>();
+            generated = new Dictionary<string,AudioClip>();
+            Compose((name,part)=>generated.Add(name,Render(name,part)));
+            strings = Voice(0f);
+            strings.clip = generated["Low strings"];
+            pulse = Voice(0f);
+            pulse.clip = generated["Frame drum"];
+            flight = Voice(0f);
+            flight.clip = generated["Escape"];
+            loops = new[] { music, strings, pulse, flight };
+            foreach (var part in loops) part.loop = true;
+            paths = new[] { generated["Vault"], generated["Treasure"], generated["Theft"] };
+            resonance = generated["Resonance"];
+            core = generated["Core"];
+            clear = generated["Sunrise"];
+            fall = generated["Sealed"];
+        }
+
+        static void Compose(Action<string,Phrase> emit)
+        {
             var bass = new Phrase(16);
             var roots = new[] { 50, 50, 48, 50 };
             for (int bar = 0; bar < roots.Length; bar++)
@@ -59,8 +77,7 @@ namespace GreedChamber
                 bass.Pluck(bar * 4 + 1.5f, roots[bar] + 7, .52f);
                 bass.Pluck(bar * 4 + 3, roots[bar] - 12, .68f);
             }
-            strings = Voice(0f);
-            strings.clip = Render("Low strings", bass);
+            emit("Low strings",bass);
 
             var drum = new Phrase(8);
             drum.Strike(0, .84f);
@@ -70,8 +87,7 @@ namespace GreedChamber
             drum.Strike(4.75f, .38f);
             drum.Strike(6.5f, .48f);
             drum.Strike(7.5f, .64f);
-            pulse = Voice(0f);
-            pulse.clip = Render("Frame drum", drum);
+            emit("Frame drum",drum);
 
             // The last passage starts at 48s, on the downbeat of both the
             // original loop and this six-bar part. Gradually split the beat.
@@ -87,22 +103,38 @@ namespace GreedChamber
                     if (bar >= 4) chase.Strike(at + .75f, .46f);
                 }
             }
-            flight = Voice(0f);
-            flight.clip = Render("Escape", chase);
-            loops = new[] { music, strings, pulse, flight };
-            foreach (var part in loops) part.loop = true;
+            emit("Escape",chase);
 
             // Banking settles down to D. Stealing pulls up through C# to Bb.
-            paths = new[] {
-                Call("Vault", .5f, .12f, 69, 62, 50),
-                Call("Treasure", .25f, .5f, 57, 62, 65, 69),
-                Call("Theft", .25f, 1f, 50, 61, 62, 69, 70)
-            };
+            emit("Vault",Call(.5f, .12f, 69, 62, 50));
+            emit("Treasure",Call(.25f, .5f, 57, 62, 65, 69));
+            emit("Theft",Call(.25f, 1f, 50, 61, 62, 69, 70));
             // A rest leaves the exact-hit harp's two attacks in the clear.
-            resonance = Call("Resonance", .25f, .8f, 0, 77, 81, 86);
-            core = Call("Core", .25f, .9f, 57, 58, 61, 64, 69);
-            clear = Call("Sunrise", .375f, .65f, 50, 57, 62, 65, 69, 74);
-            fall = Call("Sealed", .5f, .05f, 50, 49, 45);
+            emit("Resonance",Call(.25f, .8f, 0, 77, 81, 86));
+            emit("Core",Call(.25f, .9f, 57, 58, 61, 64, 69));
+            emit("Sunrise",Call(.375f, .65f, 50, 57, 62, 65, 69, 74));
+            emit("Sealed",Call(.5f, .05f, 50, 49, 45));
+        }
+
+        // Exercise the exact playable synthesis without allocating a clip or an audio device.
+        internal static void CheckInstruments()
+        {
+            var lengths = new Dictionary<string,int>();
+            Compose((name,part)=>{
+                var samples=part.Samples;
+                float peak=0;
+                foreach(float value in samples)
+                {
+                    if(!(Mathf.Abs(value)<1))throw new InvalidOperationException("Invalid sample "+name);
+                    peak=Mathf.Max(peak,Mathf.Abs(value));
+                }
+                if(peak<.05f || samples[0]!=0 || samples[samples.Length-1]!=0)
+                    throw new InvalidOperationException("Silent or abrupt part "+name);
+                lengths.Add(name,samples.Length);
+            });
+            if(lengths.Count!=10 || lengths["Low strings"]!=Phrase.Rate*8 ||
+                lengths["Frame drum"]!=Phrase.Rate*4 || lengths["Escape"]!=Phrase.Rate*Trial.Passage)
+                throw new InvalidOperationException("Instrument timing");
         }
 
         public void Play()
@@ -225,23 +257,22 @@ namespace GreedChamber
             Stop();
             if (music) UnityEngine.Object.Destroy(music.gameObject);
             if (generated == null) return;
-            foreach (var clip in generated) UnityEngine.Object.Destroy(clip);
+            foreach (var clip in generated.Values) UnityEngine.Object.Destroy(clip);
             generated.Clear();
         }
 
-        AudioClip Call(string name, float spacing, float brightness, params int[] notes)
+        static Phrase Call(float spacing, float brightness, params int[] notes)
         {
             var phrase = new Phrase((notes.Length - 1) * spacing + 1.5f);
             for (int i = 0; i < notes.Length; i++)
                 if (notes[i] != 0) phrase.Pluck(i * spacing, notes[i], .76f, brightness);
-            return Render(name, phrase);
+            return phrase;
         }
 
-        AudioClip Render(string name, Phrase phrase)
+        static AudioClip Render(string name, Phrase phrase)
         {
             var clip = AudioClip.Create(name, phrase.Samples.Length, 1, Phrase.Rate, false);
             clip.SetData(phrase.Samples, 0);
-            generated.Add(clip);
             return clip;
         }
 

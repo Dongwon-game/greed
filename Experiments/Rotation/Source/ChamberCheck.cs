@@ -146,9 +146,10 @@ namespace GreedChamber
                 Auto(47.65f,2);
                 Require(run.RecoveredCore && Playing && !save.Pending,"pickup is not victory");
                 int atRisk=run.Gold, earned=run.Score;
-                for(int f=0;f<250&&Playing;f++)Tick(clock+.05f,Key.None);
+                for(int f=0;f<250&&Playing;f++){Tick(clock+.05f,Key.None);DrawWorld();}
                 Require(!Playing&&!passed&&!save.Pending&&run.RecoveredCore&&run.Settled&&run.LostGold==atRisk&&
                     run.Score==earned && run.EscapeAward==0 && save.NormalBest==earned,"failed escape");
+                yield return null;
                 Capture("failed-escape");
                 Begin(false,2);
                 while(Playing && clock<Pickup)Tick(clock+.05f,Key.None);
@@ -168,6 +169,8 @@ namespace GreedChamber
                 Choose(0);Choose(3);Choose(0);
                 Require(page==Page.Home && !save.Pending,"discard mixed");
                 CheckSteering();
+                CheckBanking();
+                ChamberAudio.CheckInstruments();
                 for(int p=0;p<3;p++)
                 {
                     Begin(false,p);
@@ -204,7 +207,7 @@ namespace GreedChamber
                 Begin(false,0,true);Auto(24.02f,0);
                 Require(passed && run.Exact==8,"demo");
                 Home();
-                File.WriteAllText(Path.Combine(check,"passed.txt"),$"{Screen.width}x{Screen.height} {normalGates} normal gates, 27 paths x 100 seeds, 27 steering replays, mixed, bank, loss, escape, matched {tested} infinite gates, isolated save/reload, three slots, two uses, 180s infinite, pause, death, lesson, muted");
+                File.WriteAllText(Path.Combine(check,"passed.txt"),$"{Screen.width}x{Screen.height} {normalGates} normal gates, 27 paths x 100 seeds, 27 steering replays, 4 banking runs, mixed, loss, escape, matched {tested} infinite gates, isolated save/reload, three slots, two uses, 180s infinite, pause, death, lesson, 10 offline instruments, muted");
                 Application.Quit(0);
             }
         }
@@ -250,6 +253,46 @@ namespace GreedChamber
             Require(safe<typical && typical<greedy,"same seed ceiling");
             File.WriteAllText(Path.Combine(check,"comparison.txt"),
                 $"same seed 72, starter 1, perfect play: safe {safe} / middle {typical} / greedy {greedy}");
+        }
+
+        void CheckBanking()
+        {
+            // Only the second turn changes. Fail every call from 24s or 48s onward.
+            // When both die, a bank must still pay out. Later it can also buy survival.
+            var report=new System.Text.StringBuilder();
+            foreach(int stop in new[]{24,48})
+            {
+                int priorScore=0;
+                foreach(int middle in new[]{2,0})
+                {
+                    Begin(false,1,false,72);
+                    Auto(15f,2);
+                    Auto(24f,middle);
+                    if(stop==48)Auto(48f,2);
+                    while(Playing && clock<61)
+                    {
+                        Tick(clock+.05f,Fork?Key.Right:Key.None);
+                        DrawWorld();
+                    }
+                    Require(run.Paths[1]==middle && run.Settled && save.Pending==passed,"bank outcome");
+                    if(middle==2)
+                    {
+                        Require(!passed && run.Secured==0 && run.LostGold>0,"greed exposure");
+                        priorScore=run.Score;
+                    }
+                    else
+                    {
+                        Require(run.Secured>0 && passed==(stop==48),"bank survival");
+                        if(stop==24)Require(run.Score==priorScore+run.Secured,"secured upon failure");
+                        if(stop==48)Require(run.Hp>0 && run.EscapeAward>0,"reserve after escape");
+                    }
+                    report.AppendLine($"miss from {stop}s, middle {middle}, cleared {passed}, hp {run.Hp}, "+
+                        $"score {run.Score}, secured {run.Secured}, lost {run.LostGold}, doubled {run.EscapeAward}");
+                    if(passed){Choose(0);Choose(3);Choose(0);}
+                    else Home();
+                }
+            }
+            File.WriteAllText(Path.Combine(check,"bank.txt"),report.ToString());
         }
 
         int CheckRoutes()
