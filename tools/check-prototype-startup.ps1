@@ -129,6 +129,7 @@ $player = $null
 try {
     if ($candidate) {
         $extracted = Join-Path $directory ('extracted-' + $stamp)
+        if (Test-Path -LiteralPath $extracted) { throw 'Startup extraction already exists.' }
         [System.IO.Compression.ZipFile]::ExtractToDirectory($archive, $extracted)
         $exe = Join-Path $extracted $info.executablePath
         $report.CandidateSource = $candidate.SourceHead
@@ -169,3 +170,7 @@ finally {
 }
 [ordered]@{Report=$reportPath; Sha256=(Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash; Result=$report} | ConvertTo-Json -Depth 9
 if (!$report.Succeeded) { throw 'Startup check failed; inspect its preserved report/log. Personal data was not restored or deleted.' }
+if ($candidate) {
+    try { & (Join-Path $PSScriptRoot 'complete-greed-check.ps1') -Kind Startup -RunRoot $extracted -Id $stamp }
+    catch { Write-Warning "Greed cleanup skipped: $_" }
+}

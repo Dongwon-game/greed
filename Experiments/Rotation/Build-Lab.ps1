@@ -57,3 +57,5 @@ foreach ($size in '1280x720','1024x768') {
 }
 Compress-Archive -Path "$root\Windows\*" -DestinationPath "$root\GreedChamber.zip" -CompressionLevel Fastest
 Get-FileHash "$root\GreedChamber.zip" | Select-Object Hash
+try { & (Join-Path $PSScriptRoot '..\..\tools\complete-greed-check.ps1') -Kind Lab -RunRoot $root -Id $id }
+catch { Write-Warning "Greed cleanup skipped: $_" }

@@ -242,3 +242,5 @@ finally {
     Succeeded=$report.Succeeded;Kind=$mode;PersonalPreferencesUnchanged=$report.PersonalPreferencesUnchanged;
     ProjectSettingsUnchanged=$report.ProjectSettingsUnchanged;Error=$report.Error}|ConvertTo-Json -Depth 4
 if (!$report.Succeeded) { throw 'Isolated engine check did not complete. Preserve its reports; no personal preferences were reset.' }
+try { & (Join-Path $PSScriptRoot 'complete-greed-check.ps1') -Kind Engine -RunRoot $root -Id $id }
+catch { Write-Warning "Greed cleanup skipped: $_" }

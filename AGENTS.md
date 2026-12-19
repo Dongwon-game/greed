@@ -1,5 +1,7 @@
 # Greed workspace
 
+검증 결과 보관은 [Greed-Storage](Docs/Greed-Storage.md)를 따른다. 공식 검증 스크립트의 성공 후 정리를 유지한다. 과거 실패·미등록 폴더나 실제 플레이 폴더를 자동 정리에 추가하지 않는다. 자동 정리 전에 소스 백업이 필요한 경우 GitHub 푸시와 복원 가능 여부를 먼저 확인한다.
+
 This is the active Greed / greed last Unity project for this Codex chat.
 
 - Workspace: `C:\Users\ehddn\OneDrive\문서\ChatGPT\greed`.

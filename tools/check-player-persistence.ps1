@@ -1267,3 +1267,5 @@ finally {
     Succeeded=$report.Succeeded; Phases=$report.Phases.Count; SafetyControls=$report.SafetyControls.Count; PersonalPreferencesUnchanged=$report.PersonalPreferencesUnchanged;
     ProjectSettingsUnchanged=$report.ProjectSettingsUnchanged; Error=$report.Error} | ConvertTo-Json -Depth 5
 if (!$report.Succeeded) { throw 'Isolated player persistence failed; inspect preserved reports/logs. No personal preferences were restored or deleted.' }
+try { & (Join-Path $PSScriptRoot 'complete-greed-check.ps1') -Kind Player -RunRoot $root -Id $id }
+catch { Write-Warning "Greed cleanup skipped: $_" }
