@@ -1,5 +1,10 @@
 Open Motion Project by ACCAD/The Ohio State University
 Male 1 • C03 Run (Male1_C03_Run.bvh)
+Male 1 • C20 Run2Jump2Walk (Male1_C20_Run2Jump2Walk.bvh)
+Male 1 • C24 QuickSideStepLeft (Male1_C24_QuickSideStepLeft.bvh)
+Male 1 • C25 QuickSideStepRight (Male1_C25_QuickSideStepRight.bvh)
+Male 1 • C26 RunToCrouch (Male1_C26_RunToCrouch.bvh)
+Male 1 • C27 CrouchToRun (Male1_C27_CrouchToRun.bvh)
 https://accad.osu.edu/research/motion-lab/mocap-system-and-data
 https://accad.osu.edu/sites/accad.osu.edu/files/Male1_bvh.zip
 
@@ -9,6 +14,8 @@ https://creativecommons.org/licenses/by/3.0/
 GREED adapted this performance by extracting joint trajectories, adjusting
 the forward axis, removing travel and deceleration, retiming two strides,
 smoothing the seam and retargeting to the runner with foot contact correction.
-The motion data in AccadRun.json is shared under CC BY 3.0.
-The actor's recorded motion is used for running. Game actions are blended
-separately. No endorsement by the authors or institution is implied.
+GREED also trimmed and retimed the jump, joined the two crouch takes, reflected
+both side steps for the rear camera and blended each action with running.
+Jump height, lateral travel, recovery and limb reach were adapted to the game.
+Motion data in AccadRun.json and AccadActions.json is shared under CC BY 3.0.
+No endorsement by the authors or institution is implied.

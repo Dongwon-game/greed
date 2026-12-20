@@ -19,12 +19,10 @@ namespace GreedLast
             static float[] values;
             readonly int a,b,c,d;
             readonly float t;
-            public readonly bool Live;
 
-            public StrideSample(float cycles,bool previous)
+            public StrideSample(float cycles)
             {
-                Live=!previous;
-                if (Live && values==null)
+                if (values==null)
                 {
                     var clip=Resources.Load<TextAsset>("AccadRun");
                     if(!clip)throw new InvalidOperationException("Missing ACCAD C03 Run");

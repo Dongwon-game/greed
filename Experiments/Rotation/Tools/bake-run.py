@@ -56,9 +56,11 @@ def decode(raw):
     basis=np.stack([np.cross(up,forward),up,forward],axis=1)
     return {key:pos@basis*.01 for key,pos in xyz.items()}
 
+ARCHIVE_SHA256 = "1cd26aeac2ee7f20e3c0fe5082e633201bb136a714ae8f684a4f34c4421f4627"
+
+
 def read(path):
-    expected = "1cd26aeac2ee7f20e3c0fe5082e633201bb136a714ae8f684a4f34c4421f4627"
-    if hashlib.sha256(Path(path).read_bytes()).hexdigest() != expected:
+    if hashlib.sha256(Path(path).read_bytes()).hexdigest() != ARCHIVE_SHA256:
         raise ValueError("Expected the ACCAD Male1_bvh.zip described in OPEN-MOTION.txt")
     with ZipFile(path) as z:
         return decode(z.read("Male1_C03_Run.bvh"))

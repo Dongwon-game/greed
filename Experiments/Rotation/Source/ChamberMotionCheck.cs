@@ -35,9 +35,9 @@ namespace GreedChamber
                 hand=actor.Wrist;
             }
             string stats=$"ACCAD C03 2 strides, pelvis {hi-lo} m, 4 contacts drift {slip} m, peak sole {peakStep} m and wrist {peakArm} m per 1/180 s";
-            File.WriteAllText(Path.Combine(check,"stride.txt"),stats);
             Require(hi-lo>.055f && hi-lo<.115f && slip<.012f && peakArm<.058f && peakStep<.09f,stats);
             Require(Vector3.Distance(start,foot)<.001f && Vector3.Distance(startHand,hand)<.001f,"loop wrap");
+            File.WriteAllText(Path.Combine(check,"stride.txt"),stats+"\n"+ActionReview(actor));
             Home();
             if(Screen.width!=1280)yield break;
             foreach(var wait in SideReview())yield return wait;
@@ -78,6 +78,91 @@ namespace GreedChamber
             Home();
         }
 
+        const int ActionFrames=39; // .65 seconds at 60 Hz
+        static readonly Move[] Actions={Move.Jump,Move.Slide,Move.Twist,Move.Twist};
+        static float ActionSide(int index) => index==2?-1:index==3?1:0;
+
+        // Remove only forward travel. Include root lift/lateral displacement in
+        // every comparison so a pose reset can't be hidden by a local-space test.
+        readonly struct PoseMark
+        {
+            public readonly Vector3 Root,Head;
+            readonly Vector3 wrist,pelvis,left,right;
+            public PoseMark(GreedLastCorridorRunner actor)
+            {
+                Root=actor.MotionOffset;
+                Head=Root+actor.HeadPoint;
+                wrist=Root+actor.Wrist;
+                pelvis=Root+actor.Pelvis;
+                left=Root+actor.Support;
+                right=Root+actor.RightSupport;
+            }
+            public float Gap(PoseMark other) => Mathf.Max(
+                Vector3.Distance(Root,other.Root),Vector3.Distance(Head,other.Head),
+                Vector3.Distance(wrist,other.wrist),Vector3.Distance(pelvis,other.pelvis),
+                Vector3.Distance(left,other.left),Vector3.Distance(right,other.right));
+        }
+
+        static string ActionReview(GreedLastCorridorRunner actor)
+        {
+            float distance=0,seam=0,restart=0,jump=10,duck=10,side=10,peak=0;
+            PoseMark Sample(int action,int frame)
+            {
+                actor.RunPose(Vector3.zero,distance,action<0?Move.None:Actions[action],
+                    action<0?1:frame/(float)ActionFrames,ActionSide(action),false);
+                return new PoseMark(actor);
+            }
+            const float step=Trial.Speed/60;
+            for(int action=0;action<Actions.Length;action++)
+            for(int phase=0;phase<4;phase++)
+            {
+                // Cover both takeoff legs and both recorded running cycles.
+                distance=GreedLastCorridorRunner.Cycle*(2+phase*.25f+phase%2);
+                var running=Sample(-1,0);
+                var last=running;
+                float lift=0,drop=0,shift=0;
+                for(int frame=0;frame<=ActionFrames;frame++)
+                {
+                    var pose=Sample(action,frame);
+                    peak=Mathf.Max(peak,pose.Gap(last));
+                    last=pose;
+                    if(frame==0)seam=Mathf.Max(seam,pose.Gap(running));
+                    if(frame==ActionFrames)seam=Mathf.Max(seam,pose.Gap(Sample(-1,0)));
+                    lift=Mathf.Max(lift,pose.Root.y);
+                    drop=Mathf.Max(drop,running.Head.y-pose.Head.y);
+                    shift=Mathf.Max(shift,ActionSide(action)*pose.Root.x);
+                    if(action>=2)Require(ActionSide(action)*pose.Root.x>=-.02f,"wrong dodge direction");
+                    distance+=step;
+                }
+                if(action==0)jump=Mathf.Min(jump,lift);
+                else if(action==1)duck=Mathf.Min(duck,drop);
+                else side=Mathf.Min(side,shift);
+            }
+            // Restart at the peak, including a second press of the same key.
+            for(int from=0;from<Actions.Length;from++)
+            for(int to=0;to<Actions.Length;to++)
+            {
+                Sample(-1,0);
+                var previous=default(PoseMark);
+                for(int i=0;i<15;i++)
+                {
+                    distance+=step;
+                    previous=Sample(from,i);
+                }
+                distance+=step;
+                restart=Mathf.Max(restart,previous.Gap(Sample(to,0)));
+                for(int i=1;i<=ActionFrames;i++)
+                {
+                    distance+=step;
+                    var pose=Sample(to,i);
+                    if(i==ActionFrames)seam=Mathf.Max(seam,pose.Gap(Sample(-1,0)));
+                }
+            }
+            string stats=$"ACCAD C20/C24-27 at 60 Hz, 16 launches min lift {jump} m, head drop {duck} m, side {side} m, seam {seam} m, peak frame {peak} m, 16 interruptions peak reset {restart} m";
+            Require(jump>.45f && duck>.38f && side>.48f && seam<.002f && restart<.12f && peak<.35f,stats);
+            return stats;
+        }
+
         // A second, isolated camera shows both rigs at exactly the same distance.
         // No changes to the player's camera, UI, world or input are needed.
         IEnumerable<object> SideReview()
@@ -87,11 +172,10 @@ namespace GreedChamber
             var view=new GameObject("Profile").AddComponent<Camera>();
             view.enabled=false;
             view.transform.SetParent(stage,false);
-            view.transform.localPosition=new Vector3(4,.9f,0);
-            view.transform.localRotation=Quaternion.LookRotation(Vector3.left,Vector3.up);
             view.orthographic=true;
-            view.orthographicSize=1.125f;
+            view.orthographicSize=1.34f;
             view.aspect=1536f/720;
+            float half=view.orthographicSize*view.aspect*.5f;
             view.farClipPlane=8;
             view.clearFlags=CameraClearFlags.SolidColor;
             view.backgroundColor=new Color(.22f,.14f,.28f);
@@ -104,11 +188,20 @@ namespace GreedChamber
             using(var after=GreedLastCorridorRunner.Create(stage,Texture2D.whiteTexture))
             try
             {
-                for(int i=0;i<80;i++)
+                for(int i=0;i<72*Actions.Length;i++)
                 {
-                    float d=i*Trial.Speed/60;
-                    before.RunPose(Vector3.back*1.2f,d,Move.None,1,0,false,true);
-                    after.RunPose(Vector3.forward*1.2f,d,Move.None,1,0,false);
+                    int action=i/72,frame=i%72-15;
+                    Vector3 axis=action<2?Vector3.left:Vector3.forward;
+                    view.transform.localPosition=Vector3.up*1.15f-axis*4;
+                    view.transform.localRotation=Quaternion.LookRotation(axis,Vector3.up);
+                    var offset=Vector3.Cross(Vector3.up,axis)*half;
+                    float d=(i%72)*Trial.Speed/60;
+                    bool active=frame>=0 && frame<ActionFrames;
+                    float t=active?frame/(float)ActionFrames:1;
+                    Move move=active?Actions[action]:Move.None;
+                    float direction=active?ActionSide(action):0;
+                    before.RunPose(-offset,d,move,t,direction,false,true);
+                    after.RunPose(offset,d,move,t,direction,false);
                     yield return null;
                     view.Render();
                     RenderTexture.active=target;
