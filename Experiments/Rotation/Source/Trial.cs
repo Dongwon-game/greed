@@ -29,10 +29,13 @@ namespace GreedChamber
         public readonly Face Source, Side;
         public readonly GreedLastPatternModel Pattern;
         public readonly float Center;
-        public float Start => Center - Mathf.Min(.85f, Pattern.CoreSeconds);
+        // The second blade is shown with the first, but never accepts the first tap.
+        // The latest first deadline is +.44s. Both full Good windows still fit.
+        public readonly bool SecondStrike;
+        public float Start => Center - Mathf.Min(SecondStrike ? Trial.Beat : .85f, Pattern.CoreSeconds);
         public float Deadline => Center + Mathf.Max(Pattern.HitSeconds - Pattern.CoreSeconds, Pattern.GoodWindowSeconds);
         public Key Answer => Pattern.ResponseChannel;
-        public Gate(GreedLastPatternModel original, Face footing, float center)
+        public Gate(GreedLastPatternModel original, Face footing, float center, bool secondStrike=false)
         {
             if (GreedLastRunCore.IsRotationPattern(original)) throw new ArgumentException("Legacy corner input");
             Source = original.AvoidanceType == Move.Jump ? Face.Floor : original.AvoidanceType == Move.Slide
@@ -40,6 +43,7 @@ namespace GreedChamber
                 ? Face.Right : throw new ArgumentException("Unspecified source");
             Side = Trial.Relative(Source, footing);
             Center = center;
+            SecondStrike = secondStrike;
             Move pose = Side == Face.Floor ? Move.Jump : Side == Face.Ceiling ? Move.Slide : Move.Twist;
             var channel = Side == Face.Left ? Key.Left : Side == Face.Right ? Key.Right : Key.Center;
             Pattern = new GreedLastPatternModel(original.PatternId, channel, original.TimingType,

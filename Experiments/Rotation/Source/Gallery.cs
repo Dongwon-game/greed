@@ -218,7 +218,7 @@ namespace GreedChamber
         {
             Disc(new Vector3(0,6.6f,53),8.4f,Gold,64);
             Quad(new Vector3(-2,-2,52),new Vector3(1.4f,16,52),
-                new Vector3(2.05f,16,52),new Vector3(-1.35f,-2,52),View.backgroundColor);
+                new Vector3(2.05f,16,52),new Vector3(-1.35f,-2,52),Hex(0xd54857));
             for (int side=-1;side<=1;side+=2)
             {
                 for(int i=0;i<8;i++)
@@ -350,8 +350,6 @@ namespace GreedChamber
             float target=escaping?1:0;
             alarm=restart?target:Mathf.MoveTowards(alarm,target,dt/.95f);
             float p=pressure/6f, wake=Mathf.SmoothStep(0,1,alarm);
-            View.backgroundColor=Color.Lerp(Color.Lerp(Hex(0xdf3f6e),Hex(0xf56557),p),
-                Color.Lerp(Hex(0xc83569),Hex(0xa72b58),p),wake);
             float shadowSize=Mathf.Lerp(.87f*p,.46f+.54f*p,wake);
             Reveal(eclipse,shadowSize,shadowSize);
             float size=Mathf.Sqrt(p)*(.90f+.10f*wake);
@@ -593,23 +591,27 @@ namespace GreedChamber
         }
         static Vector3 At(float z) => new Vector3(0,R,z);
 
-        public void Reset(Face[] faces, Gate[] gates)
+        public void Reset(Course course)
         {
+            var faces=course.Faces;
+            var gates=course.Gates;
             chart=gates;
+            route=course;
             int seamCount=0;
             // One section of overlap in both directions keeps the view filled at the finish.
             for(int block=-1;block<=faces.Length;block++)
             {
                 int face=(int)faces[Mathf.Clamp(block,0,faces.Length-1)];
-                if(track[face]==null)track[face]=Road((Face)face);
                 Vector3 start=Vector3.forward*(block*Length);
-                Place(sections,block+1,track[face],start);
+                int room=Mathf.Clamp(block,0,faces.Length-1);
+                PlaceRoad(block,room,face,start);
                 if(block<=0 || face==(int)faces[block-1])continue;
                 int previous=(int)faces[block-1];
                 if(turns[previous,face]==null)turns[previous,face]=Turn(previous,face);
                 Place(joins,seamCount++,turns[previous,face],start);
             }
             HideUnused(sections,faces.Length+2);
+            HideUnused(scenery,faces.Length+2);
             HideUnused(joins,seamCount);
             for(int n=0;n<gates.Length;n++)
             {
@@ -633,18 +635,23 @@ namespace GreedChamber
         {
             Distance=time*Trial.Speed;
             DressSky(Distance+DistanceOffset);
+            DrawRoad(time);
             View.transform.localPosition=new Vector3(0,1.55f,Distance-3.02f);
             skyline.localPosition=Vector3.forward*Distance;
             for(int i=0;i<chart.Length;i++)
             {
                 Gate g=chart[i];
                 float to=g.Center-time;
-                bool visible=to<=g.Pattern.CoreSeconds+.55f && to>=-.18f;
+                // Show the second weapon in its socket while the first is active.
+                // The second attack itself only extends after the first deadline.
+                bool visible=to<=(g.SecondStrike?2.10f:g.Pattern.CoreSeconds+.55f) && to>=-.18f;
                 var hazard=hazards[i];
                 if (hazard.gameObject.activeSelf!=visible)hazard.gameObject.SetActive(visible);
                 if(!visible)continue;
                 float reach=g.Side==Face.Floor?.52f:g.Side==Face.Ceiling?2*R-1.20f:R-.09f;
-                float extend=Mathf.SmoothStep(.11f,1,Mathf.InverseLerp(g.Pattern.CoreSeconds+.48f,.37f,to));
+                float extend=g.SecondStrike
+                    ? Mathf.SmoothStep(.14f,1,Mathf.InverseLerp(.55f,.17f,to))
+                    : Mathf.SmoothStep(.11f,1,Mathf.InverseLerp(g.Pattern.CoreSeconds+.48f,.37f,to));
                 float retract=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.18f,.016f,to));
                 hazard.localScale=new Vector3(1,reach*extend*retract,1);
             }

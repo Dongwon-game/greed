@@ -7,11 +7,15 @@ using Timing = GreedLast.GreedLastTimingType;
 
 namespace GreedChamber
 {
+    internal enum Hall { Entrance, Lotus, Sun, Forge }
+
     // The chart is a pure function of the run seed, the decisions already made and the
     // absolute musical section. Scores, misses, gear quality and retry history never enter it.
     internal sealed class Course
     {
         internal readonly Face[] Faces;
+        internal readonly Hall[] Halls;
+        internal readonly int[] Pairs;
         internal readonly Gate[] Gates;
         internal readonly int[] Difficulty;
         internal readonly int First;
@@ -24,6 +28,40 @@ namespace GreedChamber
         public static int NextRoom(int fork, int path) => (fork == 2 ? 5 : 3) + path;
         public static int EscapeRoom(int risk) => risk >= 5 ? 7 : risk >= 2 ? 6 : 5;
 
+        public static Hall RiskHall(int risk) => (Hall)(EscapeRoom(risk)-4);
+        public static Hall RouteHall(int path) => (Hall)(1+path);
+        public static string Name(Hall hall) => hall==Hall.Lotus?"연꽃 수로":hall==Hall.Sun?"태양 회랑":hall==Hall.Forge?"칼날 용광로":"입구";
+        public static int RoutePairs(int fork,int path) => path==2 ? (fork==2?3:2) : 0;
+        public static int EscapePairs(int risk) => risk>=5 ? 3 : risk>=3 ? 2 : risk>=2 ? 1 : 0;
+        public bool Leads(int gate) => gate+1<Gates.Length && Gates[gate+1].SecondStrike;
+
+        // Authored two-beat answers amid longer rests. Times are in half-second beats.
+        // Never concatenate two pairs or shorten a normal call's input window.
+        static readonly float[] ShortRaid={2,4,8,12,14};
+        static readonly float[] SunVault={1.5f,3.25f,5f,6.75f,8.5f,10.5f};
+        static readonly float[] FiveOne={3,5,10,16,21};
+        static readonly float[] SixOne={3,5,9,13,17,21};
+        static readonly float[] SevenOne={3,5,9,12,15,18,21};
+        static readonly float[] FiveTwo={3,5,11,19,21};
+        static readonly float[] SixTwo={3,5,9,14,19,21};
+        static readonly float[] SixThree={3,5,11,13,19,21};
+        static readonly float[] SevenTwo={3,5,9,12,15,19,21};
+        static readonly float[] SevenThree={3,5,9,12,14,19,21};
+        static readonly float[] EightTwo={2,4,7.5f,11,14,17.5f,21,23};
+        static readonly float[] EightThree={2,4,7.5f,11,13,17,21,23};
+        static readonly float[] EightFour={2,4,8,10,14,16,21,23};
+
+        static float[] Raid(int count,int pairs,bool brief)
+        {
+            if(pairs==0)return null;
+            if(brief)return ShortRaid;
+            if(pairs==1)return count==5?FiveOne:count==6?SixOne:SevenOne;
+            if(count==5)return FiveTwo;
+            if(count==6)return pairs==2?SixTwo:SixThree;
+            if(count==7)return pairs==2?SevenTwo:SevenThree;
+            return pairs==2?EightTwo:pairs==3?EightThree:EightFour;
+        }
+
         static float FirstRooms(int count, int i, int variant)
         {
             // Keep the opening on the beat. Teach the two sides and the centre once.
@@ -31,13 +69,11 @@ namespace GreedChamber
             if (count == 4)
             {
                 if (i == 0) return 1.5f;
-                if (i == 1) return variant == 0 ? 3.25f : 3.5f;
-                if (i == 2) return variant == 1 ? 5.25f : 5f;
+                if (i == 1) return variant%2 == 0 ? 3.25f : 3.5f;
+                if (i == 2) return variant%2 == 1 ? 5.25f : 5f;
                 return 7f;
             }
-            // Five calls need a different phrase instead of clamping the fourth and fifth
-            // beats together. The tightest spacing is 1.5s, the last deadline is < 8s.
-            return 1f + 1.5f * i + (i >= variant + 1 ? .25f : 0);
+            throw new ArgumentException("Greedy rooms require a paired phrase");
         }
 
         public Course(GreedLastPatternModel[] sources, int seed, Expedition build, bool infinite,
@@ -47,6 +83,8 @@ namespace GreedChamber
             Infinite=infinite;
             int count = lesson ? 2 : infinite ? 6 : 5;
             Faces=new Face[count];
+            Halls=new Hall[count];
+            Pairs=new int[count];
             Pressure=new int[count];
             var gates=new List<Gate>(48);
             var weights=new List<int>(48);
@@ -74,7 +112,17 @@ namespace GreedChamber
                     : index==0 ? 3 : index==4 ? EscapeRoom(risk)
                     : NextRoom(index-1,Math.Max(0,build.Paths[index-1]));
                 bool shortRoom=!lesson&&!infinite&&index<3;
-                int phrase=shortRoom ? rand.Next(4) : 0;
+                int path=!lesson&&!infinite && index>=1 && index<=3 ? build.Paths[index-1] : -1;
+                Halls[local]=lesson?Hall.Entrance:infinite || index==4 && build.Paths[2]>=0
+                    ? RiskHall(risk):RouteHall(path);
+                int pairs=lesson ? 0 : infinite ? Math.Min(n/2,(int)RiskHall(risk)-1+(index>=5?1:0)+(index>=14?1:0))
+                    : index==4 ? EscapePairs(risk) : RoutePairs(index-1,path);
+                Pairs[local]=pairs;
+                float[] raid=Raid(n,pairs,shortRoom);
+                int phrase=rand.Next(4);
+                int wall=rand.Next(2)==0?1:3;
+                int vertical=rand.Next(2)*2;
+                float drift=0;
                 // Anchor the first two presses of the lesson to the same devices before
                 // and after the wall transition. Normal sections remain independently playable.
                 int repeated=0;
@@ -84,7 +132,35 @@ namespace GreedChamber
                 {
                     int device=lesson ? i : rand.Next(4);
                     float beat;
+                    bool follow=raid!=null && i>0 && raid[i]-raid[i-1]==2;
+                    bool lead=raid!=null && i+1<n && raid[i+1]-raid[i]==2;
                     if(lesson) beat=Trial.Centers[i];
+                    else if(raid!=null)
+                    {
+                        // Swing whole pairs together, with a fixed first and last attack.
+                        if(!follow)
+                        {
+                            int last=lead?i+1:i;
+                            drift=i>0 && last<n-1 && raid[last+1]-raid[last]>=3.5f &&
+                                rand.Next(100)<Math.Min(85,30+pressure) ? .25f : 0;
+                        }
+                        beat=raid[i]*Trial.Beat+drift;
+                        if(lead)
+                        {
+                            // The opening volley is always a real left/right reversal.
+                            // Later volleys can open from above or below, then cut across.
+                            int from=i==0?wall:rand.Next(2)==0?1:3;
+                            if(previous==(from==1?Key.Left:Key.Right))from=4-from;
+                            if(i>0 && previous!=Key.Center && rand.Next(3)==0)from=2*rand.Next(2);
+                            device=(from+(int)face)%4;
+                        }
+                        else if(follow)
+                        {
+                            int from=previous==Key.Left?3:previous==Key.Right?1:1+2*rand.Next(2);
+                            device=(from+(int)face)%4;
+                        }
+                        else if(i==2)device=(vertical+(int)face)%4;
+                    }
                     else if(shortRoom)
                     {
                         beat=FirstRooms(n,i,phrase);
@@ -98,17 +174,16 @@ namespace GreedChamber
                     {
                         float begin=1.5f;
                         float end=10.5f;
-                        if(n==8){begin=1f;end=11.5f;}
                         float target=Mathf.Lerp(begin,end,i/(n-1f));
                         bool syncopate=rand.Next(100)<Math.Min(80,12+pressure*3);
                         float step=syncopate?.25f:.5f;
-                        beat=n==8 ? 1f+1.5f*i :
-                            Mathf.Clamp(Mathf.Round(target/step)*step,prior+1.5f,end-(n-1-i)*1.5f);
-                        // The denser charts still have swing. Delay one note per pair by
-                        // an eighth of a second, keeping both judgement windows separate.
-                        if(n==7)beat=1.5f+1.5f*i;
-                        if(n>=7 && i%2==1 && i<6 && rand.Next(100)<Math.Min(85,pressure+7))
-                            beat+=.125f;
+                        beat=Mathf.Clamp(Mathf.Round(target/step)*step,prior+1.5f,end-(n-1-i)*1.5f);
+                    }
+                    if(!lesson && !infinite && index>=1 && index<=3 && path==1)
+                    {
+                        // A syncopated low/high response bracketed by moving walls.
+                        if(!shortRoom)beat=SunVault[i];
+                        device=i==1?vertical:i==2?2-vertical:i==0?wall:i==n-1?4-wall:device;
                     }
                     float center=local*Trial.Passage+beat;
                     Gate gate=new Gate(sources[device],face,center);
@@ -129,13 +204,13 @@ namespace GreedChamber
                             gate.Pattern.TimingType==Timing.Clutch?Timing.Clutch:Timing.Perfect;
                         gate=new Gate(new GreedLastPatternModel(p.PatternId,p.AuthoredChannel,timing,p.Prompt,
                             p.TelegraphSeconds,p.CoreSeconds,p.SuccessWindowSeconds,p.GoodWindowSeconds,
-                            p.HitSeconds,p.AvoidanceType),face,center);
+                            p.HitSeconds,p.AvoidanceType),face,center,follow);
                     }
                     bool off=beat*2!=Mathf.Round(beat*2);
                     int difficulty=1+(off?1:0)+(gate.Pattern.TimingType==Timing.Clutch?1:0)
-                        +(i>0 && (n>=7||beat-prior<=1.5f)?1:0)+(face!=Face.Floor?1:0);
+                        +(i>0 && beat-prior<=1.5f?1:0)+(follow?1:0)+(face!=Face.Floor?1:0);
                     weights.Add(Math.Min(5,difficulty));
-                    gates.Add(subtle?gate:new Gate(gate.Pattern,Face.Floor,center));
+                    gates.Add(subtle?gate:new Gate(gate.Pattern,Face.Floor,center,follow));
                     repeated=gate.Answer==previous?repeated+1:1;
                     previous=gate.Answer;
                     prior=beat;

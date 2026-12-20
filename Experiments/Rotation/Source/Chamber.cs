@@ -94,7 +94,7 @@ namespace GreedChamber
         {
             chart=new Course(judge.Sources,seed,run,endless,save.Subtle,first,demo);
             hall.DistanceOffset=chart.Origin*Trial.Speed;
-            hall.Reset(chart.Faces,chart.Gates);
+            hall.Reset(chart);
             next=0;
             while(next<chart.Gates.Length && chart.Gates[next].Deadline<Local) next++;
             warned=-1;

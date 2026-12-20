@@ -1,0 +1,169 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using UnityEngine;
+using Key = GreedLast.GreedLastRunChannel;
+using Result = GreedLast.GreedLastJudgementResult;
+
+namespace GreedChamber
+{
+    internal sealed partial class Chamber
+    {
+        static void CheckSpacing(Course c,int i)
+        {
+            Gate g=c.Gates[i];
+            Require(g.Start<=g.Center-g.Pattern.GoodWindowSeconds,"early Good removed");
+            if(i==0){Require(!g.SecondStrike,"orphan response");return;}
+            Gate prior=c.Gates[i-1];
+            Require(g.Start-prior.Deadline>=.059f,"input windows collide");
+            if(g.SecondStrike)
+            {
+                Require(!prior.SecondStrike && g.Center-prior.Center==1 && prior.Answer!=g.Answer &&
+                    g.Answer!=Key.Center && (int)(prior.Center/12)==(int)(g.Center/12),"invalid answer");
+            }
+            else Require(g.Center-prior.Center>=1.375f,"unmarked short gap");
+        }
+
+        static void CheckRoomShape(Course c,Expedition e)
+        {
+            int[] replies=new int[5],offbeats=new int[5];
+            foreach(var g in c.Gates)
+            {
+                int room=(int)(g.Center/Trial.Passage);
+                if(g.SecondStrike)replies[room]++;
+                if(g.Center%Trial.Beat!=0)offbeats[room]++;
+            }
+            for(int i=1;i<=3;i++)
+            {
+                int path=e.Paths[i-1];
+                Require((int)c.Halls[i]==path+1,"wrong route scenery");
+                Require(replies[i]==(path==2?(i==3?3:2):0) && replies[i]==c.Pairs[i],"wrong relay count");
+                if(path==1)Require(offbeats[i]>0,"missing syncopation");
+            }
+            Require(replies[4]==Course.EscapePairs(e.Risk) && c.Halls[4]==Course.RiskHall(e.Risk),"escape mismatch");
+        }
+
+        IEnumerable<object> CompareRoads()
+        {
+            // Same seed, time, starting gift and input quality. Only change the fork.
+            string[] names={"lotus","sun","forge"};
+            for(int path=0;path<3;path++)
+            {
+                Begin(false,1,false,72);
+                Auto(9.65f,path);
+                yield return null;
+                Capture("fork-"+names[path]);
+                Auto(12.40f,path);
+                Require(run.Paths[0]==path && hall.ShowsHall(1,Course.RouteHall(path)),"first hall not visible");
+                Require(Mathf.Abs(hall.View.transform.eulerAngles.z)<.01f && hall.View.fieldOfView==56,"camera roll");
+                yield return null;
+                Capture("enter-"+names[path]);
+                Auto(13.55f,path);
+                yield return null;
+                Capture("road-"+names[path]);
+                Auto(25.7f,path);
+                Require(hall.ShowsHall(2,Course.RouteHall(path)),"second hall not visible");
+                Auto(37.3f,path);
+                Require(hall.ShowsHall(3,Course.RouteHall(path)),"vault not visible");
+                yield return null;
+                Capture("vault-"+names[path]);
+                Auto(49.02f,path);
+                Require(hall.ShowsHall(4,Course.RiskHall(run.Risk)),"escape not visible");
+                yield return null;
+                Capture("escape-"+names[path]);
+                Home();
+            }
+        }
+
+        void CheckReplies()
+        {
+            // Aim a late first input through the real tick loop. Missing or mistiming
+            // that one attack must not auto-fail the next, even across a pause.
+            foreach(int mode in new[]{0,1,2,3})
+            {
+                Begin(false,1,false,72);
+                Auto(12.08f,2);
+                int start=next;
+                var a=chart.Gates[start];var b=chart.Gates[start+1];
+                Require(!a.SecondStrike && b.SecondStrike,"expected an opening volley");
+                Tick(a.Center+.22f,mode==0?Key.None:mode==1?Key.Center:a.Answer);
+                Tick(a.Center+.47f,Key.None);
+                Require(next==start+1 && run.Miss==(mode<=1?1:0),"double charge");
+                Pause(true);Tick(b.Center,b.Answer);Pause(false);
+                Require(next==start+1,"paused volley");
+                Tick(b.Center+(mode==3?.21f:-.21f),b.Answer);
+                Require(next==start+2 && run.Miss==(mode<=1?1:0) && run.Good==(mode<=1?1:2),"lost recovery");
+                Home();
+            }
+            var original=save;
+            save=new ChamberSave(Path.Combine(check,"cadence"));
+            try { CheckCadence(); }
+            finally { save=original; Home(); }
+        }
+
+        void CheckCadence()
+        {
+            var report=new StringBuilder();
+            foreach(int cooldown in new[]{1200,1490})
+            for(int path=0;path<3;path++)
+            {
+                // A deliberately rate-limited player, not a human difficulty estimate.
+                Begin(false,1,false,72);
+                float last=-2;
+                while(Playing && clock<61)
+                {
+                    float now=clock+.025f;
+                    Key tap=Fork?(Key)(path+1):Key.None;
+                    if(next<chart.Gates.Length && now>=chart.Gates[next].Center && now-last>=cooldown*.001f)
+                    {tap=chart.Gates[next].Answer;last=now;}
+                    Tick(now,tap);
+                }
+                Require(!Playing && run.Settled && !writeFailed,"cadence settlement");
+                if(path==0)Require(passed && run.Miss==0,"safe pace");
+                if(path==2)Require(cooldown==1200 ? passed && run.Good>=10 : !passed && run.LostGold>0,"volley impact");
+                report.AppendLine($"{cooldown}ms cooldown, route {path}, escaped {passed}, HP {run.Hp}, exact {run.Exact}, good {run.Good}, miss {run.Miss}, score {run.Score}, lost {run.LostGold}");
+                if(passed){Choose(0);Choose(3);Choose(0);}else Home();
+            }
+            File.WriteAllText(Path.Combine(check,"volley.txt"),report.ToString());
+        }
+
+        void CheckLongPressure()
+        {
+            int checkedCount=0;
+            var report=new StringBuilder();
+            for(int risk=0;risk<=6;risk++)
+            {
+                var e=new Expedition(13);
+                for(int j=0;j<3;j++)e.Choose(j,Mathf.Clamp(risk-2*j,0,2));
+                int last=0,closed=0;
+                var variations=new HashSet<string>();
+                for(int first=0;first<48;first+=6)
+                {
+                    var c=new Course(judge.Sources,13,e,true,true,first);
+                    var counts=new int[6];var pairs=new int[6];
+                    var signatures=new string[6];
+                    for(int i=0;i<c.Gates.Length;i++)
+                    {
+                        CheckSpacing(c,i);
+                        Gate g=c.Gates[i];
+                        int j=(int)(g.Center/12);
+                        counts[j]++;
+                        if(g.SecondStrike)pairs[j]++;
+                        signatures[j]+=((int)g.Answer).ToString();
+                        checkedCount++;
+                    }
+                    for(int j=0;j<6;j++)
+                    {
+                        Require(counts[j]>=last && pairs[j]>=closed && pairs[j]==c.Pairs[j],"endless pressure drop");
+                        last=counts[j];closed=pairs[j];
+                        if(first+j>=18)variations.Add(signatures[j]);
+                    }
+                }
+                Require(last==8 && closed==(risk>=5?4:risk>=2?3:2) && variations.Count>=8,"endless variety");
+                report.AppendLine($"risk {risk}: {last} calls, {closed} volleys, {variations.Count} distinct late sequences");
+            }
+            report.AppendLine($"checked {checkedCount} calls across seven risk levels");
+            File.WriteAllText(Path.Combine(check,"long-pressure.txt"),report.ToString());
+        }
+    }
+}

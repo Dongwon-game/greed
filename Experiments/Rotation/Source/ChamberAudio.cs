@@ -105,10 +105,26 @@ namespace GreedChamber
             }
             emit("Escape",chase);
 
-            // Banking settles down to D. Stealing pulls up through C# to Bb.
-            emit("Vault",Call(.5f, .12f, 69, 62, 50));
-            emit("Treasure",Call(.25f, .5f, 57, 62, 65, 69));
-            emit("Theft",Call(.25f, 1f, 50, 61, 62, 69, 70));
+            // The fork commits one beat before the next room. Resolve the choice
+            // inside that beat so even the earliest wall warning has its own space.
+            var vault = new Phrase(1);
+            vault.Ring(0, 81, .48f);
+            vault.Ring(.5f, 74, .57f);
+            emit("Vault", vault);
+
+            var treasure = new Phrase(1);
+            treasure.Pluck(0, 62, .48f);
+            treasure.Pluck(.375f, 65, .41f, .45f);
+            treasure.Pluck(.75f, 69, .47f, .72f);
+            emit("Treasure", treasure);
+
+            // Paired bronze strikes over a low drum anticipate the crossing blades.
+            var theft = new Phrase(1);
+            theft.Strike(0, .69f);
+            theft.Ring(0, 63, .37f);
+            theft.Strike(.5f, .78f);
+            theft.Ring(.5f, 62, .45f);
+            emit("Theft", theft);
             // A rest leaves the exact-hit harp's two attacks in the clear.
             emit("Resonance",Call(.25f, .8f, 0, 77, 81, 86));
             emit("Core",Call(.25f, .9f, 57, 58, 61, 64, 69));
@@ -130,6 +146,15 @@ namespace GreedChamber
                 }
                 if(peak<.05f || samples[0]!=0 || samples[samples.Length-1]!=0)
                     throw new InvalidOperationException("Silent or abrupt part "+name);
+                if(name=="Vault" || name=="Treasure" || name=="Theft")
+                {
+                    if(samples.Length>Mathf.RoundToInt(Phrase.Rate*(Trial.Passage-Trial.Commit)))
+                        throw new InvalidOperationException("Choice spills into next room "+name);
+                    // Check every accent, including the syncopated final pluck.
+                    part.CheckAttack(0);
+                    part.CheckAttack(name=="Treasure" ? .375f : .5f);
+                    if(name=="Treasure")part.CheckAttack(.75f);
+                }
                 lengths.Add(name,samples.Length);
             });
             if(lengths.Count!=10 || lengths["Low strings"]!=Phrase.Rate*8 ||
@@ -285,6 +310,30 @@ namespace GreedChamber
             static int Index(float beat) => Mathf.RoundToInt(beat * Trial.Beat * Rate);
 
             public Phrase(float beats) => Samples = new float[Index(beats)];
+
+            public void CheckAttack(float beat)
+            {
+                int start = Index(beat);
+                int end = Mathf.Min(Samples.Length, start + Index(.08f));
+                for (int i = start; i < end; i++)
+                    if (Mathf.Abs(Samples[i]) > .14f) return;
+                throw new InvalidOperationException("Missing path accent at beat " + beat);
+            }
+
+            public void Ring(float beat, int midi, float gain)
+            {
+                int first = Index(beat);
+                float pitch = 440f * Mathf.Pow(2f, (midi - 69) / 12f);
+                for (int i = first; i < Samples.Length; i++)
+                {
+                    float t = (i - first) / (float)Rate;
+                    float phase = 2 * Mathf.PI * pitch * t;
+                    float edge = Mathf.Clamp01(t * 540f) * Mathf.Clamp01((Samples.Length - i - 1) / (Rate * .025f));
+                    float decay = Mathf.Exp(-9f * t);
+                    float bronze = .27f * Mathf.Sin(2.76f * phase) + .16f * Mathf.Sin(5.41f * phase);
+                    Samples[i] += gain * edge * decay * (.57f * Mathf.Sin(phase) + decay * bronze);
+                }
+            }
 
             public void Pluck(float beat, int midi, float gain, float brightness = 0f)
             {

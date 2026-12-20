@@ -135,11 +135,11 @@ namespace GreedChamber
             {
                 case Page.Home:
                     title="황금을 훔쳐라";
-                    detail="더 챙길수록 함정이 늘어난다. 탈출하면 황금은 두 배.\n일반 최고   "+save.NormalBest.ToString("N0")+"     /     무한 최고   "+save.Best.ToString("N0");
+                    detail="황금을 지킬까, 칼날을 뚫고 두 배로 챙길까?\n일반 최고   "+save.NormalBest.ToString("N0")+"     /     무한 최고   "+save.Best.ToString("N0");
                     Row(0,save.Pending?"탈출한 조합 저장하기":"일반 런    /    60초      ENTER",gold);
                     Row(1,HasSlot?"무한 도전    /    저장 조합":"무한 도전    ·    조합 저장 후 열림",mint,HasSlot);
                     Row(2,"지형 체험    /    24초",cream);
-                    Row(3,"회랑 변화    /    "+(save.Subtle?"켜짐":"꺼짐")+"     ·     전환",dim);
+                    Row(3,"벽면 전환    /    "+(save.Subtle?"켜짐":"꺼짐")+"     ·     변경",dim);
                     back="게임 종료   ·   ESC";
                     break;
                 case Page.Gift:
@@ -251,12 +251,12 @@ namespace GreedChamber
         string RoomName()
         {
             if(demo)return clock<12?"바닥":save.Subtle?"왼벽":"평지";
-            if(endless)return $"무한  ·  {(int)(clock/12)+1}구간";
+            if(endless)return $"무한 {(int)(clock/12)+1}  ·  {Course.Name(Course.RiskHall(run.Risk))}";
             if(Fork)return $"갈림길   {forks+1} / 3";
             if(run.RecoveredCore)return $"탈출   ·   {Mathf.CeilToInt(Trial.Duration-clock)}초 남음";
             if(forks==0)return "1장   ·   진입";
             int path=run.Paths[forks-1];
-            string room=forks==3?"공명핵":routes[path];
+            string room=Course.Name(Course.RouteHall(path));
             return $"{room}   ·   함정 {Course.NextRoom(forks-1,path)}개";
         }
 
@@ -286,9 +286,10 @@ namespace GreedChamber
             float m=Width/2;
             int picked=LaneChoice;
             float top=H-(forks==1?153:127);
-            string sign=forks==1?"유물까지 얻는 길":forks==2?"마지막 선택   ·   여기서 확보할까?":"쓰러지면 잃고, 탈출하면 두 배";
-            Plate(new Rect(m-176,top-43,352,34),ink);
-            Text(new Rect(0,top-43,Width,34),sign,17,cream,true);
+            string sign=picked==0?"정박  ·  지금 가진 황금을 점수로 확보":
+                picked==1?"엇박  ·  점프와 숙이기를 연달아":$"두 번씩 회피  ·  연속 공격 {Course.RoutePairs(forks,2)}세트";
+            Plate(new Rect(m-218,top-43,436,34),ink);
+            Text(new Rect(0,top-43,Width,34),Course.Name(Course.RouteHall(picked))+"   /   "+sign,17,colors[picked],true);
             for(int i=0;i<3;i++)
             {
                 float x=m+(i-1)*ForkSpacing;
@@ -311,11 +312,11 @@ namespace GreedChamber
         {
             // Keep the same scale throughout a passage. The small marks are the actual
             // trap centres. Show the coming room as soon as a lane is committed.
-            int room=run.RecoveredCore ? 4 : forks;
+            int room=endless?(int)(Local/Trial.Passage):run.RecoveredCore ? 4 : forks;
             float start=room*Trial.Passage;
-            float duration=room<3?Trial.ForkOpen:Trial.Passage;
+            float duration=!endless&&room<3?Trial.ForkOpen:Trial.Passage;
             float x=mid-137, y=76;
-            float elapsed=Mathf.Clamp01((clock-start)/duration);
+            float elapsed=Mathf.Clamp01((Local-start)/duration);
             Box(new Rect(x,y,274,3),plum);
             Box(new Rect(x,y,274*elapsed,3),gold);
             int marks=0;
@@ -323,12 +324,14 @@ namespace GreedChamber
             {
                 float at=chart.Gates[i].Center-start;
                 if(at<0 || at>=duration)continue;
-                float distance=Mathf.Abs(clock-chart.Gates[i].Center);
+                float distance=Mathf.Abs(Local-chart.Gates[i].Center);
                 float h=distance<=.105f?15:9;
-                Box(new Rect(x+274*at/duration-3,y+1-h/2,6,h),i<next?gold:i==next?mint:cream);
+                float px=x+274*at/duration;
+                if(chart.Leads(i))Box(new Rect(px,y,274/duration,3),coral);
+                Box(new Rect(px-3,y+1-h/2,6,h),i<next?gold:i==next?mint:chart.Gates[i].SecondStrike?coral:cream);
                 marks++;
             }
-            for(int i=marks;i<7;i++)Box(new Rect(0,0,0,0),Color.clear);
+            for(int i=marks;i<8;i++)Box(new Rect(0,0,0,0),Color.clear);
             Box(new Rect(x+274*elapsed-1,y-6,2,15),cream);
         }
 
@@ -343,9 +346,9 @@ namespace GreedChamber
             Text(PauseRect,"ESC   멈춤",17,cream,true);
             if(Heist)GoldCounter();
             string name=RoomName();
-            Plate(new Rect(m-149,21,298,Heist&&!Fork?67:47),ink);
+            Plate(new Rect(m-149,21,298,!demo&&!Fork?67:47),ink);
             Text(new Rect(m-149,21,298,47),run.RecoveredCore?name:name+"     "+(int)clock+"초",19,run.RecoveredCore?gold:cream,true);
-            if(Heist&&!Fork)RhythmLine(m);
+            if(!demo&&!Fork)RhythmLine(m);
             else if(!endless)Box(new Rect(m-132,68,264*clock/(demo?24:60),4),gold);
             if(ready>0)
             {
@@ -379,7 +382,8 @@ namespace GreedChamber
             }
             if(next>=chart.Gates.Length)return;
             var g=chart.Gates[next];
-            if(Local<g.Start-.35f)return;
+            bool paired=chart.Leads(next);
+            if(Local<g.Start-(g.SecondStrike?.60f:.35f))return;
             float d=g.Center-Local;
             var c=d>g.Pattern.GoodWindowSeconds?gold:Mathf.Abs(d)<=g.Pattern.SuccessWindowSeconds?mint:cream;
             Rect cue=new Rect(m-134,94,268,55);
@@ -391,6 +395,13 @@ namespace GreedChamber
             Box(new Rect(m-2,149,4,11),cream);
             Box(new Rect(m-span-6,149,6,11),c);
             Box(new Rect(m+span,149,6,11),c);
+            if(paired || g.SecondStrike)
+            {
+                Rect link=new Rect(m-88,168,176,32);
+                Plate(link,ink);
+                string reply=paired?(chart.Gates[next+1].Answer==Key.Left?"다음  ←":"다음  →"):"마지막";
+                Text(link,(paired?"1 / 2    ":"2 / 2    ")+reply,16,paired?cream:coral,true);
+            }
         }
     }
 }

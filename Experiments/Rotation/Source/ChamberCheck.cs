@@ -53,6 +53,7 @@ namespace GreedChamber
             Choose(0);
             Capture("starter");
             Back();
+            foreach(var wait in CompareRoads())yield return wait;
             foreach(int device in new[]{1,3})
             foreach(float offset in new[]{-.55f,0f,.20f,.38f})
             {
@@ -108,6 +109,8 @@ namespace GreedChamber
                 Require(GetComponentsInChildren<AudioSource>(true).Length==0&&
                     GetComponentsInChildren<AudioListener>(true).Length==0,"audio");
                 int normalGates=CheckRoutes();
+                CheckReplies();
+                CheckLongPressure();
                 var sample=chart.Gates[0];
                 Require(judge.Decide(sample,sample.Answer,.2f)==GreedLast.GreedLastJudgementResult.Good,"good");
                 Require(judge.Decide(sample,sample.Answer==Key.Left?Key.Right:Key.Left,0)==GreedLast.GreedLastJudgementResult.Miss,"wrong");
@@ -207,7 +210,7 @@ namespace GreedChamber
                 Begin(false,0,true);Auto(24.02f,0);
                 Require(passed && run.Exact==8,"demo");
                 Home();
-                File.WriteAllText(Path.Combine(check,"passed.txt"),$"{Screen.width}x{Screen.height} {normalGates} normal gates, 27 paths x 100 seeds, 27 steering replays, 4 banking runs, mixed, loss, escape, matched {tested} infinite gates, isolated save/reload, three slots, two uses, 180s infinite, pause, death, lesson, 10 offline instruments, muted");
+                File.WriteAllText(Path.Combine(check,"passed.txt"),$"{Screen.width}x{Screen.height} {normalGates} normal gates, 27 paths x 100 seeds, 27 steering replays, 4 banking runs, 3 landscapes, 4 reply tests, 6 cadence runs, 7 endless tiers, mixed, loss, escape, matched {tested} infinite gates, isolated save/reload, three slots, two uses, 180s infinite, pause, death, lesson, 10 offline instruments, muted");
                 Application.Quit(0);
             }
         }
@@ -326,8 +329,7 @@ namespace GreedChamber
                     rooms[room]++;
                     Require(g.Answer==off.Gates[i].Answer && g.Center==off.Gates[i].Center &&
                         on.Difficulty[i]==off.Difficulty[i],"unexpected scaling");
-                    Require(i==0 || (g.Start>on.Gates[i-1].Deadline && g.Center-on.Gates[i-1].Center>=1.375f),
-                        "normal spacing");
+                    CheckSpacing(on,i);
                     if(room<3)Require(g.Deadline<room*Trial.Passage+Trial.ForkOpen,"fork overlap");
                     if(room==3)Require(g.Deadline<Pickup,"core overlap");
                     if(room>0 && room<=3)Require(g.Start>(room-1)*Trial.Passage+Trial.Commit,"before choice");
@@ -339,6 +341,7 @@ namespace GreedChamber
                 for(int j=0;j<3;j++)
                     Require(rooms[j+1]==Course.NextRoom(j,first.Paths[j]) &&
                         rooms[j+1]==(j==2?5:3)+first.Paths[j],"route count");
+                CheckRoomShape(on,first);
             }
             var led=new Expedition(19);
             led.StartGift(2);
