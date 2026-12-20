@@ -28,6 +28,15 @@ $zip = Join-Path $root 'inputs.zip'
 git -C $repo archive --format=zip "--output=$zip" $rev -- $paths
 if ($LASTEXITCODE) { throw 'Cannot export pinned gameplay files.' }
 Expand-Archive -LiteralPath $zip -DestinationPath $project
+# Extend only the isolated, pinned rig. Keep the original pose for matched replay.
+$rig = Join-Path $project 'Assets/Scripts/GreedLast/GreedLastCorridorRunner.cs'
+$code = [IO.File]::ReadAllText($rig)
+foreach ($type in 'GreedLastCorridorRunner','Arm','Leg') {
+    $decl = "sealed class $type"
+    if (!$code.Contains($decl)) { throw "Unexpected runner declaration $type" }
+    $code = $code.Replace($decl,"sealed partial class $type")
+}
+[IO.File]::WriteAllText($rig,$code)
 $settings = Join-Path $project 'ProjectSettings/ProjectSettings.asset'
 $yaml = [io.file]::ReadAllText($settings)
 $yaml = $yaml -replace '(?m)^  productGUID: [^\r\n]*', "  productGUID: $id"

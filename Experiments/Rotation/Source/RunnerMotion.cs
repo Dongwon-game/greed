@@ -1,0 +1,147 @@
+using UnityEngine;
+using Move = GreedLast.GreedLastAvoidanceType;
+
+namespace GreedLast
+{
+    // This partial extends the exported rig only. The original mesh, bind pose and
+    // contact shadows remain available in the isolated build for paired replay.
+    internal sealed partial class GreedLastCorridorRunner
+    {
+        internal const float Cycle = 2.8f;
+        const float Contact = .30f, Tau = 2f * Mathf.PI;
+        float lastRun = -1, lastLane, steering;
+        internal Vector3 Support => leftLeg.Sole;
+        internal Vector3 Pelvis => hips.localPosition;
+        static float Ease(float a,float b,float x) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,x));
+        static float Pulse(float a,float b,float c,float d,float t) => Ease(a,b,t)*(1-Ease(c,d,t));
+
+        internal void RunPose(Vector3 track,float distance,Move move,float t,float direction,bool hit)
+        {
+            // One full cycle per two footfalls. Never restart it at a room boundary.
+            float p=Mathf.Repeat(distance/Cycle,1);
+            float theta=Tau*p;
+            float step=Mathf.Cos(theta+.43f);
+            float stance=Mathf.Cos(theta-.83f);
+            float load=Mathf.Cos(2*theta-1.44f);
+            float dt=(distance-lastRun)/GreedLastRunCore.RunSpeedMetersPerSecond;
+            if(lastRun<0 || distance<=0 || dt<0 || dt>.14f)steering=0;
+            else if(dt>.00001f)
+                steering=Mathf.Lerp(steering,Mathf.Clamp((track.x-lastLane)/(dt*3.45f),-1,1),1-Mathf.Exp(-13*dt));
+            lastRun=distance;
+            lastLane=track.x;
+
+            bool leap=move==Move.Jump && !hit, low=move==Move.Slide && !hit;
+            float u=Mathf.InverseLerp(.05f,.84f,t);
+            float height=leap ? 4*.61f*u*(1-u) : 0;
+            float tuck=leap ? Pulse(.015f,.32f,.48f,.87f,t) : 0;
+            float land=leap ? Pulse(.74f,.88f,.88f,1,t) : 0;
+            float slide=low ? Pulse(0,.24f,.53f,1,t) : 0;
+            float stumble=hit ? Pulse(0,.18f,.22f,.86f,t) : 0;
+            float side=move==Move.Twist && !hit ? direction : 0;
+            float cut=side*Pulse(0,.285f,.35f,1,t);
+            float lean=side*(Pulse(0,.16f,.19f,.56f,t)-.48f*Pulse(.39f,.63f,.66f,.99f,t));
+            // Pick the knee once at takeoff, independently of the current frame.
+            float launch=p-t*.65f*GreedLastRunCore.RunSpeedMetersPerSecond/Cycle;
+            float lead=Mathf.Cos(Tau*(launch+.17f))>=0 ? 1 : -1;
+            float stride=(1-tuck)*(1-slide)*(1-.45f*stumble);
+            float push=steering*.65f+lean;
+            float bank=push*9+cut*5;
+            float chest=step*stride*16+lead*tuck*12;
+            var ground=track+Vector3.right*(cut*.68f);
+            root.SetLocalPositionAndRotation(ground+Vector3.up*height,Quaternion.identity);
+            hips.localPosition=restHips+new Vector3(.022f*stance*stride,
+                -.079f-.038f*load*stride-.385f*slide-.067f*land-.083f*stumble-.064f*Mathf.Abs(cut),
+                .019f-.13f*slide+.032f*tuck);
+            hips.localRotation=Quaternion.Euler(5-6*slide,-step*7*stride-6*tuck*lead+5*push,
+                3.4f*stance*stride-.28f*bank);
+            spine.localRotation=Quaternion.Euler(13+2.3f*load*stride+48*slide+23*stumble+7*land+5*tuck,
+                chest+14*lean,-5*stance*stride-bank);
+            head.localRotation=Quaternion.Euler(-14-2*load*stride-27*slide-9*stumble-4*land,
+                -chest*.45f-14*lean,1.8f*stance*stride+.67f*bank);
+            leftArm.Drive(theta,stride,tuck,lead,slide,cut,stumble,push);
+            rightArm.Drive(theta,stride,tuck,lead,slide,cut,stumble,push);
+            leftLeg.Footfall(p,tuck,slide,lead>0,cut,steering);
+            rightLeg.Footfall(Mathf.Repeat(p+.5f,1),tuck,slide,lead<0,cut,steering);
+
+            if(sashTop && sashEnd)
+            {
+                // The tip follows the waist after the fold. Keep cloth clear of the knees.
+                float drift=Mathf.Sin(theta-.65f);
+                sashTop.localRotation=Quaternion.Euler(-3+6*drift+12*tuck+15*slide,
+                    -5*drift+12*push,7*drift-8*cut);
+                sashEnd.localRotation=Quaternion.Euler(9+10*Mathf.Sin(theta-1.9f)+5*Mathf.Sin(2*theta-.4f)
+                    +10*tuck+14*slide,-10*Mathf.Sin(theta-1.55f)-16*push,11*Mathf.Sin(theta-1.4f));
+            }
+            if(castShadow)
+            {
+                castShadow.SetVector(ShadowSlope,new Vector3(.84f,0,.36f));
+                castShadow.SetFloat(ShadowOpacity,.82f-height*.18f);
+            }
+            if(shadow)
+            {
+                float gap=height+Mathf.Max(0,Mathf.Min(leftLeg.Sole.y,rightLeg.Sole.y));
+                shadow.localPosition=ground+new Vector3(.045f*stance,.012f,-.065f);
+                shadow.localScale=new Vector3(.66f+gap*.48f,1,.95f+gap*.5f+slide*.36f);
+                shadowMaterial.SetColor(ShadowTint,new Color(.24f,.10f,.22f,Mathf.Max(0,.37f-gap*.52f)));
+            }
+        }
+
+        private sealed partial class Arm
+        {
+            internal void Drive(float theta,float stride,float tuck,float lead,float slide,float cut,float hit,float lean)
+            {
+                float pump=-side*Mathf.Cos(theta+.32f);
+                float fore=-side*Mathf.Cos(theta+.04f);
+                float drive=pump*stride-side*lead*tuck;
+                float reach=-13+drive*46-24*slide+hit*30+side*cut*17;
+                float bend=83+fore*stride*14-side*lead*tuck*14-28*slide;
+                float a=reach*Mathf.Deg2Rad, b=(reach+bend)*Mathf.Deg2Rad;
+                var frame=root.rotation*Quaternion.Euler(0,lean*12,0);
+                float spread=.25f+.3f*Mathf.Abs(cut)+.25f*slide+.35f*hit;
+                var upperDir=new Vector3(side*spread,-Mathf.Cos(a),Mathf.Sin(a));
+                var foreDir=new Vector3(side*(-.13f-.20f*drive+.18f*slide),-Mathf.Cos(b),Mathf.Sin(b));
+                upper.rotation=frame*Quaternion.FromToRotation(restUpper,upperDir);
+                elbow.rotation=frame*Quaternion.FromToRotation(restForearm,foreDir);
+                wrist.localRotation=Quaternion.Euler(-7+5*fore,0,side*(10+4*drive));
+            }
+        }
+
+        private sealed partial class Leg
+        {
+            internal void Footfall(float p,float tuck,float slide,bool front,float cut,float steer)
+            {
+                float sign=Mathf.Sign(bindFoot.x);
+                float c=Mathf.Clamp01(p/Contact), s=Mathf.InverseLerp(Contact,1,p);
+                float recovery=Mathf.Sin(Mathf.PI*s);
+                float forward=.31f-Cycle*p+Cycle*s*s*(3-2*s);
+                // Heel recovery peaks behind the body, then the knee drives forward.
+                float arc=Mathf.Sin(Mathf.PI*(s+.145f*recovery));
+                float lift=.465f*arc*arc;
+                float pitch=-8+8*Ease(0,.24f,c)+48*Ease(.56f,1,c)
+                    +19*Ease(0,.22f,s)-75*Ease(.24f,.86f,s);
+                float roll=Ease(.24f,.56f,c)*(1-Ease(.34f,.77f,s));
+                float across=sign*(.057f+.053f*recovery)+cut*(sign*cut>0?.135f:-.165f);
+                across+=steer*Mathf.Clamp(forward,-.23f,.23f)*.55f;
+                var path=new Vector3(across,lift,forward);
+                path=Vector3.Lerp(path,new Vector3(sign*.105f,front?.32f:.25f,front?.27f:-.46f),tuck);
+                path=Vector3.Lerp(path,new Vector3(sign*.148f,0,front?.50f:-.34f),slide);
+                pitch=Mathf.Lerp(Mathf.Lerp(pitch,front?4:56,tuck),front?-14:43,slide);
+                roll=Mathf.Lerp(roll,front?0:1,slide);
+                var pivot=new Vector3(0,-bindFoot.y,Mathf.Lerp(-.06f,.176f,roll));
+                var sandal=Quaternion.Euler(pitch,sign*3+cut*9,0);
+                Vector3 target=path-sandal*pivot+Vector3.forward*pivot.z;
+                Vector3 hip=root.InverseTransformPoint(thigh.position);
+                Vector3 axis=(target-hip).normalized;
+                float span=Mathf.Clamp((target-hip).magnitude,Mathf.Abs(thighLength-shinLength)+.001f,
+                    thighLength+shinLength-.001f);
+                Vector3 pole=Vector3.ProjectOnPlane(new Vector3(sign*(.085f+.34f*slide)+.15f*cut,0,1),axis).normalized;
+                float along=(thighLength*thighLength-shinLength*shinLength+span*span)/(2*span);
+                Vector3 knee=axis*along+pole*Mathf.Sqrt(Mathf.Max(0,thighLength*thighLength-along*along));
+                thigh.rotation=root.rotation*Quaternion.FromToRotation(bindThigh,knee);
+                shin.rotation=root.rotation*Quaternion.FromToRotation(bindShin,axis*span-knee);
+                foot.rotation=root.rotation*sandal;
+                Sole=root.InverseTransformPoint(foot.position)+sandal*pivot;
+            }
+        }
+    }
+}

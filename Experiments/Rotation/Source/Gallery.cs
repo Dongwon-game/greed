@@ -29,6 +29,8 @@ namespace GreedChamber
         readonly Material ink;
         readonly Texture2D shadow;
         readonly GreedLastCorridorRunner runner;
+        internal bool ComparePrevious;
+        internal GreedLastCorridorRunner Athlete => runner;
         readonly List<Mesh> meshes = new List<Mesh>();
         readonly List<Vector3> vertices = new List<Vector3>();
         readonly List<Color> colors = new List<Color>();
@@ -688,7 +690,13 @@ namespace GreedChamber
                 float retract=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.18f,.016f,to));
                 hazard.localScale=new Vector3(1,reach*extend*retract,1);
             }
-            // Carry the feet and the shadow through the sidestep, including timing misses.
+            if (!ComparePrevious && running)
+            {
+                runner.RunPose(new Vector3(lane*LaneWidth,0,Distance),Distance+DistanceOffset,
+                    response,phase,direction,missed);
+                return;
+            }
+            // The original sidestep is retained only for the isolated comparison.
             float shift=response==Move.Twist && !missed
                 ? direction*.54f*Mathf.SmoothStep(0,1,phase/.19f)*Mathf.SmoothStep(1,0,(phase-.43f)/.57f)
                 : 0f;

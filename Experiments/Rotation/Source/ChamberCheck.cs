@@ -14,7 +14,7 @@ namespace GreedChamber
             if(!valid)throw new InvalidOperationException(message);
         }
 
-        void Capture(string frame)
+        void Capture(string frame,bool movie=false)
         {
             if(check==null)return;
             var target=RenderTexture.GetTemporary(Screen.width,Screen.height,24);
@@ -32,7 +32,8 @@ namespace GreedChamber
             hall.View.targetTexture=null;
             RenderTexture.active=old;
             RenderTexture.ReleaseTemporary(target);
-            File.WriteAllBytes(Path.Combine(check,frame+".png"),pixels.EncodeToPNG());
+            File.WriteAllBytes(Path.Combine(check,frame+(movie?".jpg":".png")),
+                movie?pixels.EncodeToJPG(94):pixels.EncodeToPNG());
             Destroy(pixels);
         }
         IEnumerator Verify()
@@ -49,6 +50,7 @@ namespace GreedChamber
         IEnumerator VerifyFrames()
         {
             yield return null;
+            foreach(var wait in MotionReview())yield return wait;
             Capture("home");
             Choose(0);
             Capture("starter");
