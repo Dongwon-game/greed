@@ -28,7 +28,7 @@ namespace GreedChamber
         public static int NextRoom(int fork, int path) => (fork == 2 ? 5 : 3) + path;
         public static int EscapeRoom(int risk) => risk >= 5 ? 7 : risk >= 2 ? 6 : 5;
 
-        public static Hall RiskHall(int risk) => (Hall)(EscapeRoom(risk)-4);
+        public static Hall RiskHall(int risk) => risk>=5?Hall.Forge:risk>=2?Hall.Sun:Hall.Lotus;
         public static Hall RouteHall(int path) => (Hall)(1+path);
         public static string Name(Hall hall) => hall==Hall.Lotus?"연꽃 수로":hall==Hall.Sun?"태양 회랑":hall==Hall.Forge?"칼날 용광로":"입구";
         public static int RoutePairs(int fork,int path) => path==2 ? (fork==2?3:2) : 0;
@@ -36,8 +36,10 @@ namespace GreedChamber
         public bool Leads(int gate) => gate+1<Gates.Length && Gates[gate+1].SecondStrike;
 
         // Authored two-beat answers amid longer rests. Times are in half-second beats.
-        // Never concatenate two pairs or shorten a normal call's input window.
+        // Each marked pair ends before the next phrase. Ordinary calls retain .85s of lead.
         static readonly float[] ShortRaid={2,4,8,12,14};
+        static readonly float[] RelicRaid={2,4,7.5f,9.5f,14};
+        static readonly float[] Judgment={3,5,9,11,14.5f,19,21};
         static readonly float[] SunVault={1.5f,3.25f,5f,6.75f,8.5f,10.5f};
         static readonly float[] FiveOne={3,5,10,16,21};
         static readonly float[] SixOne={3,5,9,13,17,21};
@@ -119,6 +121,10 @@ namespace GreedChamber
                     : index==4 ? EscapePairs(risk) : RoutePairs(index-1,path);
                 Pairs[local]=pairs;
                 float[] raid=Raid(n,pairs,shortRoom);
+                // The second fork teaches two consecutive pairs. The pursuit recalls
+                // them at the door before a lone offbeat and a final reversal.
+                if(!infinite && index==2 && path==2)raid=RelicRaid;
+                if(!infinite && index==4 && risk>=5)raid=Judgment;
                 int phrase=rand.Next(4);
                 int wall=rand.Next(2)==0?1:3;
                 int vertical=rand.Next(2)*2;
@@ -152,6 +158,7 @@ namespace GreedChamber
                             int from=i==0?wall:rand.Next(2)==0?1:3;
                             if(previous==(from==1?Key.Left:Key.Right))from=4-from;
                             if(i>0 && previous!=Key.Center && rand.Next(3)==0)from=2*rand.Next(2);
+                            if(i==2 && (raid==RelicRaid || raid==Judgment))from=vertical;
                             device=(from+(int)face)%4;
                         }
                         else if(follow)
@@ -175,7 +182,8 @@ namespace GreedChamber
                         float begin=1.5f;
                         float end=10.5f;
                         float target=Mathf.Lerp(begin,end,i/(n-1f));
-                        bool syncopate=rand.Next(100)<Math.Min(80,12+pressure*3);
+                        bool syncopate=rand.Next(100)<Math.Min(80,12+pressure*3) &&
+                            (infinite || Halls[local]!=Hall.Lotus);
                         float step=syncopate?.25f:.5f;
                         beat=Mathf.Clamp(Mathf.Round(target/step)*step,prior+1.5f,end-(n-1-i)*1.5f);
                     }

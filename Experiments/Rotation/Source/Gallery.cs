@@ -82,7 +82,7 @@ namespace GreedChamber
                 eyes[i].localRotation=Quaternion.Euler(0,0,12);
                 seams[i]=Item(seam.name,seam);
                 seams[i].SetParent(skyline,false);
-                seams[i].localPosition=new Vector3(side*2.09f,.046f,0);
+                seams[i].localPosition=new Vector3(side*1.78f,.054f,0);
             }
             fork = Item("Three paths",Fork());
             highlight = Item("Chosen seal",Selection());
@@ -524,6 +524,13 @@ namespace GreedChamber
             {
                 Block(0,-R-.24f,0,2*R,.48f,.83f,Ink);
                 Block(x,-R+.035f,0,w+.31f,.08f,.78f,Gold);
+                Block(x,-R+.061f,-.4f,w+.18f,.048f,.10f,Clay);
+                for(int d=-1;d<=1;d+=2)
+                {
+                    var edge=new Vector3(x+d*.46f,-R+.025f,-.47f);
+                    Diamond(edge,.098f,.104f,Gold);
+                    Diamond(edge+Vector3.back*.015f,.046f,.055f,Ink);
+                }
             }
             else if(face==Face.Ceiling)
             {
@@ -545,14 +552,37 @@ namespace GreedChamber
             if(side)
             {
                 float x=face==Face.Left?1.35f:-1.35f;
-                Block(x,.39f,0,.47f,.78f,.27f,Ember);
-                Block(x,.43f,-.13f,.32f,.69f,.07f,Hot);
-                var tip=new Vector3(x,1,-.17f);
-                Tri(tip,tip+new Vector3(-.29f,-.26f,0),tip+new Vector3(.29f,-.26f,0),Hot);
-                for(int i=0;i<3;i++)
+                // A curved, single-edged khopesh, mirrored without flipping the bevel.
+                // Leave the bright leading edge clear against the dark inner arch.
+                float up=face==Face.Left?-1:1;
+                Vector3 K(float t,float height,float z=-.14f)=>new Vector3(x+height*up,t,z);
+                Block(x,.13f,0,.29f,.26f,.24f,Ink);
+                Block(x,.17f,-.13f,.10f,.23f,.035f,Gold);
+                Vector3 top=default,ridge=default,bottom=default;
+                for(int i=0;i<=16;i++)
                 {
-                    var p=new Vector3(x,.41f+.18f*i,-.185f);
-                    Tri(p,p+new Vector3(-.11f,-.10f,0),p+new Vector3(.11f,-.10f,0),Light);
+                    float f=i/16f,t=.18f+.82f*f;
+                    float y=-.035f-.26f*f+.55f*f*f*f;
+                    float w=(.14f+.105f*Mathf.Sin(f*Mathf.PI))*Mathf.Clamp01((1-f)*3.4f);
+                    Vector3 a=K(t,y+w),b=K(t,y-.37f*w,-.22f);
+                    var c=K(t,y-w,-.16f);
+                    if(i!=0)
+                    {
+                        Quad(top,ridge,b,a,Hot);
+                        Quad(ridge,bottom,c,b,i<10?Saffron:Light);
+                        Quad(top,a,a+Vector3.forward*.21f,top+Vector3.forward*.21f,Ember);
+                        Quad(bottom,bottom+Vector3.forward*.21f,c+Vector3.forward*.21f,c,Clay);
+                    }
+                    top=a;ridge=b;bottom=c;
+                }
+                Block(x,.18f,0,.56f,.078f,.46f,Ember);
+                Diamond(K(.18f,0,-.25f),.225f,.094f,Gold);
+                Diamond(K(.18f,0,-.26f),.134f,.056f,Ink);
+                Diamond(K(.18f,0,-.27f),.063f,.035f,Hot);
+                for(int i=0;i<2;i++)
+                {
+                    float t=.41f+.13f*i;
+                    Tri(K(t,-.044f,-.235f),K(t-.067f,-.133f,-.235f),K(t-.067f,.046f,-.235f),Light);
                 }
             }
             else
@@ -593,6 +623,9 @@ namespace GreedChamber
 
         public void Reset(Course course)
         {
+            proposed=-1;
+            if(previewRoom<0 || previewRoom>=course.Halls.Length || course.Infinite ||
+                course.Halls[previewRoom]!=shown)previewRoom=-1;
             var faces=course.Faces;
             var gates=course.Gates;
             chart=gates;

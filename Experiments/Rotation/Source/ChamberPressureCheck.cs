@@ -38,6 +38,7 @@ namespace GreedChamber
                 int path=e.Paths[i-1];
                 Require((int)c.Halls[i]==path+1,"wrong route scenery");
                 Require(replies[i]==(path==2?(i==3?3:2):0) && replies[i]==c.Pairs[i],"wrong relay count");
+                if(path==0)Require(offbeats[i]==0,"unexpected syncopation on bank route");
                 if(path==1)Require(offbeats[i]>0,"missing syncopation");
             }
             Require(replies[4]==Course.EscapePairs(e.Risk) && c.Halls[4]==Course.RiskHall(e.Risk),"escape mismatch");
@@ -51,6 +52,8 @@ namespace GreedChamber
             {
                 Begin(false,1,false,72);
                 Auto(9.65f,path);
+                Require(forks==0 && run.Risk==0 && run.Gold==100 && hall.ShowsPreview(1,path),
+                    "preview changed the stake or showed the wrong bridge");
                 yield return null;
                 Capture("fork-"+names[path]);
                 Auto(12.40f,path);
@@ -71,8 +74,18 @@ namespace GreedChamber
                 Require(hall.ShowsHall(4,Course.RiskHall(run.Risk)),"escape not visible");
                 yield return null;
                 Capture("escape-"+names[path]);
+                Auto(53.02f,path);
+                yield return null;
+                Capture("pursuit-"+names[path]);
                 Home();
             }
+            Begin(false,1,false,72);
+            Auto(9.3f,2);
+            Auto(11.42f,0);
+            Require(hall.ShowsPreview(1,0) && run.Paths[0]==-1 && run.Gold==100,"preview reversal");
+            Auto(12.5f,0);
+            Require(run.Paths[0]==0 && run.Secured==100 && hall.ShowsHall(1,Hall.Lotus),"preview wager");
+            Home();
         }
 
         void CheckReplies()
@@ -164,6 +177,55 @@ namespace GreedChamber
             }
             report.AppendLine($"checked {checkedCount} calls across seven risk levels");
             File.WriteAllText(Path.Combine(check,"long-pressure.txt"),report.ToString());
+        }
+
+        // Separate the value of gear rolls from execution. This uses real score
+        // and settlement methods, not timed inputs or an estimate of human success.
+        void CheckYield(int[] replay)
+        {
+            const int samples=1000;
+            var report=new StringBuilder();
+            var scores=new int[samples];
+            int previousHigh=0;
+            for(int path=0;path<3;path++)
+            {
+                int allRare=0;
+                for(int id=0;id<samples;id++)
+                {
+                    var plan=new Expedition(id);
+                    for(int j=0;j<3;j++)plan.Choose(j,path);
+                    var c=new Course(judge.Sources,id,plan,false,true);
+                    var live=new Expedition(id);
+                    live.StartGift(1);
+                    int chapter=0,rare=0;
+                    for(int i=0;i<c.Gates.Length;i++)
+                    {
+                        int room=(int)(c.Gates[i].Center/Trial.Passage);
+                        if(room!=chapter)
+                        {
+                            if(room==4)live.RecoverCore();
+                            else
+                            {
+                                live.Choose(room-1,path);
+                                if(room==2)live.GiveRelic(path);
+                                rare+=live.Gifts[room-1]%2;
+                            }
+                            chapter=room;
+                        }
+                        live.Resolve(Result.Success,c.Difficulty[i],true);
+                    }
+                    live.Settle();
+                    Require(live.Settled && live.LostGold==0 && live.Hp>0,"settlement");
+                    if(rare==3)allRare++;
+                    scores[id]=live.Score;
+                    if(id==72)Require(live.Score==replay[path],"score model vs timed run");
+                }
+                System.Array.Sort(scores);
+                Require(scores[0]>previousHigh,"overlapping sampled perfect scores");
+                previousHigh=scores[samples-1];
+                report.AppendLine($"path {path}, seeds 0–999, exact play, min {scores[0]}, median {(scores[499]+scores[500])/2f}, p95 {scores[949]}, max {previousHigh}, three upgrades {allRare}");
+            }
+            File.WriteAllText(Path.Combine(check,"yield.txt"),report.ToString());
         }
     }
 }

@@ -19,6 +19,8 @@ namespace GreedChamber
         Expedition run;
         bool endless, demo, passed, missed, retired, restored, writeFailed, personalBest;
         int seed, slot, chosen, next, warned, forks, extra, relic;
+        int volleysSeen, volleysCleared;
+        bool firstEvaded;
         float ready,menuLock;
         const float Pickup=47.55f;
         int LaneChoice=>Mathf.Clamp(Mathf.RoundToInt(lane)+1,0,2);
@@ -110,6 +112,8 @@ namespace GreedChamber
             seed=roll;run=candidate;
             if(infinite){run.GiveBonusGift(extra);run.GiveRelic(pick);} else run.StartGift(pick);
             endless=infinite;demo=lesson;restored=retired=false;
+            firstEvaded=false;
+            volleysSeen=volleysCleared=0;
             clock=0;forks=0;chosen=0;lane=0;moveAt=-2;pose=Move.None;
             ResetTreasure();
             passed=missed=personalBest=writeFailed=false;
@@ -254,6 +258,10 @@ namespace GreedChamber
         void Resolve(Gate g,Key key)
         {
             var r=judge.Decide(g,key,Local-g.Center);
+            bool doubleDodge=g.SecondStrike && firstEvaded && r!=Result.Miss;
+            if(g.SecondStrike)volleysSeen++;
+            if(doubleDodge)volleysCleared++;
+            firstEvaded=chart.Leads(next) && r!=Result.Miss;
             run.Resolve(r,chart.Difficulty[next],Heist);
             if(Heist)
             {
@@ -271,6 +279,7 @@ namespace GreedChamber
             sound.Judge(r);
             string note=r!=Result.Miss?run.LastEffect:key==Key.None?"놓침":key!=g.Answer?"방향 실수":Local<g.Center?"너무 일러요":"너무 늦어요";
             if(run.LastGold>0)note+=(run.LastGold>20?"    공명!  황금 +":"    황금 +")+run.LastGold;
+            if(doubleDodge)note="연속 회피!   "+note;
             Hint(note,run.LastGold>20?.88f:.65f);
             Animate(key,g.Pattern.AvoidanceType,r==Result.Miss);
             if(run.Hp==0)Finish(false);
@@ -293,6 +302,7 @@ namespace GreedChamber
             bool crossing=Heist && forks>0 && clock<Crossing-Trial.Passage+.42f;
             float mark=approach?Crossing:crossing?Crossing-Trial.Passage:-1;
             hall.ShowFork(mark,Fork?LaneChoice:-1,clock);
+            if(Fork)hall.Preview(forks+1,LaneChoice,clock);
             hall.SetPressure(run.Risk,run.RecoveredCore);
             float t=Mathf.Clamp01((clock-moveAt)/.65f);
             hall.Draw(Local,true,t>=1?Move.None:pose,t,direction,t<1&&missed,lane);

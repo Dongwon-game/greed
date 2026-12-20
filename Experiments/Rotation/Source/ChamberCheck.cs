@@ -254,6 +254,7 @@ namespace GreedChamber
                 Require(page==Page.Home && !save.Pending,"next route");
             }
             Require(safe<typical && typical<greedy,"same seed ceiling");
+            CheckYield(new[]{safe,typical,greedy});
             File.WriteAllText(Path.Combine(check,"comparison.txt"),
                 $"same seed 72, starter 1, perfect play: safe {safe} / middle {typical} / greedy {greedy}");
         }

@@ -232,7 +232,8 @@ namespace GreedChamber
             float w=Mathf.Min(418,Width-554), x=Width-w-19;
             float top=y+116;
             Plate(new Rect(x,top,w,187),ink);
-            Text(new Rect(x+19,top+6,w-32,35),"이번 판의 길",17,cream);
+            Text(new Rect(x+19,top+6,w-32,35),"이번 판의 길"+(volleysSeen>0?$"     ·     연속 회피 {volleysCleared} / {volleysSeen}":""),
+                17,cream);
             for(int j=0;j<3;j++)
             {
                 int route=run.Paths[j];
@@ -253,7 +254,11 @@ namespace GreedChamber
             if(demo)return clock<12?"바닥":save.Subtle?"왼벽":"평지";
             if(endless)return $"무한 {(int)(clock/12)+1}  ·  {Course.Name(Course.RiskHall(run.Risk))}";
             if(Fork)return $"갈림길   {forks+1} / 3";
-            if(run.RecoveredCore)return $"탈출   ·   {Mathf.CeilToInt(Trial.Duration-clock)}초 남음";
+            if(run.RecoveredCore)
+            {
+                string pursuit=chart.Pairs[4]>0?$"연속 공격 {chart.Pairs[4]}쌍":"정박";
+                return $"탈출  {Mathf.CeilToInt(Trial.Duration-clock)}초   ·   {pursuit}";
+            }
             if(forks==0)return "1장   ·   진입";
             int path=run.Paths[forks-1];
             string room=Course.Name(Course.RouteHall(path));
@@ -399,7 +404,7 @@ namespace GreedChamber
             {
                 Rect link=new Rect(m-88,168,176,32);
                 Plate(link,ink);
-                string reply=paired?(chart.Gates[next+1].Answer==Key.Left?"다음  ←":"다음  →"):"마지막";
+                string reply=paired?(chart.Gates[next+1].Answer==Key.Left?"다음  ←":"다음  →"):"연속 회피";
                 Text(link,(paired?"1 / 2    ":"2 / 2    ")+reply,16,paired?cream:coral,true);
             }
         }

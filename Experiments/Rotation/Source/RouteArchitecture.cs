@@ -10,15 +10,31 @@ namespace GreedChamber
         Course route;
         readonly List<Transform> scenery = new List<Transform>();
         readonly Mesh[] decks = new Mesh[4];
-        readonly Mesh[,] temples = new Mesh[4,3];
+        readonly Mesh[,] temples = new Mesh[4,4];
         static readonly Color Jade = Hex(0x126374), Nile = Hex(0x093750), Mint = Hex(0x54e7cb),
             Clay = Hex(0xb04c38), Saffron = Hex(0xf89c39), Ash = Hex(0x281932), Steel = Hex(0x48305a);
         static readonly Color[] Skies = { Hex(0xdf3f6e),Hex(0x79cdda),Hex(0xe97642),Hex(0x74284e) };
 
-        void PlaceRoad(int block,int room,int face,Vector3 start)
+        int proposed=-1, previewRoom=-1;
+        Hall shown;
+        float dwellStart, raisedAt;
+
+        public void Preview(int room,int path,float now)
         {
-            int style=(int)route.Halls[room];
-            int depth=route.Infinite ? Mathf.Min(2,(route.First+room)/5) : Mathf.Clamp(room-1,0,2);
+            // Passing through the centre on the way across is not a choice.
+            // Only raise a view of the next room after the feet settle in the lane.
+            if(proposed!=path){proposed=path;dwellStart=now;return;}
+            Hall style=Course.RouteHall(path);
+            if(now-dwellStart<.22f || (previewRoom==room && shown==style))return;
+            previewRoom=room;shown=style;raisedAt=now;
+            PlaceRoad(room,room,0,Vector3.forward*(room*Length),style);
+        }
+
+        void PlaceRoad(int block,int room,int face,Vector3 start,Hall? preview=null)
+        {
+            int style=(int)(preview??route.Halls[room]);
+            int section=route.First+room;
+            int depth=route.Infinite ? (section<10?section/5:2+section/2%2) : Mathf.Clamp(room-1,0,3);
             int slot=block+1;
             if(style==0)
             {
@@ -48,16 +64,22 @@ namespace GreedChamber
                 float elapsed=time+opening-current*Trial.Passage;
                 sky=Color.Lerp(Skies[(int)route.Halls[current-1]],sky,Mathf.SmoothStep(0,1,elapsed/1.2f));
             }
-            View.backgroundColor=Color.Lerp(sky,Hex(0x511d4d),alarm*.48f);
+            View.backgroundColor=Color.Lerp(sky,Hex(0x241946),alarm*.78f);
             for(int i=0;i<route.Halls.Length;i++)
             {
-                if(route.Halls[i]==Hall.Entrance)continue;
+                bool preview=i==previewRoom;
+                if(!preview && route.Halls[i]==Hall.Entrance)continue;
                 // The temple opens up from the ground beyond the fork. No camera
                 // zoom, roll or horizontal input is needed to land on the bridge.
-                float grow=normal && i<4 ? Mathf.SmoothStep(0,1,(time+opening-i*Trial.Passage)/.62f) : 1;
+                float start=preview ? raisedAt : i*Trial.Passage-opening;
+                float grow=normal && i<4 ? Mathf.SmoothStep(0,1,(time-start)/.62f) : 1;
                 scenery[i+1].localPosition=Vector3.forward*(i*Length)-Vector3.up*(1-grow)*7.8f;
             }
         }
+
+        public bool ShowsPreview(int room,int path)=>previewRoom==room && shown==Course.RouteHall(path) &&
+            sections[room+1].GetComponent<MeshFilter>().sharedMesh==decks[(int)shown] &&
+            scenery[room+1].localPosition.y>-.01f;
 
         public bool ShowsHall(int room,Hall expected)
         {
@@ -148,10 +170,13 @@ namespace GreedChamber
                 for(int i=0;i<count;i++)
                 {
                     float z=(i+.5f)*Length/count;
-                    if(water)Garden(s,z,i,depth);
+                    if(depth==3 && kiln)JudgmentHall(s,z,i);
+                    else if(water)Garden(s,z,i,depth);
                     else if(kiln)Foundry(s,z,i,depth);
                     else Orrery(s,z,i,depth);
                 }
+                if(depth==3 && !kiln)
+                    for(int j=0;j<3;j++)Guardian(s,s*(water?4.0f:3.45f),Length*(j+.51f)/3,water?Jade:Plum);
             }
             return Bake(hall+" "+depth);
         }
@@ -226,6 +251,85 @@ namespace GreedChamber
             }
             Block(s*8f,1.7f,z+1,2,10+n%3,2.2f,Clay);
             Block(s*8f,4.7f,z+1,2.27f,.31f,2.48f,Gold);
+        }
+
+        // The vault opens into a procession of black stone sentinels over the
+        // furnace. Heads and gold collars stay clear of every live blade.
+        void JudgmentHall(int s,float z,int n)
+        {
+            Color stone=Hex(0x171329),lapis=Hex(0x323665);
+            float x=3.86f*s;
+            Block(6.40f*s,3.5f,z,1.87f,15,6.38f,lapis);
+            Block(5.42f*s,3.9f,z,.12f,13,1.6f,stone);
+            Block(5.32f*s,3.9f,z,.16f,13,.22f,Gold);
+            Block(5.17f*s,-.5f,z,.22f,.22f,6.36f,Gold);
+            if(n%2==0)Guardian(s,x,z,stone);
+            else
+            {
+                Block(x,2.05f,z,1.77f,10,1.86f,stone);
+                Block(x,1.18f,z,1.96f,.18f,2.02f,Gold);
+                Block(x,1.51f,z,1.92f,.38f,2.0f,Jade);
+                Block(x,3.92f,z,2.35f,.24f,2.50f,Gold);
+                Vector3 o=new Vector3(x,2.79f,z-.97f);
+                Diamond(o,.45f,.96f,Gold);
+                Diamond(o+Vector3.back*.025f,.33f,.80f,Plum);
+                Diamond(o+Vector3.back*.05f,.20f,.56f,Mint);
+                Block(s*2.4f,5.22f,z,4.8f,1.46f,1.74f,stone);
+                Block(s*2.4f,4.56f,z,4.8f,.094f,1.82f,Gold);
+                // Fan of bronze feathers above the lintel.
+                for(int j=0;j<8;j++)
+                {
+                    Vector3 p=new Vector3(s*(.32f+j*.39f),4.73f,z-.90f);
+                    var wing=new Vector3(s*.76f,.95f-j*.043f,0);
+                    var w=Vector3.right*(s*.29f);
+                    Quad(p,p+wing,p+wing+w,p+w,j%2==0?Saffron:Gold);
+                }
+                if(s==1)
+                {
+                    var seal=new Vector3(0,5.04f,z-1.02f);
+                    Disc(seal,.61f,Gold);
+                    Disc(seal+Vector3.back*.03f,.50f,Jade);
+                    Diamond(seal+Vector3.back*.05f,.22f,.41f,Mint);
+                }
+            }
+        }
+
+        void Guardian(int s,float x,float z,Color stone)
+        {
+            // Profile facing the central path, with an inlaid turquoise eye and
+            // a fan collar. The muzzle points inward, above the response channel.
+            Vector3 P(float inward,float y,float d=0)=>new Vector3(x-inward*s,y,z+d);
+            Block(x,.06f,z,2.29f,5.11f,2.5f,stone);
+            Block(x,.13f,z,2.47f,.22f,2.74f,Gold);
+            Block(x,1.55f,z,2.18f,2.7f,2.62f,stone);
+            Block(x,2.20f,z,2.46f,.18f,2.74f,Saffron);
+            for(int j=0;j<3;j++)
+            {
+                var p=P(0,2.02f-j*.24f,-1.36f);
+                var left=p+new Vector3(-.94f,-.25f,0);
+                var right=p+new Vector3(.94f,-.25f,0);
+                var low=Vector3.down*.105f;
+                Quad(left,p,right,p+low,j==1?Mint:Gold);
+            }
+            Vector3 A(float a,float y)=>P(a,y,-1.18f);
+            var nose=A(1.53f,3.00f);var brow=A(.35f,4.12f);var jaw=A(.90f,2.51f);
+            var back=A(-.89f,3.79f);var neck=A(-1.18f,2.46f);
+            Quad(nose,brow,back,jaw,stone);
+            Tri(jaw,back,neck,stone);
+            Tri(nose,A(.44f,3.71f),jaw,Hex(0x313253));
+            for(int i=0;i<2;i++)
+            {
+                float e=-.04f-.67f*i;
+                var tip=A(e-.33f,5.79f-i*.42f);
+                Tri(A(e+.36f,3.8f),tip,A(e-.34f,3.65f),stone);
+                Tri(A(e+.15f,3.97f),tip,A(e-.18f,3.92f),Gold);
+            }
+            Vector3 v=Vector3.back*.04f;
+            Tri(brow+v,nose+v,A(.43f,3.81f)+v,Gold);
+            var eye=A(.31f,3.49f)+v;
+            Diamond(eye,.37f,.145f,Mint);
+            Diamond(eye+v,.08f,.14f,Light);
+            Quad(jaw+v,neck+v,neck+v+Vector3.down*.13f,jaw+v+Vector3.down*.13f,Gold);
         }
 
         void Foundry(int s,float z,int n,int depth)
