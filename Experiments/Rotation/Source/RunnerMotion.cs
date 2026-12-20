@@ -11,14 +11,17 @@ namespace GreedLast
         const float Contact = .30f, Tau = 2f * Mathf.PI;
         float lastRun = -1, lastLane, steering;
         internal Vector3 Support => leftLeg.Sole;
+        internal Vector3 RightSupport => rightLeg.Sole;
+        internal Vector3 Wrist => leftArm.Hand;
         internal Vector3 Pelvis => hips.localPosition;
         static float Ease(float a,float b,float x) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,x));
         static float Pulse(float a,float b,float c,float d,float t) => Ease(a,b,t)*(1-Ease(c,d,t));
 
-        internal void RunPose(Vector3 track,float distance,Move move,float t,float direction,bool hit)
+        internal void RunPose(Vector3 track,float distance,Move move,float t,float direction,bool hit,bool previous=false)
         {
             // One full cycle per two footfalls. Never restart it at a room boundary.
             float p=Mathf.Repeat(distance/Cycle,1);
+            var sample=new StrideSample(distance/Cycle,previous);
             float theta=Tau*p;
             float step=Mathf.Cos(theta+.43f);
             float stance=Mathf.Cos(theta-.83f);
@@ -58,10 +61,12 @@ namespace GreedLast
                 chest+14*lean,-5*stance*stride-bank);
             head.localRotation=Quaternion.Euler(-14-2*load*stride-27*slide-9*stumble-4*land,
                 -chest*.45f-14*lean,1.8f*stance*stride+.67f*bank);
-            leftArm.Drive(theta,stride,tuck,lead,slide,cut,stumble,push);
-            rightArm.Drive(theta,stride,tuck,lead,slide,cut,stumble,push);
-            leftLeg.Footfall(p,tuck,slide,lead>0,cut,steering);
-            rightLeg.Footfall(Mathf.Repeat(p+.5f,1),tuck,slide,lead<0,cut,steering);
+            float weight=sample.Live ? (1-tuck)*(1-slide)*(1-stumble) : 0;
+            if(weight>0)CaptureBody(sample,weight,push,bank,lean,cut,land);
+            leftArm.Drive(theta,stride,tuck,lead,slide,cut,stumble,push,sample,weight);
+            rightArm.Drive(theta,stride,tuck,lead,slide,cut,stumble,push,sample,weight);
+            leftLeg.Footfall(p,tuck,slide,lead>0,cut,steering,sample,weight);
+            rightLeg.Footfall(Mathf.Repeat(p+.5f,1),tuck,slide,lead<0,cut,steering,sample,weight);
 
             if(sashTop && sashEnd)
             {
@@ -88,7 +93,10 @@ namespace GreedLast
 
         private sealed partial class Arm
         {
-            internal void Drive(float theta,float stride,float tuck,float lead,float slide,float cut,float hit,float lean)
+            internal Vector3 Hand => root.InverseTransformPoint(wrist.position);
+            Vector3 palmAxis;
+            internal void Drive(float theta,float stride,float tuck,float lead,float slide,float cut,float hit,float lean,
+                StrideSample sample,float weight)
             {
                 float pump=-side*Mathf.Cos(theta+.32f);
                 float fore=-side*Mathf.Cos(theta+.04f);
@@ -100,15 +108,46 @@ namespace GreedLast
                 float spread=.25f+.3f*Mathf.Abs(cut)+.25f*slide+.35f*hit;
                 var upperDir=new Vector3(side*spread,-Mathf.Cos(a),Mathf.Sin(a));
                 var foreDir=new Vector3(side*(-.13f-.20f*drive+.18f*slide),-Mathf.Cos(b),Mathf.Sin(b));
+                int channel=side>0?4:10;
+                if(weight>0)
+                {
+                    // Align the two captured shoulder rest angles to this narrower
+                    // rig. Keep the actor's timing, including the trailing wrist.
+                    float follow=weight*(1-.55f*Mathf.Abs(cut));
+                    var swing=sample.At(channel);
+                    var lower=sample.At(channel+1);
+                    float behind=Mathf.InverseLerp(.25f,-.85f,swing.z);
+                    var basis=Quaternion.Euler(-12+12*side,0,0);
+                    swing=basis*swing;
+                    lower=Quaternion.Euler(-22-13*behind+side*3,0,0)*lower;
+                    upperDir=Vector3.Slerp(upperDir,swing,follow);
+                    foreDir=Vector3.Slerp(foreDir,lower,follow);
+                }
                 upper.rotation=frame*Quaternion.FromToRotation(restUpper,upperDir);
                 elbow.rotation=frame*Quaternion.FromToRotation(restForearm,foreDir);
                 wrist.localRotation=Quaternion.Euler(-7+5*fore,0,side*(10+4*drive));
+                if(weight>0)
+                {
+                    if(palmAxis.sqrMagnitude<.01f)
+                    {
+                        string suffix=side>0?".L":".R";
+                        var knuckle=wrist.Find("metacarpal2"+suffix+"/finger3-1"+suffix);
+                        palmAxis=wrist.InverseTransformPoint(knuckle.position).normalized;
+                    }
+                    // The BVH hand endpoint is longer than the runner's palm.
+                    // Transfer a little of the recorded flexion around a neutral wrist.
+                    var flex=Quaternion.FromToRotation(frame*sample.At(channel+1),frame*sample.At(channel+2));
+                    var aim=Quaternion.Slerp(Quaternion.identity,flex,.28f)*(frame*foreDir);
+                    var align=Quaternion.FromToRotation(wrist.TransformDirection(palmAxis),aim);
+                    wrist.rotation=Quaternion.Slerp(Quaternion.identity,align,weight*.84f)*wrist.rotation;
+                }
             }
         }
 
         private sealed partial class Leg
         {
-            internal void Footfall(float p,float tuck,float slide,bool front,float cut,float steer)
+            internal void Footfall(float p,float tuck,float slide,bool front,float cut,float steer,
+                StrideSample sample,float weight)
             {
                 float sign=Mathf.Sign(bindFoot.x);
                 float c=Mathf.Clamp01(p/Contact), s=Mathf.InverseLerp(Contact,1,p);
@@ -120,21 +159,25 @@ namespace GreedLast
                 float pitch=-8+8*Ease(0,.24f,c)+48*Ease(.56f,1,c)
                     +19*Ease(0,.22f,s)-75*Ease(.24f,.86f,s);
                 float roll=Ease(.24f,.56f,c)*(1-Ease(.34f,.77f,s));
-                float across=sign*(.057f+.053f*recovery)+cut*(sign*cut>0?.135f:-.165f);
-                across+=steer*Mathf.Clamp(forward,-.23f,.23f)*.55f;
+                float across=sign*(.057f+.053f*recovery);
+                float shift=cut*(sign*cut>0?.135f:-.165f)+steer*Mathf.Clamp(forward,-.23f,.23f)*.55f;
                 var path=new Vector3(across,lift,forward);
                 path=Vector3.Lerp(path,new Vector3(sign*.105f,front?.32f:.25f,front?.27f:-.46f),tuck);
                 path=Vector3.Lerp(path,new Vector3(sign*.148f,0,front?.50f:-.34f),slide);
                 pitch=Mathf.Lerp(Mathf.Lerp(pitch,front?4:56,tuck),front?-14:43,slide);
                 roll=Mathf.Lerp(roll,front?0:1,slide);
+                float yaw=sign*3;
+                Vector3 kneeAxis=new Vector3(sign*(.085f+.34f*slide)+.15f*cut,0,1);
+                if(weight>0)Transfer(sample,weight,p,sign,ref path,ref pitch,ref yaw,ref roll,ref kneeAxis);
+                path.x+=shift*(1-tuck)*(1-slide);
                 var pivot=new Vector3(0,-bindFoot.y,Mathf.Lerp(-.06f,.176f,roll));
-                var sandal=Quaternion.Euler(pitch,sign*3+cut*9,0);
+                var sandal=Quaternion.Euler(pitch,yaw+cut*9,0);
                 Vector3 target=path-sandal*pivot+Vector3.forward*pivot.z;
                 Vector3 hip=root.InverseTransformPoint(thigh.position);
                 Vector3 axis=(target-hip).normalized;
                 float span=Mathf.Clamp((target-hip).magnitude,Mathf.Abs(thighLength-shinLength)+.001f,
                     thighLength+shinLength-.001f);
-                Vector3 pole=Vector3.ProjectOnPlane(new Vector3(sign*(.085f+.34f*slide)+.15f*cut,0,1),axis).normalized;
+                Vector3 pole=Vector3.ProjectOnPlane(kneeAxis,axis).normalized;
                 float along=(thighLength*thighLength-shinLength*shinLength+span*span)/(2*span);
                 Vector3 knee=axis*along+pole*Mathf.Sqrt(Mathf.Max(0,thighLength*thighLength-along*along));
                 thigh.rotation=root.rotation*Quaternion.FromToRotation(bindThigh,knee);

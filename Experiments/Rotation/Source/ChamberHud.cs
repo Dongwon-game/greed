@@ -382,8 +382,9 @@ namespace GreedChamber
             }
             if(clock<flashUntil)
             {
-                Plate(new Rect(m-205,H-75,410,44),ink);
-                Text(new Rect(m-205,H-75,410,44),flash,18,run.LastGold>20&&clock-burstAt<.88f?gold:cream,true);
+                Rect feedback=new Rect(m-205,H-47,410,40);
+                Plate(feedback,ink);
+                Text(feedback,flash,18,run.LastGold>20&&clock-burstAt<.88f?gold:cream,true);
             }
             if(next>=chart.Gates.Length)return;
             var g=chart.Gates[next];

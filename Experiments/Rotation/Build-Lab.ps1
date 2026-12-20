@@ -2,7 +2,8 @@
 param(
     [string]$OutputRoot = (Join-Path $env:LOCALAPPDATA 'GreedLabBuilds'),
     [string]$Editor = 'C:\Program Files\Unity\Hub\Editor\6000.4.3f1\Editor\Unity.exe',
-    [switch]$PrepareOnly
+    [switch]$PrepareOnly,
+    [switch]$CaptureRun
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -56,11 +57,18 @@ if ($p.ExitCode) {throw "Editor $($p.ExitCode) - $editorLog"}
 if ($PrepareOnly) {return}
 $exe = "$root\Windows\GreedChamber.exe"
 if (!(Test-Path -LiteralPath $exe)) {throw 'No standalone'}
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'OPEN-MOTION.txt') -Destination "$root\Windows\OPEN-MOTION.txt"
 foreach ($size in '1280x720','1024x768') {
     $out = (New-Item -ItemType Directory -Path "$root\$size").FullName
     $dim = $size.Split('x')
-    $p = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -ArgumentList @('-batchmode','-disableaudio','-force-d3d11','-screen-fullscreen','0','-screen-width',$dim[0],'-screen-height',$dim[1],'-chamberCheck',('"'+$out+'"'),'-logFile',('"'+$out+'\player.log"'))
-    if (!$p.WaitForExit(120000)) {throw "Isolated player timeout, process $($p.Id)"}
+    $playerArgs = @('-batchmode','-disableaudio','-force-d3d11','-screen-fullscreen','0','-screen-width',$dim[0],'-screen-height',$dim[1],'-chamberCheck',('"'+$out+'"'),'-logFile',('"'+$out+'\player.log"'))
+    $timeout = 120000
+    if ($CaptureRun -and $size -eq '1280x720') {
+        $playerArgs += '-chamberRunFrames'
+        $timeout = 240000
+    }
+    $p = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -ArgumentList $playerArgs
+    if (!$p.WaitForExit($timeout)) {throw "Isolated player timeout, process $($p.Id)"}
     if ($p.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$out\passed.txt")) {throw "Check failed $out"}
     Get-Content "$out\passed.txt"
 }

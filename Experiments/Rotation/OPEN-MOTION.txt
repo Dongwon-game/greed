@@ -1,0 +1,14 @@
+Open Motion Project by ACCAD/The Ohio State University
+Male 1 • C03 Run (Male1_C03_Run.bvh)
+https://accad.osu.edu/research/motion-lab/mocap-system-and-data
+https://accad.osu.edu/sites/accad.osu.edu/files/Male1_bvh.zip
+
+Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+
+GREED adapted this performance by extracting joint trajectories, adjusting
+the forward axis, removing travel and deceleration, retiming two strides,
+smoothing the seam and retargeting to the runner with foot contact correction.
+The motion data in AccadRun.json is shared under CC BY 3.0.
+The actor's recorded motion is used for running. Game actions are blended
+separately. No endorsement by the authors or institution is implied.
