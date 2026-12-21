@@ -157,7 +157,7 @@ namespace GreedLast
             {
                 float sign=Mathf.Sign(bindFoot.x);
                 Transfer(sample,p,sign,out var path,out var pitch,out var yaw,out var roll,out var kneeAxis);
-                if(action.Weight>0)ActionFoot(action,sign,ref path,ref pitch,ref yaw,ref roll,ref kneeAxis);
+                if(action.Weight>0)ActionFoot(action,sign,p,ref path,ref pitch,ref yaw,ref roll,ref kneeAxis);
                 float s=Mathf.InverseLerp(.30f,1,p);
                 float forward=.31f-Cycle*p+Cycle*s*s*(3-2*s);
                 path.x+=steer*Mathf.Clamp(forward,-.23f,.23f)*.55f;
@@ -170,8 +170,8 @@ namespace GreedLast
                 float span=Mathf.Max((target-hip).magnitude,Mathf.Abs(thighLength-shinLength)+.001f);
                 // Gradually approach full extension rather than snapping the
                 // knee straight at toe-off. Leave the support window exact.
-                const float margin=.010f;
-                if(!sample.Previous && span>limit-margin && p>.20f)
+                float margin=.010f*Pulse(.20f,.24f,.85f,.97f,p);
+                if(!sample.Previous && margin>0 && span>limit-margin)
                     span=limit-margin*Mathf.Exp(-(span-limit+margin)/margin);
                 else span=Mathf.Min(span,limit);
                 Vector3 pole=Vector3.ProjectOnPlane(kneeAxis,axis).normalized;

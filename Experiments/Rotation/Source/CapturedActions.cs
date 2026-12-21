@@ -16,8 +16,8 @@ namespace GreedLast
             const int Keys=31, Channels=48;
             static float[] original,filtered;
             readonly float[] values;
-            readonly int a,b;
-            readonly float fraction;
+            readonly int a,b,first;
+            readonly float fraction,age;
             readonly bool mirror;
             public readonly bool Side,Low,Previous;
             public readonly float Weight,Bank,Lead;
@@ -59,9 +59,11 @@ namespace GreedLast
                 mirror=flip && !Side;
                 Lead=mirror?-1:1;
                 int clip=Side?(direction<0?2:3):Low?1:0;
-                float key=Mathf.Clamp01(t)*(Keys-1);
+                first=clip*Keys*Channels;
+                age=Mathf.Clamp01(t);
+                float key=age*(Keys-1);
                 int i=Mathf.Min(Keys-2,Mathf.FloorToInt(key));
-                a=(clip*Keys+i)*Channels;
+                a=first+i*Channels;
                 b=a+Channels;
                 fraction=key-i;
                 Weight=Side?Pulse(0,.19f,.42f,1,t):Low?Pulse(0,.24f,.56f,1,t):Pulse(0,.18f,.69f,1,t);
@@ -78,6 +80,27 @@ namespace GreedLast
                 int i=a+channel*3,j=b+channel*3;
                 return Vector3.Lerp(new Vector3(values[i],values[i+1],values[i+2]),
                     new Vector3(values[j],values[j+1],values[j+2]),t);
+            }
+
+            public void Plant(float phase,float sign,Vector3 runningFoot,ref Vector3 foot,
+                float pitch,float roll,ref float anklePitch,ref float rock)
+            {
+                // Predict the track point under the middle of this stance.
+                // Subtract the moving hip so a planted foot can push sideways
+                // without sliding along with it. No history or frame-rate lag.
+                float mark=phase>.5f?phase-1:phase;
+                float pin=Pulse(-.14f,.01f,.195f,.33f,mark)*Pulse(0,.16f,.80f,1,age);
+                if(pin<=0)return;
+                float mid=Mathf.Clamp01(age+(.10f-mark)*Cycle/(GreedLastRunCore.RunSpeedMetersPerSecond*.65f));
+                float key=mid*(Keys-1);
+                int i=Mathf.Min(Keys-2,Mathf.FloorToInt(key));
+                int k=first+Channels*i;
+                float travel=Side?Mathf.Lerp(values[k],values[k+Channels],key-i)*(1-Ease(.43f,1,mid)):0;
+                float width=.044f+(Side?.091f:.065f)*Pulse(0,.25f,.45f,1,mid);
+                float x=sign*Mathf.Clamp(width+sign*(travel-Offset.x),.035f,.29f);
+                foot=Vector3.Lerp(foot,new Vector3(x,0,runningFoot.z),pin);
+                anklePitch=Mathf.Lerp(anklePitch,pitch,pin);
+                rock=Mathf.Lerp(rock,roll,pin);
             }
 
             public Vector3 At(int channel)
@@ -134,7 +157,7 @@ namespace GreedLast
             }
             internal Vector3 Pivot => anklePivot;
 
-            void ActionFoot(ActionSample action,float sign,ref Vector3 path,ref float pitch,
+            void ActionFoot(ActionSample action,float sign,float phase,ref Vector3 path,ref float pitch,
                 ref float yaw,ref float roll,ref Vector3 knee)
             {
                 int start=sign>0?7:13;
@@ -167,10 +190,14 @@ namespace GreedLast
                     sole.z=Mathf.Lerp(sole.z,path.z,.32f*(1-flight));
                 }
                 float w=action.Weight;
+                var runningFoot=path;
                 path=Vector3.Lerp(path,sole,w);
+                float stancePitch=pitch,stanceRoll=roll;
                 pitch=Mathf.Lerp(pitch,angles.x,w);
                 yaw=Mathf.Lerp(yaw,angles.y,w);
                 roll=Mathf.Lerp(roll,rock,w);
+                if(!action.Previous && (action.Low || action.Side))
+                    action.Plant(phase,sign,runningFoot,ref path,stancePitch,stanceRoll,ref pitch,ref roll);
                 var pole=action.At(start+1);
                 if(action.Low)pole.x*=.52f;
                 pole.z=Mathf.Max(.55f,pole.z);

@@ -60,6 +60,8 @@ namespace GreedChamber
             Step(clock+.09f);
             Hit(gates[2],"놓침",3,hp);
             Require(missed && next==3,"unattended stumble");
+            yield return null;
+            Capture("impact-timeout");
             float late=gates[3].Center+.38f;
             Require(gates[3].Answer==Key.Right && late<=gates[3].Deadline &&
                 late>gates[3].Center+gates[3].Pattern.GoodWindowSeconds,"late window");
@@ -67,6 +69,8 @@ namespace GreedChamber
             Step(clock+.09f);
             Hit(gates[3],"너무 늦어요",4,hp);
             Require(!missed && pose==Move.Twist && direction>0,"late tap keeps right dodge");
+            yield return null;
+            Capture("impact-late");
             Home();
             Require(!ImpactVisible && !DamageNotice,"impact home reset");
 

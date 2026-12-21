@@ -37,7 +37,8 @@ namespace GreedChamber
             string stats=$"ACCAD C03 2 strides, pelvis {hi-lo} m, 4 contacts drift {slip} m, peak sole {peakStep} m and wrist {peakArm} m per 1/180 s";
             Require(hi-lo>.055f && hi-lo<.115f && slip<.012f && peakArm<.058f && peakStep<.09f,stats);
             Require(Vector3.Distance(start,foot)<.001f && Vector3.Distance(startHand,hand)<.001f,"loop wrap");
-            File.WriteAllText(Path.Combine(check,"stride.txt"),stats+"\n"+SteadyReview(actor)+"\n"+ActionReview(actor));
+            File.WriteAllText(Path.Combine(check,"stride.txt"),stats+"\n"+SteadyReview(actor)+"\n"+
+                PlantReview(actor)+"\n"+ActionReview(actor)+"\n"+RateReview(actor));
             Home();
             if(Screen.width!=1280)yield break;
             foreach(var wait in SideReview())yield return wait;
@@ -103,9 +104,76 @@ namespace GreedChamber
             return stats;
         }
 
+        static string PlantReview(GreedLastCorridorRunner actor)
+        {
+            // Same nominal support phases of the running take, both feet,
+            // including the full change of lateral position and forward travel.
+            float Error(bool previous)
+            {
+                float total=0;
+                int samples=0;
+                for(int action=1;action<=3;action++)
+                for(int phase=0;phase<8;phase++)
+                {
+                    Vector3 last=Vector3.zero;
+                    bool planted=false;
+                    for(int i=0;i<=ActionFrames;i++)
+                    {
+                        float cycle=2+phase*.125f+i*Trial.Speed/(60*GreedLastCorridorRunner.Cycle);
+                        float d=cycle*GreedLastCorridorRunner.Cycle;
+                        actor.RunPose(Vector3.forward*d,d,Actions[action],i/(float)ActionFrames,
+                            ActionSide(action),false,previous);
+                        float p=Mathf.Repeat(cycle,1);
+                        bool support=i>=6 && i<=32 && Mathf.Repeat(p,.5f)<=.20f;
+                        var foot=actor.MotionOffset+(p<.5f?actor.Support:actor.RightSupport);
+                        if(support && planted)
+                        {
+                            total+=Vector3.Distance(foot,last);
+                            samples++;
+                        }
+                        last=foot;
+                        planted=support;
+                    }
+                }
+                Require(samples>100,"insufficient contact samples");
+                return total/samples;
+            }
+            float before=Error(true),after=Error(false);
+            string stats=$"Crouch and sidesteps, mean sole travel per 60 Hz stance sample {before} -> {after} m";
+            Require(after<before*.7f,stats);
+            return stats;
+        }
+
         const int ActionFrames=39; // .65 seconds at 60 Hz
         static readonly Move[] Actions={Move.Jump,Move.Slide,Move.Twist,Move.Twist};
         static float ActionSide(int index) => index==2?-1:index==3?1:0;
+
+        static string RateReview(GreedLastCorridorRunner actor)
+        {
+            // A different render rate must not change the sampled contact or
+            // prolong recovery. Line up common instants on a 120 Hz grid.
+            var reference=new PoseMark[31];
+            float difference=0;
+            for(int action=0;action<Actions.Length;action++)
+            foreach(int step in new[]{1,2,4})
+            {
+                for(int i=0;i<=120;i+=step)
+                {
+                    float distance=i*(Trial.Speed/120);
+                    float t=(i-12)/78f;
+                    bool active=t>=0 && t<1;
+                    actor.RunPose(Vector3.zero,distance,active?Actions[action]:Move.None,
+                        active?t:1,active?ActionSide(action):0,false);
+                    if(i%4!=0)continue;
+                    var mark=new PoseMark(actor);
+                    if(step==1)reference[i/4]=mark;
+                    else difference=Mathf.Max(difference,mark.Gap(reference[i/4]));
+                }
+            }
+            string stats=$"4 single actions at 30/60/120 Hz, max common pose gap {difference} m";
+            Require(difference<.001f,stats);
+            return stats;
+        }
 
         // Remove only forward travel. Include root lift/lateral displacement in
         // every comparison so a pose reset can't be hidden by a local-space test.

@@ -156,8 +156,12 @@ namespace GreedChamber
                 Require(!Playing&&!passed&&!save.Pending&&run.RecoveredCore&&run.Settled&&run.LostGold==atRisk&&
                     run.Score==earned && run.EscapeAward==0 && save.NormalBest==earned,"failed escape");
                 yield return null;
-                Require(LastBlow && !ImpactVisible,"final hit feedback");
+                Require(LastBlow && ImpactVisible,"final hit feedback");
+                float atDeath=clock;
+                AdvanceFinalImpact(.08f);
                 Capture("failed-escape");
+                AdvanceFinalImpact(.30f);
+                Require(!ImpactVisible && LastBlow && clock==atDeath && run.Score==earned,"final hit expiration");
                 Begin(false,2);
                 while(Playing && clock<Pickup)Tick(clock+.05f,Key.None);
                 Require(!Playing&&!passed&&!save.Pending&&!run.RecoveredCore&&run.Hp==0,"failed approach");
@@ -210,8 +214,11 @@ namespace GreedChamber
                 Choose(0);
                 Require(Playing && seed!=oldSeed && run.Score==0 && save.Uses(2)==0 && run.BonusGift==oldGift && run.Relic==oldRelic,"retry");
                 for(int i=0;i<900 && Playing;i++)Tick(clock+.05f,Key.None);
-                Require(!Playing && run.Hp==0 && LastBlow && !ImpactVisible &&
+                DrawWorld();
+                Require(!Playing && run.Hp==0 && LastBlow && ImpactVisible &&
                     new ChamberSave(check).Best==best,"death or record");
+                AdvanceFinalImpact(.4f);
+                Require(!ImpactVisible,"endless result cleanup");
                 Begin(false,0,true);Auto(24.02f,0);
                 Require(passed && run.Exact==8,"demo");
                 Home();

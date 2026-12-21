@@ -171,6 +171,9 @@ namespace GreedChamber
             if(Input.touchCount>0)click=Input.GetTouch(0).phase==TouchPhase.Began;
             if(!Playing)
             {
+                if(page==Page.Result && LastBlow && finalImpactAge<ImpactDuration)
+                    AdvanceFinalImpact(Time.unscaledDeltaTime);
+                else if(page!=Page.Pause)hall.HideImpact();
                 if(menuLock>0)return;
                 Page before=page;
                 if(esc)Back();
