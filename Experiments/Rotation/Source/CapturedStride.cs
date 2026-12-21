@@ -20,8 +20,11 @@ namespace GreedLast
             readonly int a,b,c,d;
             readonly float t;
 
-            public StrideSample(float cycles)
+            public readonly bool Previous;
+
+            public StrideSample(float cycles,bool previous)
             {
+                Previous=previous;
                 if (values==null)
                 {
                     var clip=Resources.Load<TextAsset>("AccadRun");
@@ -52,38 +55,60 @@ namespace GreedLast
             }
         }
 
-        void CaptureBody(StrideSample sample,float weight,float push,float bank,float lean,float cut,float land)
+        void CaptureBody(StrideSample sample,float push)
         {
             var pelvis=sample.At(0);
-            // The wide one-piece belt magnifies the performer's pelvic roll.
             var belt=sample.At(1);
-            belt.z*=.56f;
             var shoulders=sample.At(2);
-            shoulders.y*=1.24f;
+            var gaze=sample.At(3);
+            if(sample.Previous)
+            {
+                belt.z*=.56f;
+                shoulders.y*=1.24f;
+            }
+            else
+            {
+                // Keep the actor's asymmetric contacts. The close chase camera
+                // magnifies vertical travel and the belt amplifies pelvic roll.
+                var center=new Vector3(0,.798f,.016f);
+                pelvis=center+Vector3.Scale(pelvis-center,new Vector3(.80f,.67f,.74f));
+                belt.y*=.65f;
+                belt.z*=.36f;
+                shoulders.x=Mathf.Lerp(14,shoulders.x,.70f);
+                shoulders.z*=.72f;
+                gaze=Vector3.Lerp(new Vector3(4,0,0),gaze,.46f);
+            }
+            float bank=push*9;
             var hipsQ=Quaternion.Euler(belt+new Vector3(0,5*push,-.28f*bank));
-            var chestQ=Quaternion.Euler(shoulders+new Vector3(7*land,5*push+14*lean,-1.28f*bank));
-            var gazeQ=Quaternion.Euler(sample.At(3)+new Vector3(3*land,5*push,-.61f*bank));
+            var chestQ=Quaternion.Euler(shoulders+new Vector3(0,5*push,-1.28f*bank));
+            var gazeQ=Quaternion.Euler(gaze+new Vector3(0,5*push,-.61f*bank));
             // Rig pivot is behind the midpoint of the two femurs.
             var offset=pelvis-new Vector3(0,restHips.y,0);
-            offset.y-=.064f*Mathf.Abs(cut)+.067f*land;
             offset+=Vector3.forward*.09f-hipsQ*(Vector3.forward*.09f);
-            hips.localPosition=Vector3.Lerp(hips.localPosition,restHips+offset,weight);
-            hips.localRotation=Quaternion.Slerp(hips.localRotation,hipsQ,weight);
-            spine.localRotation=Quaternion.Slerp(spine.localRotation,Quaternion.Inverse(hipsQ)*chestQ,weight);
-            head.localRotation=Quaternion.Slerp(head.localRotation,Quaternion.Inverse(chestQ)*gazeQ,weight);
+            hips.localPosition=restHips+offset;
+            hips.localRotation=hipsQ;
+            spine.localRotation=Quaternion.Inverse(hipsQ)*chestQ;
+            head.localRotation=Quaternion.Inverse(chestQ)*gazeQ;
         }
 
         private sealed partial class Leg
         {
             // C03 crosses a narrow footprint on the way into stance. Preserve its
             // recovery arc. During support, pin a single point under the forefoot.
-            void Transfer(StrideSample sample,float weight,float phase,float sign,
-                ref Vector3 path,ref float pitch,ref float yaw,ref float roll,ref Vector3 knee)
+            void Transfer(StrideSample sample,float phase,float sign,
+                out Vector3 path,out float pitch,out float yaw,out float roll,out Vector3 knee)
             {
                 int start=sign>0 ? 7 : 13;
                 Vector3 ankle=sample.At(start);
                 Vector3 rotation=sample.At(start+2);
                 float lockFoot=1-Ease(.205f,.345f,phase)+Ease(.845f,1,phase);
+                if(!sample.Previous)
+                {
+                    // Only soften the free leg. The support point below still
+                    // travels back by exactly the distance the runner advances.
+                    ankle.y-=.21f*Mathf.Max(0,ankle.y-.10f);
+                    rotation.x-=.39f*Mathf.Max(0,rotation.x-70);
+                }
                 float plantedPitch=6-5*Ease(0,.085f,phase)+38*Ease(.085f,.25f,phase);
                 // Approach the same pitch on either side of the loop.
                 if(phase>.5f)plantedPitch=6;
@@ -97,12 +122,11 @@ namespace GreedLast
                 free.y=Mathf.Max(0,free.y);
                 float mark=phase>.5f ? phase-1 : phase;
                 Vector3 planted=new Vector3(sign*.044f,0,.135f-Cycle*mark);
-                var target=Vector3.Lerp(free,planted,lockFoot);
-                path=Vector3.Lerp(path,target,weight);
-                pitch=Mathf.Lerp(pitch,pitchTarget,weight);
-                yaw=Mathf.Lerp(yaw,yawTarget,weight);
-                roll=Mathf.Lerp(roll,Mathf.InverseLerp(-.06f,.176f,toe),weight);
-                knee=Vector3.Lerp(knee,sample.At(start+1),weight*.8f);
+                path=Vector3.Lerp(free,planted,lockFoot);
+                pitch=pitchTarget;
+                yaw=yawTarget;
+                roll=Mathf.InverseLerp(-.06f,.176f,toe);
+                knee=Vector3.Lerp(new Vector3(sign*.085f,0,1),sample.At(start+1),.8f);
             }
         }
     }

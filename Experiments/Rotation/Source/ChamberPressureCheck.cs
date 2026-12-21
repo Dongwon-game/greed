@@ -106,6 +106,7 @@ namespace GreedChamber
                 Require(next==start+1,"paused volley");
                 Tick(b.Center+(mode==3?.21f:-.21f),b.Answer);
                 Require(next==start+2 && run.Miss==(mode<=1?1:0) && run.Good==(mode<=1?1:2),"lost recovery");
+                Require(!DamageNotice && !ImpactVisible,"residual first strike after recovery");
                 Home();
             }
             var original=save;

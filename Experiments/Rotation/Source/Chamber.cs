@@ -89,6 +89,7 @@ namespace GreedChamber
             hall.CorePickup(-1);
             hall.SetPressure(0,false);
             ResetTreasure();
+            ResetImpact();
             hall.Draw(0,false,Move.None,1,0,false,0);
         }
 
@@ -116,6 +117,7 @@ namespace GreedChamber
             volleysSeen=volleysCleared=0;
             clock=0;forks=0;chosen=0;lane=0;moveAt=-2;pose=Move.None;
             ResetTreasure();
+            ResetImpact();
             passed=missed=personalBest=writeFailed=false;
             page=Page.Play;
             ready=check==null?1.5f:0;
@@ -133,6 +135,7 @@ namespace GreedChamber
             passed=win;
             if(Heist)sound.EndRun(win);else sound.Stop();
             page=Page.Result;
+            hall.HideImpact();
             menuLock=.25f;
             if(endless)
             {
@@ -262,6 +265,7 @@ namespace GreedChamber
             if(g.SecondStrike)volleysSeen++;
             if(doubleDodge)volleysCleared++;
             firstEvaded=chart.Leads(next) && r!=Result.Miss;
+            int hpBefore=run.Hp;
             run.Resolve(r,chart.Difficulty[next],Heist);
             if(Heist)
             {
@@ -278,6 +282,8 @@ namespace GreedChamber
             next++;
             sound.Judge(r);
             string note=r!=Result.Miss?run.LastEffect:key==Key.None?"놓침":key!=g.Answer?"방향 실수":Local<g.Center?"너무 일러요":"너무 늦어요";
+            if(r==Result.Miss && run.Hp<hpBefore)RecordImpact(g,note,hpBefore-run.Hp);
+            else ResetImpact();
             if(run.LastGold>0)note+=(run.LastGold>20?"    공명!  황금 +":"    황금 +")+run.LastGold;
             if(doubleDodge)note="연속 회피!   "+note;
             Hint(note,run.LastGold>20?.88f:.65f);
@@ -305,7 +311,8 @@ namespace GreedChamber
             if(Fork)hall.Preview(forks+1,LaneChoice,clock);
             hall.SetPressure(run.Risk,run.RecoveredCore);
             float t=Mathf.Clamp01((clock-moveAt)/.65f);
-            hall.Draw(Local,true,t>=1?Move.None:pose,t,direction,t<1&&missed,lane);
+            hall.Draw(Local,true,t>=1?Move.None:pose,t,direction,t<1&&missed,lane,Recoil());
+            DrawImpact();
             DrawTreasure(approach?mark:-1);
         }
         void Back()

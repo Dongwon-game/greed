@@ -666,7 +666,8 @@ namespace GreedChamber
             HideUnused(sockets,gates.Length);
             HideUnused(hazards,gates.Length);
         }
-        public void Draw(float time,bool running,Move response,float phase,float direction,bool missed,float lane)
+        public void Draw(float time,bool running,Move response,float phase,float direction,bool missed,float lane,
+            Vector3 recoil=default)
         {
             Distance=time*Trial.Speed;
             DressSky(Distance+DistanceOffset);
@@ -693,7 +694,7 @@ namespace GreedChamber
             if (running)
             {
                 runner.RunPose(new Vector3(lane*LaneWidth,0,Distance),Distance+DistanceOffset,
-                    response,phase,direction,missed,ComparePrevious);
+                    response,phase,direction,missed,ComparePrevious,recoil);
                 return;
             }
             var foot=new Vector3(lane*LaneWidth,0,Distance);

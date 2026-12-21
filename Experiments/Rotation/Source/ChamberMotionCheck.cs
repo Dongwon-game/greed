@@ -37,7 +37,7 @@ namespace GreedChamber
             string stats=$"ACCAD C03 2 strides, pelvis {hi-lo} m, 4 contacts drift {slip} m, peak sole {peakStep} m and wrist {peakArm} m per 1/180 s";
             Require(hi-lo>.055f && hi-lo<.115f && slip<.012f && peakArm<.058f && peakStep<.09f,stats);
             Require(Vector3.Distance(start,foot)<.001f && Vector3.Distance(startHand,hand)<.001f,"loop wrap");
-            File.WriteAllText(Path.Combine(check,"stride.txt"),stats+"\n"+ActionReview(actor));
+            File.WriteAllText(Path.Combine(check,"stride.txt"),stats+"\n"+SteadyReview(actor)+"\n"+ActionReview(actor));
             Home();
             if(Screen.width!=1280)yield break;
             foreach(var wait in SideReview())yield return wait;
@@ -76,6 +76,31 @@ namespace GreedChamber
             }
             Require(run.Paths[0]==2 && run.Miss==0 && volleysCleared==2 && !run.Settled,"film route");
             Home();
+        }
+
+        static string SteadyReview(GreedLastCorridorRunner actor)
+        {
+            // Compare the same four footfalls and both take phases, with no
+            // camera smoothing hiding changes to the head or hips.
+            Vector2 Range(bool previous)
+            {
+                var lo=Vector2.one*10;
+                var hi=Vector2.one*-10;
+                for(int i=0;i<240;i++)
+                {
+                    float d=i*GreedLastCorridorRunner.Cycle/120;
+                    actor.RunPose(Vector3.forward*d,d,Move.None,1,0,false,previous);
+                    var y=new Vector2(actor.HeadPoint.y,actor.Pelvis.y);
+                    lo=Vector2.Min(lo,y);
+                    hi=Vector2.Max(hi,y);
+                }
+                return hi-lo;
+            }
+            var original=Range(true);
+            var current=Range(false);
+            string stats=$"Head range {original.x} -> {current.x} m, pelvis {original.y} -> {current.y} m";
+            Require(current.x<original.x*.85f && current.y<original.y*.8f,stats);
+            return stats;
         }
 
         const int ActionFrames=39; // .65 seconds at 60 Hz

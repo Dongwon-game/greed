@@ -14,25 +14,46 @@ namespace GreedLast
         readonly struct ActionSample
         {
             const int Keys=31, Channels=48;
-            static float[] values;
+            static float[] original,filtered;
+            readonly float[] values;
             readonly int a,b;
             readonly float fraction;
             readonly bool mirror;
-            public readonly bool Side,Low;
+            public readonly bool Side,Low,Previous;
             public readonly float Weight,Bank,Lead;
             public readonly Vector3 Offset;
 
-            public ActionSample(Move move,float direction,float t,bool flip)
+            // One symmetric pass on load. Never smooth across take boundaries
+            // or accumulate frame-time lag on a new button press.
+            static float[] FilterTakes(float[] raw)
             {
-                if(values==null)
+                var result=(float[])raw.Clone();
+                for(int clip=0;clip<4;clip++)
+                for(int key=1;key<Keys-1;key++)
+                for(int ch=0;ch<Channels;ch++)
+                {
+                    int index=(clip*Keys+key)*Channels+ch;
+                    float f=raw[index]*6+4*(raw[index-Channels]+raw[index+Channels]);
+                    f+=raw[index-Mathf.Min(2,key)*Channels]+raw[index+Mathf.Min(2,Keys-1-key)*Channels];
+                    result[index]=f/16;
+                }
+                return result;
+            }
+
+            public ActionSample(Move move,float direction,float t,bool flip,bool previous)
+            {
+                if(original==null)
                 {
                     var file=Resources.Load<TextAsset>("AccadActions");
                     if(!file)throw new InvalidOperationException("Missing ACCAD actions");
                     var data=JsonUtility.FromJson<StrideData>(file.text);
                     if(data?.samples?.Length!=4*Keys*Channels)
                         throw new InvalidOperationException("Malformed ACCAD actions");
-                    values=data.samples;
+                    original=data.samples;
+                    filtered=FilterTakes(original);
                 }
+                Previous=previous;
+                values=previous?original:filtered;
                 Low=move==Move.Slide;
                 Side=move==Move.Twist;
                 mirror=flip && !Side;
@@ -44,13 +65,15 @@ namespace GreedLast
                 b=a+Channels;
                 fraction=key-i;
                 Weight=Side?Pulse(0,.19f,.42f,1,t):Low?Pulse(0,.24f,.56f,1,t):Pulse(0,.18f,.69f,1,t);
-                var motion=Read(0,a,b,fraction);
+                if(!previous)
+                    Weight=Side?Pulse(0,.25f,.43f,1,t):Low?Pulse(0,.28f,.54f,1,t):Pulse(0,.23f,.65f,1,t);
+                var motion=Read(values,0,a,b,fraction);
                 float side=direction*(Pulse(0,.16f,.26f,.50f,t)-.56f*Pulse(.39f,.61f,.67f,.96f,t));
-                Bank=Side?side:0;
+                Bank=Side?side*(previous?1:.76f):0;
                 Offset=new Vector3(motion.x*(1-Ease(.43f,1,t)),motion.z,0);
             }
 
-            static Vector3 Read(int channel,int a,int b,float t)
+            static Vector3 Read(float[] values,int channel,int a,int b,float t)
             {
                 int i=a+channel*3,j=b+channel*3;
                 return Vector3.Lerp(new Vector3(values[i],values[i+1],values[i+2]),
@@ -60,7 +83,7 @@ namespace GreedLast
             public Vector3 At(int channel)
             {
                 if(mirror && channel>=4)channel+=channel<10?6:-6;
-                var v=Read(channel,a,b,fraction);
+                var v=Read(values,channel,a,b,fraction);
                 if(!mirror || channel==0)return v;
                 if(channel<4 || channel==9 || channel==15)return new Vector3(v.x,-v.y,-v.z);
                 return new Vector3(-v.x,v.y,v.z);
@@ -69,11 +92,27 @@ namespace GreedLast
 
         void ActionBody(ActionSample action,float steer)
         {
-            var belt=Quaternion.Euler(action.At(1)+new Vector3(0,0,-4*action.Bank));
-            var chest=Quaternion.Euler(action.At(2)+new Vector3(0,steer*4+6*action.Bank,-steer*6-13*action.Bank));
-            var look=Quaternion.Euler(action.At(3)+new Vector3(0,0,-5*action.Bank));
+            float level=action.At(0).y;
+            var waist=action.At(1);
+            var upperBody=action.At(2);
+            var gaze=action.At(3);
+            if(!action.Previous)
+            {
+                // Limit the second dip from stopping in the source takes.
+                // Keep the full crouch depth and the airborne trajectory.
+                if(action.Side)level=Mathf.Lerp(.715f,level,.53f);
+                else if(!action.Low)level+=.48f*Mathf.Max(0,.79f-level);
+                waist.y*=.72f;
+                waist.z*=.72f;
+                upperBody.y*=.77f;
+                upperBody.z*=.77f;
+                gaze=Vector3.Lerp(new Vector3(4,0,0),gaze,.66f);
+            }
+            var belt=Quaternion.Euler(waist+new Vector3(0,0,-4*action.Bank));
+            var chest=Quaternion.Euler(upperBody+new Vector3(0,steer*4+6*action.Bank,-steer*6-13*action.Bank));
+            var look=Quaternion.Euler(gaze+new Vector3(0,0,-5*action.Bank));
             var pivot=Vector3.forward*.09f;
-            var target=restHips+new Vector3(0,action.At(0).y-restHips.y,action.Low?-.10f:.015f)+pivot-belt*pivot;
+            var target=restHips+new Vector3(0,level-restHips.y,action.Low?-.10f:.015f)+pivot-belt*pivot;
             float w=action.Weight;
             hips.localPosition=Vector3.Lerp(hips.localPosition,target,w);
             hips.localRotation=Quaternion.Slerp(hips.localRotation,belt,w);
@@ -156,9 +195,9 @@ namespace GreedLast
         Move lastMove;
         bool wasHit,flipTake;
 
-        void BeginAction(Move move,float t,float direction,bool hit,float dt,bool previous,float lead)
+        void BeginAction(Move move,float t,float direction,bool hit,float dt,float lead)
         {
-            bool reset=previous || lastRun<0 || dt<0 || dt>.14f || move==Move.None;
+            bool reset=lastRun<0 || dt<0 || dt>.14f || move==Move.None;
             bool restart=move!=lastMove || direction!=lastDirection || hit!=wasHit ||
                 t<lastPhase-.0001f || (dt>.0001f && t<.001f);
             // A near-tied takeoff must not switch the leading knee in midair.

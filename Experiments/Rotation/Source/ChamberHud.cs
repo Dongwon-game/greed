@@ -171,6 +171,8 @@ namespace GreedChamber
                 case Page.Result:
                     title=demo?"지형 체험 완료":endless?(retired?"무한 도전 종료":"무한 기록"):passed?"공명핵 탈출 성공":run.RecoveredCore?"회수 후 탈출 실패":"공명핵 회수 전 실패";
                     detail=$"{run.Score:N0}점   ·   {clock:F1}초   ·   최고 {run.BestCombo}콤보\n정확 {run.Exact}    Good {run.Good}    실수 {run.Miss}    위험 {run.Risk}";
+                    if(LastBlow)
+                        Text(new Rect(54,y-115,448,34),$"마지막 피격    {Trial.Names[(int)ImpactFace]}  ·  {DamageReason}",17,coral);
                     if(writeFailed)
                     {
                         title="저장하지 못했습니다";
@@ -345,8 +347,11 @@ namespace GreedChamber
             float m=Width/2;
             Plate(new Rect(21,20,230,93),ink);
             Text(new Rect(37,23,212,39),$"{run.Score:N0}   ·   {run.Combo} 콤보",21,cream);
-            Text(new Rect(37,61,211,35),$"체력 {run.Hp}/{run.MaxHp}     위험 {run.Risk}/6",18,gold);
-            Box(new Rect(36,104,201f*run.Hp/run.MaxHp,5),run.Hp<=2?coral:mint);
+            float damage=DamageNotice?1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.15f,.60f,ImpactAge)):0;
+            Text(new Rect(37,61,211,35),$"체력 {run.Hp}/{run.MaxHp}     위험 {run.Risk}/6",18,Color.Lerp(gold,coral,damage));
+            float unit=201f/run.MaxHp;
+            Box(new Rect(36,104,unit*run.Hp,5),run.Hp<=2?coral:mint);
+            Box(new Rect(36+unit*run.Hp,102,unit*damageLost*damage,7),Color.Lerp(coral,cream,damage*damage));
             Plate(PauseRect,ink);
             Text(PauseRect,"ESC   멈춤",17,cream,true);
             if(Heist)GoldCounter();
@@ -384,7 +389,9 @@ namespace GreedChamber
             {
                 Rect feedback=new Rect(m-205,H-47,410,40);
                 Plate(feedback,ink);
-                Text(feedback,flash,18,run.LastGold>20&&clock-burstAt<.88f?gold:cream,true);
+                bool loss=DamageNotice && flash==DamageReason;
+                string message=loss?$"{DamageReason}    ·    체력 −{damageLost}":flash;
+                Text(feedback,message,loss?20:18,loss?coral:run.LastGold>20&&clock-burstAt<.88f?gold:cream,true);
             }
             if(next>=chart.Gates.Length)return;
             var g=chart.Gates[next];

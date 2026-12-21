@@ -51,6 +51,7 @@ namespace GreedChamber
         {
             yield return null;
             foreach(var wait in MotionReview())yield return wait;
+            foreach(var wait in ImpactReview())yield return wait;
             Capture("home");
             Choose(0);
             Capture("starter");
@@ -139,7 +140,7 @@ namespace GreedChamber
                 LoadChart(12);
                 Tick(clock+.16f,Key.None);
                 Tick(clock+.10f,Key.None);
-                Require(run.Miss==1 && chart.First==15,"deadline at stream boundary");
+                Require(run.Miss==1 && chart.First==15 && DamageNotice,"deadline at stream boundary");
                 Home();
                 Begin(false,2);
                 Auto(9.5f,0);
@@ -155,6 +156,7 @@ namespace GreedChamber
                 Require(!Playing&&!passed&&!save.Pending&&run.RecoveredCore&&run.Settled&&run.LostGold==atRisk&&
                     run.Score==earned && run.EscapeAward==0 && save.NormalBest==earned,"failed escape");
                 yield return null;
+                Require(LastBlow && !ImpactVisible,"final hit feedback");
                 Capture("failed-escape");
                 Begin(false,2);
                 while(Playing && clock<Pickup)Tick(clock+.05f,Key.None);
@@ -208,7 +210,8 @@ namespace GreedChamber
                 Choose(0);
                 Require(Playing && seed!=oldSeed && run.Score==0 && save.Uses(2)==0 && run.BonusGift==oldGift && run.Relic==oldRelic,"retry");
                 for(int i=0;i<900 && Playing;i++)Tick(clock+.05f,Key.None);
-                Require(!Playing && run.Hp==0 && new ChamberSave(check).Best==best,"death or record");
+                Require(!Playing && run.Hp==0 && LastBlow && !ImpactVisible &&
+                    new ChamberSave(check).Best==best,"death or record");
                 Begin(false,0,true);Auto(24.02f,0);
                 Require(passed && run.Exact==8,"demo");
                 Home();
