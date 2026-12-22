@@ -48,12 +48,22 @@ if (!$yaml.Contains("productName: GreedChamber-$id") -or !$yaml.Contains('compan
 New-Item -ItemType Directory -Path "$project\Packages" | Out-Null
 [io.file]::WriteAllText("$project\Packages\manifest.json",'{"dependencies":{"com.unity.ugui":"2.0.0","com.unity.modules.audio":"1.0.0","com.unity.modules.imageconversion":"1.0.0","com.unity.modules.physics":"1.0.0","com.unity.modules.imgui":"1.0.0","com.unity.modules.jsonserialize":"1.0.0","com.unity.modules.animation":"1.0.0"}}')
 Copy-Item -Recurse -LiteralPath (Join-Path $PSScriptRoot 'Source') -Destination "$project\Assets\Lab"
+# The poster shader lives in the pinned export. Keep its original lighting and
+# bind-space linen mask and add the wear treatment only to this lab copy.
+$surface = Join-Path $project "$resources/RunnerSurface.shader"
+$shader = [io.file]::ReadAllText($surface)
+$shade = 'return fixed4(tint * lerp(shade, 1.0, light), 1.0);'
+if (!$shader.Contains($shade) -or !$shader.Contains('CGPROGRAM')) { throw 'Runner shader has changed' }
+$shader = $shader.Replace('CGPROGRAM', "CGPROGRAM`n            #include `"Assets/Lab/RunnerWear.cginc`"")
+$shader = $shader.Replace($shade, "tint = WornLinen(tint, surface.outfit, linen);`n                $shade")
+[io.file]::WriteAllText($surface,$shader)
 Get-ChildItem -LiteralPath "$project\Assets\Lab" -Recurse -File | Get-FileHash | Select-Object Path,Hash | ConvertTo-Json | Set-Content "$root\source.json"
 $method = if ($PrepareOnly) {'Prepare'} else {'Build'}
 $editorLog = "$root\editor.log"
 $p = Start-Process -FilePath $Editor -WindowStyle Hidden -PassThru -ArgumentList @('-disableaudio','-batchmode','-nographics','-quit','-projectPath',('"'+$project+'"'),'-executeMethod',('ChamberBuilder.'+$method),'-logFile',('"'+$editorLog+'"'))
 $p.WaitForExit()
 if ($p.ExitCode) {throw "Editor $($p.ExitCode) - $editorLog"}
+if (Select-String -LiteralPath $editorLog -Pattern '^Shader error' -Quiet) { throw "Shader compilation failed - $editorLog" }
 if ($PrepareOnly) {return}
 $exe = "$root\Windows\GreedChamber.exe"
 if (!(Test-Path -LiteralPath $exe)) {throw 'No standalone'}

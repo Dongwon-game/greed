@@ -123,7 +123,7 @@ namespace GreedChamber
             ready=check==null?1.5f:0;
             LoadChart(0);
             hall.ShowFork(-1,-1);
-            if(ready<=0)sound.Play();
+            if(ready<=0)sound.Play(run,endless,demo);
             Hint(demo?(save.Subtle?"다음 회랑에서 왼벽이 바닥이 됩니다":"같은 네 장치를 평지에서 반복합니다"):run.LastEffect,1.1f);
             DrawWorld();
         }
@@ -189,7 +189,7 @@ namespace GreedChamber
             if(ready>0)
             {
                 ready=Mathf.Max(0,ready-Time.unscaledDeltaTime);
-                if(ready==0){if(clock==0)sound.Play();else sound.Pause(false);}
+                if(ready==0){if(clock==0)sound.Play(run,endless,demo);else sound.Pause(false);}
                 return;
             }
             if(click)key=Fork ? ForkTouch(CursorPoint) : Trial.Touch(CursorPoint.x/Width);

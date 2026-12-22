@@ -6,7 +6,7 @@ using Result = GreedLast.GreedLastJudgementResult;
 
 namespace GreedChamber
 {
-    internal sealed class ChamberAudio : IDisposable
+    internal sealed partial class ChamberAudio : IDisposable
     {
         readonly AudioSource music, effects, stroke, reward, strings, pulse, flight;
         readonly AudioSource[] loops;
@@ -58,7 +58,14 @@ namespace GreedChamber
             pulse.clip = generated["Frame drum"];
             flight = Voice(0f);
             flight.clip = generated["Escape"];
-            loops = new[] { music, strings, pulse, flight };
+            var voices = new List<AudioSource> { music, strings, pulse, flight };
+            foreach(var name in Parts)
+            {
+                var voice=Voice(0f);
+                voice.clip=generated[name];
+                voices.Add(voice);
+            }
+            loops = voices.ToArray();
             foreach (var part in loops) part.loop = true;
             paths = new[] { generated["Vault"], generated["Treasure"], generated["Theft"] };
             resonance = generated["Resonance"];
@@ -130,14 +137,17 @@ namespace GreedChamber
             emit("Core",Call(.25f, .9f, 57, 58, 61, 64, 69));
             emit("Sunrise",Call(.375f, .65f, 50, 57, 62, 65, 69, 74));
             emit("Sealed",Call(.5f, .05f, 50, 49, 45));
+            ComposeBand(emit,roots);
         }
 
         // Exercise the exact playable synthesis without allocating a clip or an audio device.
-        internal static void CheckInstruments()
+        internal static void CheckInstruments(string folder)
         {
             var lengths = new Dictionary<string,int>();
+            var audio = new Dictionary<string,float[]>();
             Compose((name,part)=>{
                 var samples=part.Samples;
+                audio.Add(name,samples);
                 float peak=0;
                 foreach(float value in samples)
                 {
@@ -157,16 +167,21 @@ namespace GreedChamber
                 }
                 lengths.Add(name,samples.Length);
             });
-            if(lengths.Count!=10 || lengths["Low strings"]!=Phrase.Rate*8 ||
+            if(lengths.Count!=10+Parts.Length || lengths["Low strings"]!=Phrase.Rate*8 ||
                 lengths["Frame drum"]!=Phrase.Rate*4 || lengths["Escape"]!=Phrase.Rate*Trial.Passage)
                 throw new InvalidOperationException("Instrument timing");
+            CheckBand(folder,audio);
         }
 
-        public void Play()
+        public void Play(Expedition expedition,bool infinite,bool practice)
         {
             if (!music) return;
             Stop();
+            arrangement=expedition;
+            night=infinite;
+            training=practice;
             playing = true;
+            Mix(expedition.Risk);
             foreach (var part in loops)
                 if (part.clip) part.Play();
         }
@@ -186,14 +201,7 @@ namespace GreedChamber
                     part.timeSamples = sample;
             }
 
-            // Risk changes instrumentation only. Dip the extra parts around the
-            // input centre so the scheduled rim tap stays distinct at full risk.
-            float room = Mathf.Lerp(.35f, 1f, Mathf.InverseLerp(.04f, .18f, Mathf.Abs(target - clock)));
-            float pressure = Mathf.Clamp01(risk / 6f);
-            float rush = escaping ? Mathf.InverseLerp(Trial.Duration - Trial.Passage, Trial.Duration, clock) : 0f;
-            strings.volume = risk > 0 ? (.055f + .055f * pressure) * room : 0f;
-            pulse.volume = risk >= 2 ? (.05f + .06f * pressure) * room : 0f;
-            flight.volume = rush > 0f ? (.045f + .055f * rush) * room : 0f;
+            Mix(risk);
 
             if (target >= 0f && !scheduled && stroke.clip)
             {
@@ -212,6 +220,8 @@ namespace GreedChamber
             if (cue) effects.PlayOneShot(cue, .75f);
             stroke.Stop();
             target = secondsUntilCenter >= 0f ? clock + secondsUntilCenter : -1f;
+            warnedAt=clock;
+            Mix(arrangement.Risk);
             scheduled = false;
         }
 
@@ -269,8 +279,9 @@ namespace GreedChamber
         public void Stop()
         {
             if (!music) return;
-            foreach (var part in loops) part.Stop();
-            strings.volume = pulse.volume = flight.volume = 0f;
+            foreach (var part in loops){part.Stop();part.volume=0;}
+            arrangement=null;
+            warnedAt=-1;
             StopAccents();
             playing = paused = escaping = false;
             clock = 0f;
@@ -303,7 +314,7 @@ namespace GreedChamber
 
         // All offsets are in beats, including the sixteenths in the escape.
         // Mono keeps the sides free for the existing stereo wall warnings.
-        sealed class Phrase
+        sealed partial class Phrase
         {
             public const int Rate = 24000;
             public readonly float[] Samples;

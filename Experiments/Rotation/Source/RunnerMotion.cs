@@ -9,6 +9,8 @@ namespace GreedLast
     {
         internal const float Cycle = 2.8f;
         const float Tau = 2f * Mathf.PI;
+        static readonly int WearId=Shader.PropertyToID("_RunnerWear");
+        internal void SetWear(float hurt)=>material.SetFloat(WearId,hurt);
         float lastRun = -1, lastLane, steering;
         internal Vector3 Support => leftLeg.Sole;
         internal Vector3 RightSupport => rightLeg.Sole;
@@ -21,6 +23,7 @@ namespace GreedLast
             Vector3 recoil=default,float hurt=0f)
         {
             // One full cycle per two footfalls. Never restart it at a room boundary.
+            SetWear(hurt);
             float p=Mathf.Repeat(distance/Cycle,1);
             var sample=new StrideSample(distance/Cycle,previous);
             float theta=Tau*p;

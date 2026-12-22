@@ -698,6 +698,7 @@ namespace GreedChamber
                 return;
             }
             var foot=new Vector3(lane*LaneWidth,0,Distance);
+            runner.SetWear(0);
             runner.Pose(foot,Quaternion.identity,Distance+DistanceOffset,running,response,phase,direction,missed);
         }
         public bool Aligned(int i,Gate gate)
