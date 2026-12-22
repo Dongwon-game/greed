@@ -18,7 +18,7 @@ namespace GreedLast
         static float Pulse(float a,float b,float c,float d,float t) => Ease(a,b,t)*(1-Ease(c,d,t));
 
         internal void RunPose(Vector3 track,float distance,Move move,float t,float direction,bool hit,bool previous=false,
-            Vector3 recoil=default)
+            Vector3 recoil=default,float hurt=0f)
         {
             // One full cycle per two footfalls. Never restart it at a room boundary.
             float p=Mathf.Repeat(distance/Cycle,1);
@@ -49,8 +49,19 @@ namespace GreedLast
             if(hit)recoil.x+=12*Pulse(0,.16f,.19f,.75f,t);
             spine.localRotation*=Quaternion.Euler(recoil);
             head.localRotation*=Quaternion.Euler(-.42f*recoil);
-            leftArm.Drive(theta,push,sample,action);
-            rightArm.Drive(theta,push,sample,action);
+            // Protect the ribs between evasions. Give the captured motion the
+            // full silhouette at the apex, without changing the hips or stride.
+            float strain=Mathf.Clamp01(hurt)*(1f-action.Weight);
+            if(strain>0)
+            {
+                // One breath over two strides, frozen when travel pauses.
+                float breath=Mathf.Sin(Tau*Mathf.Repeat(distance/(2*Cycle),1));
+                spine.localRotation*=Quaternion.Euler(new Vector3(13.5f+1.6f*breath,-3,-9.5f)*strain);
+                head.localRotation*=Quaternion.Euler(new Vector3(-7f-breath,3,5f)*strain);
+            }
+            var chest=spine.rotation;
+            leftArm.Drive(theta,push,sample,action,chest,strain);
+            rightArm.Drive(theta,push,sample,action,chest,strain);
             leftLeg.Footfall(p,steering,sample,action);
             rightLeg.Footfall(Mathf.Repeat(p+.5f,1),steering,sample,action);
 
@@ -64,7 +75,8 @@ namespace GreedLast
                 float drift=Mathf.Sin(theta-.65f)*(previous?1:.42f);
                 float sway=previous?1:.48f;
                 float flutter=previous?5*Mathf.Sin(2*theta-.4f):0;
-                sashTop.localRotation=Quaternion.Euler(-3+6*drift+12*tuck+15*slide,
+                // Let the loose end hang a little lower as the posture closes.
+                sashTop.localRotation=Quaternion.Euler(-3+6*drift+12*tuck+15*slide-7*strain,
                     -5*drift+12*push,7*drift-8*cut);
                 sashEnd.localRotation=Quaternion.Euler(9+10*sway*Mathf.Sin(theta-1.9f)+flutter
                     +10*tuck+14*slide,-10*sway*Mathf.Sin(theta-1.55f)-16*push,11*sway*Mathf.Sin(theta-1.4f));
@@ -88,7 +100,7 @@ namespace GreedLast
         {
             internal Vector3 Hand => root.InverseTransformPoint(wrist.position);
             Vector3 palmAxis;
-            internal void Drive(float theta,float lean,StrideSample sample,ActionSample action)
+            internal void Drive(float theta,float lean,StrideSample sample,ActionSample action,Quaternion chest,float strain)
             {
                 int channel=side>0?4:10;
                 var frame=root.rotation*Quaternion.Euler(0,lean*12,0);
@@ -130,6 +142,21 @@ namespace GreedLast
                     upperDir=Vector3.Slerp(upperDir,swing.normalized,follow);
                     foreDir=Vector3.Slerp(foreDir,lower.normalized,follow);
                 }
+                float guard=side>0?strain*(1.45f-.45f*strain):0f;
+                if(guard>0)
+                {
+                    // Fold the near arm around the lower ribs in chest space.
+                    // A small amount of swing remains even at one health.
+                    var ribs=Quaternion.Inverse(frame)*chest;
+                    upperDir=Vector3.Slerp(upperDir,ribs*new Vector3(.34f,-.84f,-.42f),.93f*guard);
+                    foreDir=Vector3.Slerp(foreDir,ribs*new Vector3(-.36f,-.18f,.91f),.95f*guard);
+                }
+                else if(strain>0)
+                {
+                    // The free arm still balances the opposite leg on each step.
+                    upperDir=Vector3.Slerp(upperDir,new Vector3(-.29f,-.95f,-.13f),.26f*strain);
+                    foreDir=Vector3.Slerp(foreDir,new Vector3(.12f,-.57f,.81f),.35f*strain);
+                }
                 upper.rotation=frame*Quaternion.FromToRotation(restUpper,upperDir);
                 elbow.rotation=frame*Quaternion.FromToRotation(restForearm,foreDir);
                 float fore=-side*Mathf.Cos(theta+.04f);
@@ -146,6 +173,7 @@ namespace GreedLast
                     flex=Quaternion.Slerp(flex,Quaternion.FromToRotation(frame*action.At(channel+1),
                         frame*action.At(channel+2)),action.Weight);
                 var aim=Quaternion.Slerp(Quaternion.identity,flex,.28f)*(frame*foreDir);
+                if(guard>0)aim=Vector3.Slerp(aim,chest*new Vector3(-.86f,.12f,.5f),guard);
                 var align=Quaternion.FromToRotation(wrist.TransformDirection(palmAxis),aim);
                 wrist.rotation=Quaternion.Slerp(Quaternion.identity,align,.84f)*wrist.rotation;
             }

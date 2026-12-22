@@ -16,8 +16,28 @@ namespace GreedChamber
         bool ImpactVisible=>hall.ImpactVisible;
         bool LastBlow=>!restored && !passed && run.Hp==0 && damageLost>0;
 
+        // Absolute run time freezes on pause and survives endless chart rebases.
+        // The initial flinch is short. Guarding a side lasts until health returns.
+        float strainFrom, strainTo, strainAt;
+        float Strain => Mathf.SmoothStep(strainFrom,strainTo,
+            (clock-strainAt)/(strainTo>strainFrom?.44f:.75f));
+
+        float ReadCondition()
+        {
+            float missing=Mathf.Clamp01((run.MaxHp-run.Hp)/(float)Mathf.Max(1,run.MaxHp-1));
+            float target=missing==0?0:.11f+.89f*missing;
+            if(target!=strainTo)
+            {
+                strainFrom=Strain;
+                strainAt=clock;
+                strainTo=target;
+            }
+            return Strain;
+        }
+
         void ResetImpact()
         {
+            strainFrom=strainTo=strainAt=0;
             damageLost=0;
             DamageReason=null;
             hall.HideImpact();
