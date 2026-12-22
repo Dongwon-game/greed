@@ -26,5 +26,13 @@ float3 WornLinen(float3 tint, float3 outfit, float linen)
     float fabric = saturate(light*dust+heavy*edge) * linen;
     float skin = saturate(shoulders)*(1-linen)*step(.45,tint.r)*(.45*light+.55*heavy);
     tint = lerp(tint,float3(.46,.27,.20),fabric*(.68+.25*grain));
-    return lerp(tint,float3(.32,.17,.22),skin*(.66+.35*grain));
+    tint = lerp(tint,float3(.32,.17,.22),skin*(.66+.35*grain));
+    // A small, dry mark on the shoulder and absorbed colour on the linen.
+    // No spray or pulsing. Both fade with recovery in the same bind space.
+    float mark = SandStroke(uv,float2(-.12,1.382),float2(.080,.017),-.25,grain);
+    float stain = SandStroke(uv,float2(.114,1.263),float2(.076,.039),.52,grain);
+    stain += .68*SandStroke(uv,float2(.078,1.207),float2(.046,.018),.63,grain);
+    float soak = saturate(stain+heavy*.66*edge)*linen*smoothstep(.05,.66,_RunnerWear);
+    tint = lerp(tint,float3(.58,.095,.096),soak*(.88+.19*grain));
+    return lerp(tint,float3(.49,.045,.056),mark*light*(1-linen)*step(.38,tint.r));
 }

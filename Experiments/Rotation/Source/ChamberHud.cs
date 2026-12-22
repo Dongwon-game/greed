@@ -295,11 +295,8 @@ namespace GreedChamber
             float top=H-(forks==1?153:127);
             string sign=picked==0?"정박  ·  황금 확보":
                 picked==1?"엇박  ·  점프와 숙이기":$"연속 공격 {Course.RoutePairs(forks,2)}세트";
-            int tier=1;
-            for(int j=0;j<forks;j++)if(run.Paths[j]==picked)tier++;
-            string instrument=picked==0?"피리":picked==1?"하프":tier==1?"낮은 현":"현과 북";
-            sign=instrument+" "+tier+"   /   "+sign;
-            Plate(new Rect(m-218,top-43,436,34),ink);
+            sign=ChamberAudio.OfferSound(forks,run.OfferedGift(forks,picked))+"   /   "+sign;
+            Plate(new Rect(m-274,top-43,548,34),ink);
             Text(new Rect(0,top-43,Width,34),Course.Name(Course.RouteHall(picked))+"   /   "+sign,17,colors[picked],true);
             for(int i=0;i<3;i++)
             {

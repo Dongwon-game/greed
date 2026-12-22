@@ -6,14 +6,20 @@ namespace GreedChamber
     internal sealed partial class ChamberAudio
     {
         // Indices 0..3 are the original song, bass, pulse and escape parts.
-        // Each lane gets one lead and two answers, all on the same clock.
+        // Each crossing has its own set of parts. The saved gift ID selects
+        // the part and whether an ornament joins it.
         static readonly string[] Parts={
             "Gates","Night",
             "Lotus reed","Lotus echo","Lotus harmony",
             "Sun harp","Sun answer","Sun cascade",
-            "Forge riff","Forge drum","Forge octave"
+            "Forge riff","Forge drum","Forge octave","Chimes","Doubles","Turn"
         };
         const int LaneStart=6;
+        static readonly int[] ScoreMap={0,3,6,7,1,4,5,8,2};
+        static readonly string[] VoiceTitles={"피리","피리 응답","저음 화음","하프","높은 하프","하프 연주","낮은 현","가죽북","높은 현"};
+        static readonly string[] Extras={"은종","겹북","꾸밈음"};
+        internal static string OfferSound(int slot,int gift) =>
+            VoiceTitles[ScoreMap[slot*3+gift/2]]+((gift&1)==1?" + "+Extras[slot]:"");
         readonly float[] levels=new float[4+Parts.Length];
         Expedition arrangement;
         bool night,training;
@@ -21,13 +27,13 @@ namespace GreedChamber
 
         void Mix(int risk)
         {
-            ScoreLevels(clock,risk,arrangement.Paths,night,training,escaping,target,warnedAt,levels);
+            ScoreLevels(clock,risk,arrangement.Gifts,night,training,escaping,target,warnedAt,levels);
             for(int i=0;i<loops.Length;i++)loops[i].volume=levels[i];
         }
 
         // Do not infer a build from its scalar risk. Lotus + Sun + Forge and
         // Sun x3 both give 3, but have different voices. Only committed paths count.
-        static void ScoreLevels(float time,int risk,int[] routes,bool infinite,bool lesson,
+        static void ScoreLevels(float time,int risk,int[] gifts,bool infinite,bool lesson,
             bool escape,float tap,float warn,float[] gain)
         {
             Array.Clear(gain,0,gain.Length);
@@ -48,14 +54,14 @@ namespace GreedChamber
             float weight=0;
             for(int i=0;i<3;i++)
             {
-                int path=routes[i];
-                if((uint)path>=3)continue;
-                int repeat=0;
-                for(int prior=0;prior<i;prior++)if(routes[prior]==path)repeat++;
+                int gift=gifts[i];
+                if((uint)gift>=6)continue;
+                int part=ScoreMap[i*3+gift/2];
                 float start=i*Trial.Passage+Trial.Commit;
                 float fade=infinite?1:Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,start+Trial.Beat,time));
-                float voice=path==0?.153f:path==1?.176f:.149f;
-                gain[LaneStart+3*path+repeat]=fade*voice*(repeat==0?1:.82f);
+                float voice=part<3?.153f:part<6?.176f:.149f;
+                gain[LaneStart+part]=fade*voice;
+                if((gift&1)==1)gain[LaneStart+9+i]=fade*.103f;
                 weight+=fade;
             }
             float blend=dip/(1+.145f*Mathf.Max(0,weight-1));
@@ -120,7 +126,7 @@ namespace GreedChamber
             }
             emit(Parts[1],nightBed);
 
-            var layers=new Phrase[9];
+            var layers=new Phrase[12];
             for(int i=0;i<layers.Length;i++)layers[i]=new Phrase(16);
             for(int bar=0;bar<4;bar++)
             {
@@ -149,6 +155,14 @@ namespace GreedChamber
                 layers[8].Drive(at+1,root+7,.53f);
                 layers[8].Drive(at+1.5f,root+third,.48f);
                 layers[8].Drive(at+2.5f,root,.62f);
+                layers[9].Ring(at+.5f,root+24,.55f);
+                layers[9].Ring(at+2.75f,root+19,.53f);
+                layers[10].Strike(at+1.25f,.65f);
+                layers[10].Strike(at+1.5f,.52f);
+                layers[10].Strike(at+3.5f,.72f);
+                layers[11].Pluck(at+.25f,root+19,.59f,.86f);
+                layers[11].Pluck(at+.5f,root+15,.58f,.87f);
+                layers[11].Pluck(at+.75f,root+12,.63f);
             }
             for(int i=0;i<layers.Length;i++)emit(Parts[i+2],layers[i]);
         }

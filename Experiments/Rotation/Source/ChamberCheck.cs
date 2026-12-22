@@ -223,7 +223,7 @@ namespace GreedChamber
                 Begin(false,0,true);Auto(24.02f,0);
                 Require(passed && run.Exact==8,"demo");
                 Home();
-                File.WriteAllText(Path.Combine(check,"passed.txt"),$"{Screen.width}x{Screen.height} {normalGates} normal gates, 27 paths x 100 seeds, 27 steering replays, 4 banking runs, 3 landscapes, 4 reply tests, 6 cadence runs, 7 endless tiers, mixed, loss, escape, matched {tested} infinite gates, isolated save/reload, three slots, two uses, 180s infinite, pause, death, lesson, 21 offline instruments, muted");
+                File.WriteAllText(Path.Combine(check,"passed.txt"),$"{Screen.width}x{Screen.height} {normalGates} normal gates, 27 paths x 100 seeds, 27 steering replays, 4 banking runs, 3 landscapes, 4 reply tests, 6 cadence runs, 7 endless tiers, mixed, loss, escape, matched {tested} infinite gates, isolated save/reload, three slots, two uses, 180s infinite, pause, death, lesson, 24 offline instruments, muted");
                 Application.Quit(0);
             }
         }

@@ -128,6 +128,7 @@ namespace GreedChamber
             else {Score+=100;ChapterPoints[3]+=100;LastEffect="만체력 +100점";}
         }
 
+        public int OfferedGift(int chapterIndex,int path) => offers[chapterIndex,path];
         public string Preview(int chapterIndex, int path) =>
             !infinite && (uint)chapterIndex < 3 && (uint)path < 3 ? Offers[offers[chapterIndex, path]] : "";
 
