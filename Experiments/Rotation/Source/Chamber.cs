@@ -226,8 +226,8 @@ namespace GreedChamber
                 run.Choose(forks,chosen);
                 string note=run.LastEffect+"   ·   "+(chosen==0 ? run.AtFork[forks]+"점 확보" : "황금 +"+run.AtFork[forks]);
                 if(forks==1)run.GiveRelic(chosen);
+                sound.Choice(run.Gifts[forks]);
                 forks++;
-                sound.Choice(chosen);
                 TreasureBurst(chosen,chosen!=0);
                 Hint(note,1.3f);
                 chosen=0;

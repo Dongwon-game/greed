@@ -106,7 +106,7 @@ namespace GreedChamber
                         judgeCue=run.Miss>miss?"TrapHit":"EscapeExact";
                         if(run.LastGold>20)rewardCue="Resonance";
                     }
-                    if(stage!=forks)rewardCue=stage==0?"Vault":stage==1?"Treasure":"Theft";
+                    if(stage!=forks)rewardCue=ChamberAudio.GiftCue(run.Gifts[stage]);
                     if(!core && run.RecoveredCore)rewardCue="Core";
                     log.Write($"{frame} {cue} {judgeCue} {rewardCue} {run.Hp} {run.MaxHp}");
                     ChamberAudio.WriteMix(log,t,run,tap,warn);

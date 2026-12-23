@@ -27,6 +27,31 @@ namespace GreedChamber
                 int duration=i==0?48:i==1?16:8;
                 Expect(audio[Parts[i]].Length==duration*Phrase.Rate,Parts[i]);
             }
+            // Compare actual waveforms, not just different clip names or gain values.
+            void Different(string a,string b)
+            {
+                var x=audio[a];
+                var y=audio[b];
+                double xx=0,yy=0,xy=0;
+                for(int k=0;k<x.Length;k++)
+                {
+                    xx+=x[k]*x[k];
+                    yy+=y[k]*y[k];
+                    xy+=x[k]*y[k];
+                }
+                Expect(Math.Abs(xy)<.95*Math.Sqrt(xx*yy),"same sound "+a+" and "+b);
+            }
+            Expect(new HashSet<string>(VoiceTitles).Count==GiftCount,"gift names");
+            for(int gift=0;gift<GiftCount;gift++)
+            {
+                if(gift%2==0)Different(GiftCue(gift),GiftCue(gift+1));
+                for(int slot=0;slot<SlotCount;slot++)
+                {
+                    string name=GiftCue(gift)+"-"+slot;
+                    if(gift%2==0)Different(name,GiftCue(gift+1)+"-"+slot);
+                    for(int j=0;j<slot;j++)Different(name,GiftCue(gift)+"-"+j);
+                }
+            }
             var masks=new HashSet<int>();
             for(int code=0;code<216;code++)
             {
@@ -39,9 +64,9 @@ namespace GreedChamber
                     float cross=i*Trial.Passage+Trial.Commit;
                     ScoreLevels(cross,risk,gifts,false,false,false,-1,-1,g);
                     Expect(Active()==mask,"early layer");
-                    int bit=1<<ScoreMap[3*i+routes[i]];
-                    if((gifts[i]&1)==1)mask|=1<<(9+i);
-                    mask|=bit;
+                    int bit=Array.IndexOf(Parts,GiftCue(gifts[i])+"-"+i)-2;
+                    Expect(bit>=0,"missing gift phrase");
+                    mask|=1<<bit;
                     ScoreLevels(cross+.5f,risk,gifts,false,false,false,-1,-1,g);
                     Expect(Active()==mask && g[4]>0 && g[5]==0,"route "+code);
                 }
@@ -64,7 +89,7 @@ namespace GreedChamber
             }
             Expect(masks.Count==216,"distinct ensembles");
             File.WriteAllText(Path.Combine(folder,"band.txt"),
-                "27 routes, 216 distinct ordered gift sets, 3 entrances, escape, endless, lesson, warning and tap ducking");
+                "27 routes, 216 distinct ordered gift sets, 6 gift instruments, 18 phrases, 3 entrances, escape, endless, lesson, warning and tap ducking");
             if(Screen.width!=1280 || !Array.Exists(Environment.GetCommandLineArgs(),x=>x=="-chamberRunFrames"))return;
             string stems=Directory.CreateDirectory(Path.Combine(folder,"stems")).FullName;
             foreach(var pair in audio)
@@ -72,6 +97,28 @@ namespace GreedChamber
                 var bytes=new byte[sizeof(float)*pair.Value.Length];
                 Buffer.BlockCopy(pair.Value,0,bytes,0,bytes.Length);
                 File.WriteAllBytes(Path.Combine(stems,pair.Key+".pcm"),bytes);
+            }
+            // Export the actual endless balances, including partial selections,
+            // so a listening comparison needs no separate copy of the score rules.
+            using(var log=new StreamWriter(Path.Combine(folder,"arrangements.tsv")))
+            {
+                log.WriteLine("mix\tPyramidRunLoop\tLow strings\tFrame drum\tEscape\t"+string.Join("\t",Parts));
+                var build=new[]{-1,-1,-1};
+                void Write(int slot,int risk,string key)
+                {
+                    ScoreLevels(0,risk,build,true,false,false,-1,-1,g);
+                    log.Write(key);
+                    foreach(float value in g)log.Write("\t"+value.ToString("R",System.Globalization.CultureInfo.InvariantCulture));
+                    log.WriteLine();
+                    if(slot==SlotCount)return;
+                    for(int id=0;id<GiftCount;id++)
+                    {
+                        build[slot]=id;
+                        Write(slot+1,risk+id/2,key+id);
+                    }
+                    build[slot]=-1;
+                }
+                Write(0,0,"g");
             }
         }
 

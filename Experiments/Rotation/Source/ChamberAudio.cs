@@ -11,7 +11,7 @@ namespace GreedChamber
         readonly AudioSource music, effects, stroke, reward, strings, pulse, flight;
         readonly AudioSource[] loops;
         readonly AudioClip left, right, center, exact, good, hit;
-        readonly AudioClip[] paths;
+        readonly AudioClip[] giftCues;
         readonly AudioClip resonance, core, clear, fall;
         readonly Dictionary<string,AudioClip> generated;
         bool playing, paused, scheduled, escaping;
@@ -67,7 +67,8 @@ namespace GreedChamber
             }
             loops = voices.ToArray();
             foreach (var part in loops) part.loop = true;
-            paths = new[] { generated["Vault"], generated["Treasure"], generated["Theft"] };
+            giftCues = new AudioClip[GiftCount];
+            for(int gift=0;gift<GiftCount;gift++)giftCues[gift]=generated[GiftCue(gift)];
             resonance = generated["Resonance"];
             core = generated["Core"];
             clear = generated["Sunrise"];
@@ -112,26 +113,6 @@ namespace GreedChamber
             }
             emit("Escape",chase);
 
-            // The fork commits one beat before the next room. Resolve the choice
-            // inside that beat so even the earliest wall warning has its own space.
-            var vault = new Phrase(1);
-            vault.Ring(0, 81, .48f);
-            vault.Ring(.5f, 74, .57f);
-            emit("Vault", vault);
-
-            var treasure = new Phrase(1);
-            treasure.Pluck(0, 62, .48f);
-            treasure.Pluck(.375f, 65, .41f, .45f);
-            treasure.Pluck(.75f, 69, .47f, .72f);
-            emit("Treasure", treasure);
-
-            // Paired bronze strikes over a low drum anticipate the crossing blades.
-            var theft = new Phrase(1);
-            theft.Strike(0, .69f);
-            theft.Ring(0, 63, .37f);
-            theft.Strike(.5f, .78f);
-            theft.Ring(.5f, 62, .45f);
-            emit("Theft", theft);
             // A rest leaves the exact-hit harp's two attacks in the clear.
             emit("Resonance",Call(.25f, .8f, 0, 77, 81, 86));
             emit("Core",Call(.25f, .9f, 57, 58, 61, 64, 69));
@@ -141,7 +122,7 @@ namespace GreedChamber
         }
 
         // Exercise the exact playable synthesis without allocating a clip or an audio device.
-        internal static void CheckInstruments(string folder)
+        internal static int CheckInstruments(string folder)
         {
             var lengths = new Dictionary<string,int>();
             var audio = new Dictionary<string,float[]>();
@@ -156,21 +137,21 @@ namespace GreedChamber
                 }
                 if(peak<.05f || samples[0]!=0 || samples[samples.Length-1]!=0)
                     throw new InvalidOperationException("Silent or abrupt part "+name);
-                if(name=="Vault" || name=="Treasure" || name=="Theft")
-                {
-                    if(samples.Length>Mathf.RoundToInt(Phrase.Rate*(Trial.Passage-Trial.Commit)))
-                        throw new InvalidOperationException("Choice spills into next room "+name);
-                    // Check every accent, including the syncopated final pluck.
-                    part.CheckAttack(0);
-                    part.CheckAttack(name=="Treasure" ? .375f : .5f);
-                    if(name=="Treasure")part.CheckAttack(.75f);
-                }
                 lengths.Add(name,samples.Length);
             });
-            if(lengths.Count!=10+Parts.Length || lengths["Low strings"]!=Phrase.Rate*8 ||
+            for(int gift=0;gift<GiftCount;gift++)
+            {
+                var cue=audio[GiftCue(gift)];
+                if(cue.Length!=Mathf.RoundToInt(Phrase.Rate*(Trial.Passage-Trial.Commit)))
+                    throw new InvalidOperationException("Choice spills into next room "+gift);
+                Phrase.CheckAttack(cue,0);
+                Phrase.CheckAttack(cue,.5f);
+            }
+            if(lengths.Count!=7+GiftCount+Parts.Length || lengths["Low strings"]!=Phrase.Rate*8 ||
                 lengths["Frame drum"]!=Phrase.Rate*4 || lengths["Escape"]!=Phrase.Rate*Trial.Passage)
                 throw new InvalidOperationException("Instrument timing");
             CheckBand(folder,audio);
+            return audio.Count;
         }
 
         public void Play(Expedition expedition,bool infinite,bool practice)
@@ -232,9 +213,9 @@ namespace GreedChamber
             if (cue) effects.PlayOneShot(cue);
         }
 
-        public void Choice(int path)
+        public void Choice(int gift)
         {
-            if (Live && (uint)path < paths.Length) reward.PlayOneShot(paths[path]);
+            if (Live && (uint)gift < giftCues.Length) reward.PlayOneShot(giftCues[gift]);
         }
 
         public void Resonance()
@@ -322,12 +303,12 @@ namespace GreedChamber
 
             public Phrase(float beats) => Samples = new float[Index(beats)];
 
-            public void CheckAttack(float beat)
+            public static void CheckAttack(float[] samples,float beat)
             {
                 int start = Index(beat);
-                int end = Mathf.Min(Samples.Length, start + Index(.08f));
+                int end = Mathf.Min(samples.Length, start + Index(.08f));
                 for (int i = start; i < end; i++)
-                    if (Mathf.Abs(Samples[i]) > .14f) return;
+                    if (Mathf.Abs(samples[i]) > .14f) return;
                 throw new InvalidOperationException("Missing path accent at beat " + beat);
             }
 

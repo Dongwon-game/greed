@@ -182,7 +182,29 @@ namespace GreedChamber
                 Require(page==Page.Home && !save.Pending,"discard mixed");
                 CheckSteering();
                 CheckBanking();
-                ChamberAudio.CheckInstruments(check);
+                int instruments=ChamberAudio.CheckInstruments(check);
+                // Each alternative seed changes only the targeted first offer.
+                int[] variants={14,18,72};
+                using(var offers=new StreamWriter(Path.Combine(check,"first-gifts.tsv")))
+                {
+                    var baseline=new Expedition(0);
+                    for(int id=0;id<6;id++)
+                    {
+                        int path=id/2;
+                        int roll=id%2==0?0:variants[path];
+                        Begin(false,1,false,roll);
+                        Auto(9.7f,path);
+                        Require(Fork && LaneChoice==path && run.Gifts[0]==-1,"preview "+id);
+                        for(int j=0;j<3;j++)for(int k=0;k<3;k++)
+                            Require(run.OfferedGift(j,k)==(j==0 && k==path?id:baseline.OfferedGift(j,k)),"offers "+id);
+                        yield return null;
+                        Capture("first-gift-"+id);
+                        Auto(12.1f,path);
+                        Require(run.Gifts[0]==id && run.Risk==path && run.Gifts[1]==-1,"first gift "+id);
+                        offers.WriteLine($"{id}\t{roll}\t{Expedition.GiftName(id)}\t{ChamberAudio.OfferSound(id)}");
+                        Home();
+                    }
+                }
                 for(int p=0;p<3;p++)
                 {
                     Begin(false,p);
@@ -223,7 +245,7 @@ namespace GreedChamber
                 Begin(false,0,true);Auto(24.02f,0);
                 Require(passed && run.Exact==8,"demo");
                 Home();
-                File.WriteAllText(Path.Combine(check,"passed.txt"),$"{Screen.width}x{Screen.height} {normalGates} normal gates, 27 paths x 100 seeds, 27 steering replays, 4 banking runs, 3 landscapes, 4 reply tests, 6 cadence runs, 7 endless tiers, mixed, loss, escape, matched {tested} infinite gates, isolated save/reload, three slots, two uses, 180s infinite, pause, death, lesson, 24 offline instruments, muted");
+                File.WriteAllText(Path.Combine(check,"passed.txt"),$"{Screen.width}x{Screen.height} {normalGates} normal gates, 27 paths x 100 seeds, 27 steering replays, 4 banking runs, 3 landscapes, 4 reply tests, 6 cadence runs, 7 endless tiers, mixed, loss, escape, matched {tested} infinite gates, isolated save/reload, three slots, two uses, 180s infinite, pause, death, lesson, {instruments} offline instruments, muted");
                 Application.Quit(0);
             }
         }

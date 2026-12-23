@@ -5,21 +5,25 @@ namespace GreedChamber
 {
     internal sealed partial class ChamberAudio
     {
-        // Indices 0..3 are the original song, bass, pulse and escape parts.
-        // Each crossing has its own set of parts. The saved gift ID selects
-        // the part and whether an ornament joins it.
-        static readonly string[] Parts={
-            "Gates","Night",
-            "Lotus reed","Lotus echo","Lotus harmony",
-            "Sun harp","Sun answer","Sun cascade",
-            "Forge riff","Forge drum","Forge octave","Chimes","Doubles","Turn"
-        };
-        const int LaneStart=6;
-        static readonly int[] ScoreMap={0,3,6,7,1,4,5,8,2};
-        static readonly string[] VoiceTitles={"피리","피리 응답","저음 화음","하프","높은 하프","하프 연주","낮은 현","가죽북","높은 현"};
-        static readonly string[] Extras={"은종","겹북","꾸밈음"};
-        internal static string OfferSound(int slot,int gift) =>
-            VoiceTitles[ScoreMap[slot*3+gift/2]]+((gift&1)==1?" + "+Extras[slot]:"");
+        // The gift IDs are the persisted Expedition IDs. Each has one timbre.
+        // Slots only select complementary phrases, never a different instrument.
+        const int SlotCount=3, GiftCount=6, LaneStart=6;
+        static readonly string[] VoiceTitles={"피리","가죽북","하프","청동 종","낮은 현","뿔나팔"};
+        static readonly float[] VoiceGain={.153f,.228f,.176f,.172f,.149f,.159f};
+        static readonly string[] Parts=MakeParts();
+        static int Part(int gift,int slot)=>gift*SlotCount+slot;
+        internal static string OfferSound(int gift)=>VoiceTitles[gift];
+        internal static string GiftCue(int gift)=>"Gift"+gift;
+        static string[] MakeParts()
+        {
+            var parts=new string[2+GiftCount*SlotCount];
+            parts[0]="Gates";
+            parts[1]="Night";
+            for(int gift=0;gift<GiftCount;gift++)
+                for(int slot=0;slot<SlotCount;slot++)
+                    parts[2+Part(gift,slot)]=GiftCue(gift)+"-"+slot;
+            return parts;
+        }
         readonly float[] levels=new float[4+Parts.Length];
         Expedition arrangement;
         bool night,training;
@@ -31,8 +35,7 @@ namespace GreedChamber
             for(int i=0;i<loops.Length;i++)loops[i].volume=levels[i];
         }
 
-        // Do not infer a build from its scalar risk. Lotus + Sun + Forge and
-        // Sun x3 both give 3, but have different voices. Only committed paths count.
+        // Risk drives the accompaniment only. Uncommitted slots stay silent.
         static void ScoreLevels(float time,int risk,int[] gifts,bool infinite,bool lesson,
             bool escape,float tap,float warn,float[] gain)
         {
@@ -52,16 +55,13 @@ namespace GreedChamber
             gain[4]=infinite?0:.235f*section*(1-chase)*backing;
             gain[5]=infinite?.265f*backing:0;
             float weight=0;
-            for(int i=0;i<3;i++)
+            for(int i=0;i<SlotCount;i++)
             {
                 int gift=gifts[i];
-                if((uint)gift>=6)continue;
-                int part=ScoreMap[i*3+gift/2];
+                if((uint)gift>=GiftCount)continue;
                 float start=i*Trial.Passage+Trial.Commit;
                 float fade=infinite?1:Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,start+Trial.Beat,time));
-                float voice=part<3?.153f:part<6?.176f:.149f;
-                gain[LaneStart+part]=fade*voice;
-                if((gift&1)==1)gain[LaneStart+9+i]=fade*.103f;
+                gain[LaneStart+Part(gift,i)]=fade*VoiceGain[gift];
                 weight+=fade;
             }
             float blend=dip/(1+.145f*Mathf.Max(0,weight-1));
@@ -126,49 +126,74 @@ namespace GreedChamber
             }
             emit(Parts[1],nightBed);
 
-            var layers=new Phrase[12];
-            for(int i=0;i<layers.Length;i++)layers[i]=new Phrase(16);
-            for(int bar=0;bar<4;bar++)
+            for(int gift=0;gift<GiftCount;gift++)
             {
-                int root=roots[bar],at=bar*4;
-                int third=bar==2?4:3;
-                int reed=bar==0?65:bar==1?69:bar==2?67:62;
-                layers[0].Breathe(at,reed,2.2f,.71f);
-                layers[1].Breathe(at+2.35f,root+12,1.52f,.65f);
-                layers[2].Breathe(at+.48f,root+7,1.41f,.55f);
-                layers[2].Pluck(at+3,root,.50f);
-                layers[3].Pluck(at,root+12,.67f,.94f);
-                layers[3].Pluck(at+.75f,root+19,.61f,.82f);
-                layers[3].Pluck(at+2.5f,root+12+third,.69f,1);
-                layers[4].Pluck(at+1.5f,root+24,.63f,.85f);
-                layers[4].Pluck(at+3.25f,root+19,.61f,.82f);
-                for(int j=0;j<3;j++)layers[5].Pluck(at+1.75f+.25f*j,root+24-(j==0?0:j==1?5:9),.47f,.8f);
-                layers[5].Pluck(at+3.75f,root+12,.39f);
-                layers[6].Drive(at,root-12,.70f);
-                layers[6].Drive(at+.5f,root-12,.46f);
-                layers[6].Drive(at+2,root-5,.65f);
-                layers[6].Drive(at+3.5f,root-12,.52f);
-                layers[7].Strike(at+.75f,.75f);
-                layers[7].Strike(at+1.5f,.56f);
-                layers[7].Strike(at+2.75f,.83f);
-                layers[7].Strike(at+3,.59f);
-                layers[8].Drive(at+1,root+7,.53f);
-                layers[8].Drive(at+1.5f,root+third,.48f);
-                layers[8].Drive(at+2.5f,root,.62f);
-                layers[9].Ring(at+.5f,root+24,.55f);
-                layers[9].Ring(at+2.75f,root+19,.53f);
-                layers[10].Strike(at+1.25f,.65f);
-                layers[10].Strike(at+1.5f,.52f);
-                layers[10].Strike(at+3.5f,.72f);
-                layers[11].Pluck(at+.25f,root+19,.59f,.86f);
-                layers[11].Pluck(at+.5f,root+15,.58f,.87f);
-                layers[11].Pluck(at+.75f,root+12,.63f);
+                // The one-beat confirmation already uses the instrument the
+                // player will hear in the next room, including upgraded offers.
+                var cue=new Phrase(1);
+                cue.GiftNote(gift,0,62,.85f,.48f);
+                cue.GiftNote(gift,.5f,69,.78f,.50f);
+                emit(GiftCue(gift),cue);
+
+                var lead=new Phrase(16);
+                var reply=new Phrase(16);
+                var harmony=new Phrase(16);
+                for(int bar=0;bar<4;bar++)
+                {
+                    int root=roots[bar]+12,at=bar*4;
+                    int third=bar==2?4:3;
+                    int firstNote=bar==0?root+third:bar==3?root:root+7;
+                    lead.GiftNote(gift,at,firstNote,.78f,1.35f);
+                    lead.GiftNote(gift,at+2,root,.68f,1.1f);
+                    if(gift==1 || gift==2 || gift==4)
+                        lead.GiftNote(gift,at+.75f,root+7,.58f,.6f);
+                    reply.GiftNote(gift,at+1.5f,root+7,.71f,.65f);
+                    reply.GiftNote(gift,at+3.25f,root+third,.72f,.7f);
+                    if(gift==1 || gift==4)
+                        reply.GiftNote(gift,at+2.75f,root,.56f,.4f);
+                    harmony.GiftNote(gift,at+.5f,root-5,.68f,.85f);
+                    harmony.GiftNote(gift,at+2.5f,root+third,.66f,.65f);
+                    if((bar&1)==1)
+                        harmony.GiftNote(gift,at+3.75f,root,.52f,.25f);
+                }
+                int first=2+Part(gift,0);
+                emit(Parts[first],lead);
+                emit(Parts[first+1],reply);
+                emit(Parts[first+2],harmony);
             }
-            for(int i=0;i<layers.Length;i++)emit(Parts[i+2],layers[i]);
         }
 
         sealed partial class Phrase
         {
+            public void GiftNote(int gift,float at,int midi,float gain,float beats)
+            {
+                switch(gift)
+                {
+                    case 0:Breathe(at,midi,beats,gain);break;
+                    case 1:Strike(at,gain);break;
+                    case 2:Pluck(at,midi+12,gain,.92f);break;
+                    case 3:Ring(at,midi+12,gain);break;
+                    case 4:Drive(at,midi-24,gain);break;
+                    case 5:Horn(at,midi-12,beats,gain);break;
+                    default:throw new ArgumentOutOfRangeException(nameof(gift));
+                }
+            }
+
+            // A low brass call. Round the attack so it stays distinct from metal warnings.
+            void Horn(float beat,int note,float length,float gain)
+            {
+                int start=Index(beat),end=Mathf.Min(Samples.Length,start+Index(length));
+                float hz=440*Mathf.Pow(2,(note-69)/12f);
+                for(int i=start;i<end;i++)
+                {
+                    float t=(i-start)/(float)Rate;
+                    float breath=Mathf.Clamp01(t*27)*Mathf.Clamp01((end-i-1)/(Rate*.075f));
+                    float p=2*Mathf.PI*hz*t+.6f*Mathf.Exp(-31*t);
+                    float brass=.48f*Mathf.Sin(p)+.32f*Mathf.Sin(2*p)+.16f*Mathf.Sin(3*p);
+                    Samples[i]+=gain*breath*brass*Mathf.Exp(-1.8f*t);
+                }
+            }
+
             // Slow attack, a breath of pitch drift and a quiet upper register.
             public void Breathe(float beat,int note,float length,float gain)
             {
