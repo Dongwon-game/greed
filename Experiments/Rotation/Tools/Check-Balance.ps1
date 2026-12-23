@@ -1,0 +1,32 @@
+# Run in a new pwsh 7 process against the trusted GreedChamber build.
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Game,[Parameter(Mandatory)][string]$Output,
+      [ValidateRange(1,512)][int]$Seeds=256)
+$ErrorActionPreference='Stop'
+$folder=[IO.Path]::GetFullPath($Output)
+if([IO.Path]::GetPathRoot($folder) -ine 'C:\' -or (Test-Path -LiteralPath $folder)){throw 'Use a fresh C: output folder'}
+$src=Join-Path $PSScriptRoot '../Source'
+$managed=Join-Path $Game 'GreedChamber_Data/Managed'
+$core=Join-Path $managed 'UnityEngine.CoreModule.dll'
+$gameDll=Join-Path $managed 'Assembly-CSharp.dll'
+[void][System.Reflection.Assembly]::LoadFrom($core)
+[void][System.Reflection.Assembly]::LoadFrom($gameDll)
+# Compile the same classes in memory. Access the pinned model's internal property
+# through reflection because this audit runs in a separate assembly.
+$units=foreach($name in 'Expedition','ExpeditionGifts','Course','Trial'){
+    $code=Get-Content -LiteralPath "$src/$name.cs" -Encoding UTF8 -Raw
+    $code=$code.Replace('p.AuthoredChannel','BalanceAudit.Authored(p)')
+    $code=$code.Replace('GiftBonus+=award;', 'GiftBonus+=award; Fired|=1<<id;')
+    if($name -eq 'Trial'){$code=$code.Substring(0,$code.IndexOf('    internal sealed class Judge'))+"}"}
+    "namespace GreedChamber {`n"+($code -replace 'namespace GreedChamber\s*\{','')
+}
+# Read the four original patterns without constructing a PlayerPrefs-backed core.
+$raw=git -C $PSScriptRoot show "9f99739b53755538f2f91c4d4e1fd7cfd741eb5a:Assets/Scripts/GreedLast/GreedLastRunCore.cs"
+$notes=@($raw | Where-Object {$_ -match '^\s*new GreedLastPatternModel\("'} |Select-Object -First 4)
+if($LASTEXITCODE -or $notes.Count -ne 4){throw 'Missing pinned deck'}
+$audit=Get-Content -LiteralPath "$PSScriptRoot/BalanceAudit.cs" -Encoding UTF8 -Raw
+$audit=$audit.Replace('/*DECK*/',($notes -join "`n"))
+$refs=@('netstandard','System.Collections','System.Runtime','System.Runtime.Extensions','System.Console','System.IO.FileSystem','System.Text.Encoding.Extensions',$core,$gameDll)
+Add-Type -TypeDefinition (($units -join "`n")+$audit) -ReferencedAssemblies $refs -CompilerOptions /optimize
+New-Item -ItemType Directory -Path $folder | Out-Null
+[GreedChamber.BalanceAudit]::Run($folder,$Seeds)
