@@ -269,7 +269,7 @@ namespace GreedChamber
             if(doubleDodge)volleysCleared++;
             firstEvaded=chart.Leads(next) && r!=Result.Miss;
             int hpBefore=run.Hp;
-            run.Resolve(r,chart.Difficulty[next],Heist);
+            run.Resolve(r,chart.Difficulty[next],Heist,g,Local-g.Center);
             if(Heist)
             {
                 int chapter=Mathf.Min(3,(int)(g.Center/12));

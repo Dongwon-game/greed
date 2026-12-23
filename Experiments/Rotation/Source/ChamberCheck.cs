@@ -182,26 +182,32 @@ namespace GreedChamber
                 Require(page==Page.Home && !save.Pending,"discard mixed");
                 CheckSteering();
                 CheckBanking();
+                CheckGiftPlay();
                 int instruments=ChamberAudio.CheckInstruments(check);
-                // Each alternative seed changes only the targeted first offer.
-                int[] variants={14,18,72};
                 using(var offers=new StreamWriter(Path.Combine(check,"first-gifts.tsv")))
                 {
-                    var baseline=new Expedition(0);
-                    for(int id=0;id<6;id++)
+                    for(int id=0;id<Expedition.GiftCount;id++)
                     {
-                        int path=id/2;
-                        int roll=id%2==0?0:variants[path];
+                        int path=Expedition.GiftPath(id),roll=0;
+                        while(roll<4096 && new Expedition(roll).OfferedGift(0,path)!=id)roll++;
+                        Require(roll<4096,"unreachable gift "+id);
                         Begin(false,1,false,roll);
                         Auto(9.7f,path);
-                        Require(Fork && LaneChoice==path && run.Gifts[0]==-1,"preview "+id);
-                        for(int j=0;j<3;j++)for(int k=0;k<3;k++)
-                            Require(run.OfferedGift(j,k)==(j==0 && k==path?id:baseline.OfferedGift(j,k)),"offers "+id);
+                        Require(Fork && LaneChoice==path && run.Gifts[0]==-1 &&
+                            run.OfferedGift(0,path)==id && run.Preview(0,path).Contains(Expedition.GiftEffect(id)),"preview "+id);
                         yield return null;
                         Capture("first-gift-"+id);
                         Auto(12.1f,path);
                         Require(run.Gifts[0]==id && run.Risk==path && run.Gifts[1]==-1,"first gift "+id);
-                        offers.WriteLine($"{id}\t{roll}\t{Expedition.GiftName(id)}\t{ChamberAudio.OfferSound(id)}");
+                        offers.WriteLine($"{id}\t{roll}\t{Expedition.GiftName(id)}\t{ChamberAudio.OfferSound(id)}\t{Expedition.GiftEffect(id)}\t{path}\t{Expedition.GiftFamily(id)}");
+                        if(id==6 || id==22)
+                        {
+                            float target=id==6?14f:Array.Find(chart.Gates,g=>g.Center>12 && Expedition.Offbeat(g)).Center;
+                            Auto(target+.14f,path);
+                            Require(run.GiftBonus>0 && run.Trigger==Expedition.GiftName(id),"live gift bonus "+id);
+                            yield return null;
+                            Capture("trigger-"+id);
+                        }
                         Home();
                     }
                 }
@@ -334,6 +340,60 @@ namespace GreedChamber
             File.WriteAllText(Path.Combine(check,"bank.txt"),report.ToString());
         }
 
+        void CheckGiftPlay()
+        {
+            var report=new System.Text.StringBuilder();
+            var names=new System.Collections.Generic.HashSet<string>();
+            var counts=new int[3];
+            var straight=new Gate(judge.Sources[0],Face.Floor,6.5f);
+            var off=new Gate(judge.Sources[1],Face.Floor,4.25f);
+            var reply=new Gate(judge.Sources[3],Face.Floor,5.25f,true);
+            Require(!Expedition.Offbeat(straight) && Expedition.Offbeat(off),"on/off beat");
+            int[] expected={0,0,0,0,0,0,10,20,42,18,20,64,10,55,58,32,100,26,14,38,32,14,68,40};
+            for(int id=0;id<Expedition.GiftCount;id++)
+            {
+                int path=Expedition.GiftPath(id);
+                counts[path]++;
+                Require(names.Add(Expedition.GiftName(id)),"duplicate name");
+                var e=Expedition.Infinite(77,new[]{path,0,1},new[]{id,0,2});
+                Require(e.Hp==7+(path==0?id==1?2:1:0) && e.PulseValue==40+(path==2?id==5?40:20:0),"route passive "+id);
+                int triggers=0,quiet=0;
+                void Tap(Gate gate,Result result,float delta=0)
+                {
+                    int score=e.Score;
+                    e.Resolve(result,1,false,gate,delta);
+                    Require(e.Score==score+e.LastAward && e.Gold==0,"gift accounting");
+                    if(result==Result.Miss)Require(e.LastAward==0 && e.GiftBonus==0,"bonus on miss");
+                    else if(e.GiftBonus==0)quiet++;
+                    else
+                    {
+                        Require(e.GiftBonus==expected[id] && e.Trigger==Expedition.GiftName(id),"wrong gift payout "+id);
+                        triggers++;
+                    }
+                }
+                Tap(straight,Result.Success);
+                if(id<6)Require(e.LastAward==108+new[]{0,0,8,16,16,32}[id],"legacy passive "+id);
+                Tap(off,Result.Success);
+                Tap(reply,Result.Success);
+                Tap(straight,Result.Success,.08f);
+                Tap(straight,Result.Good,-.2f);
+                Require(e.GiftBonus==0 || id==17 || id==21,"unexpected early Good bonus");
+                float edge=straight.Pattern.GoodWindowSeconds-.05f;
+                Require(judge.Decide(straight,straight.Answer,edge)==Result.Good,"edge judgement");
+                Tap(straight,Result.Good,edge);
+                while(e.Hp>2)Tap(off,Result.Miss);
+                Tap(straight,Result.Success);
+                Tap(off,Result.Success);
+                Require(id<6?triggers==0:triggers>0 && (quiet>0 || id==17),"unreachable gift effect "+id);
+                report.AppendLine($"{id} {Expedition.GiftName(id)} path={path} triggers={triggers} award={expected[id]}");
+            }
+            Require(Array.TrueForAll(counts,x=>x==8),"unbalanced catalogue");
+            var stack=Expedition.Infinite(77,new[]{0,1,2},new[]{6,7,11});
+            for(int i=0;i<3;i++)stack.Resolve(Result.Success,1,false,straight);
+            Require(stack.GiftBonus==94 && stack.LastAward==200 && stack.Combo==3,"three gift stack");
+            File.WriteAllText(Path.Combine(check,"gift-play.txt"),report.ToString());
+        }
+
         int CheckRoutes()
         {
             // Same chart seed, different gift roll, different skill and different seam mode.
@@ -347,10 +407,19 @@ namespace GreedChamber
                 first.StartGift(id%3);
                 second.StartGift((id+1)%3);
                 second.Resolve(Result.Miss,2,true);
+                int seen=0;
                 for(int j=0, digits=route;j<3;j++,digits/=3)
                 {
                     int path=digits%3;
+                    for(int p=0;p<3;p++)
+                    {
+                        int offer=first.OfferedGift(j,p);
+                        Require(Expedition.GiftPath(offer)==p && (seen & (1<<offer))==0,"repeated or wrong offer");
+                        seen|=1<<offer;
+                    }
+                    int pick=first.OfferedGift(j,path);
                     first.Choose(j,path);
+                    Require(first.Gifts[j]==pick,"gift changed on commit");
                     second.Choose(j,path);
                     if(j==1){first.GiveRelic(path);second.GiveRelic(path);}
                 }

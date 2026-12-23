@@ -28,6 +28,14 @@ namespace GreedChamber
     // Private to the experiment. Slots 0..2 are playable, slot 3 is the unsaved clear.
     internal sealed class ChamberSave
     {
+        // The save keeps the three ordered IDs. Repeated legacy gifts are valid
+        // even though a fresh run no longer offers duplicates.
+        static bool ValidGifts(int[] gifts) => gifts != null && gifts.Length == 3 &&
+            Array.TrueForAll(gifts, id => (uint)id < Expedition.GiftCount);
+
+        static Expedition LoadBuild(int seed, int[] gifts) =>
+            Expedition.Infinite(seed, Array.ConvertAll(gifts, Expedition.GiftPath), gifts);
+
         [Serializable]
         sealed class Pack
         {
@@ -38,7 +46,7 @@ namespace GreedChamber
             {
                 if (gifts == null || gifts.Length != 3 || (uint)uses > 2) return false;
                 if (uses == 0) return starter == -1 && Array.TrueForAll(gifts, id => id == -1);
-                return (uint)starter < 3 && Array.TrueForAll(gifts, id => (uint)id < 6);
+                return (uint)starter < 3 && ValidGifts(gifts);
             }
         }
 
@@ -73,12 +81,12 @@ namespace GreedChamber
             public Expedition Restore()
             {
                 if ((uint)slot >= 3 || (uint)starter >= 3 || bonus < -1 || bonus > 2 || (uint)relic >= 3 ||
-                    gifts == null || gifts.Length != 3 || !Array.TrueForAll(gifts, id => (uint)id < 6) ||
+                    !ValidGifts(gifts) ||
                     !Counts(hits) || !Counts(misses) || !Counts(points) ||
                     !(seconds >= 0 && seconds < float.PositiveInfinity) || retired != (hp > 0) || hp < 0 ||
                     score < 0 || exact < 0 || good < 0 || miss < 0 || combo < 0 || bestCombo < combo ||
                     bestCombo > exact || award < 0 || award > score || effect == null || effect.Length > 100) return null;
-                var run = Expedition.Infinite(seed, Array.ConvertAll(gifts, id => id / 2), gifts);
+                var run = LoadBuild(seed, gifts);
                 run.StartGift(starter);
                 if (bonus >= 0) run.GiveBonusGift(bonus);
                 run.GiveRelic(relic);
@@ -224,20 +232,23 @@ namespace GreedChamber
         });
         public bool Discard() => Pending && Commit(next => next.slots[3] = new Pack());
         public int Uses(int slot) => (uint)slot < 3 ? data.slots[slot].uses : 0;
+        public int PreviewGift(int slot,int index) =>
+            Uses(slot)>0 && (uint)index<3 ? data.slots[slot].gifts[index] : -1;
 
         public string Describe(int slot) => Uses(slot) == 0 ? "빈 칸" : Label(data.slots[slot]);
         static string Label(Pack p)
         {
-            int risk = p.gifts[0] / 2 + p.gifts[1] / 2 + p.gifts[2] / 2;
+            int risk = 0;
+            foreach (int gift in p.gifts) risk += Expedition.GiftPath(gift);
             string start = Expedition.StarterName(p.starter).Split(' ')[0];
-            return $"위험 {risk} · {start} · " + string.Join("/", Array.ConvertAll(p.gifts, Expedition.GiftName));
+            return $"위험 {risk}·{start}  " + string.Join("/", Array.ConvertAll(p.gifts, Expedition.GiftName));
         }
 
         public Expedition Peek(int slot, int seed)
         {
             if (Uses(slot) == 0) return null;
             Pack p = data.slots[slot];
-            var run = Expedition.Infinite(seed, Array.ConvertAll(p.gifts, id => id / 2), p.gifts);
+            var run = LoadBuild(seed, p.gifts);
             run.StartGift(p.starter);
             return run;
         }
@@ -340,9 +351,11 @@ namespace GreedChamber
                 if (a.Take(1, 92) != null || !a.FinishInfinite(run, 315.75f, 1, true, 92) ||
                     a.FinishInfinite(run, 316, 1, true, 92) || a.Uses(1) != 1 || !a.ResultIsBest)
                     throw new InvalidOperationException("First process finish");
+                CheckExpandedBuild(dir, true);
                 return;
             }
 
+            CheckExpandedBuild(dir, false);
             var b = new ChamberSave(dir);
             var restored = b.RestoreResult(out float seconds, out int slot, out bool retired, out int seed);
             if (!b.Pending || b.Subtle || !b.ResultIsBest || b.Uses(1) != 1 || restored == null ||
@@ -368,8 +381,47 @@ namespace GreedChamber
                 throw new InvalidOperationException("Death reload or pending clear");
         }
 
+        // Exercise high IDs across the same two player launches as the v1 fixture.
+        static void CheckExpandedBuild(string dir, bool first)
+        {
+            var save = new ChamberSave(Path.Combine(dir, "gift-catalogue"));
+            bool Matches(Expedition e) => e != null && e.Risk == 3 && e.Starter == 2 &&
+                e.Gifts[0] == 23 && e.Gifts[1] == 21 && e.Gifts[2] == 22 &&
+                e.Paths[0] == 2 && e.Paths[1] == 0 && e.Paths[2] == 1;
+            if (first)
+            {
+                var build = Expedition.Infinite(41, new[] { 2, 0, 1 }, new[] { 23, 21, 22 });
+                build.StartGift(2);
+                if (!save.Offer(build) || !save.Store(0) || !Matches(save.Peek(0, 42)) ||
+                    !save.Describe(0).Contains(Expedition.GiftName(23)) || save.Uses(0) != 2)
+                    throw new InvalidOperationException("Expanded gift preview");
+                var run = save.Take(0, 42);
+                run.GiveBonusGift(1);
+                run.GiveRelic(0);
+                run.Resolve(Result.Success, 2);
+                if (!Matches(run) || !save.FinishInfinite(run, 2, 0, true, 42))
+                    throw new InvalidOperationException("Expanded gift finish");
+                return;
+            }
+            var last = save.RestoreResult(out _, out int slot, out _, out int seed);
+            if (!Matches(last) || slot != 0 || seed != 42 || !save.CanRetry(0) || save.Uses(0) != 1)
+                throw new InvalidOperationException("Expanded gift reload");
+            var retry = save.Take(0, 43);
+            if (!Matches(retry) || retry.BonusGift != 1 || retry.Relic != 0 || retry.Score != 0 ||
+                save.Uses(0) != 0 || save.HasResult)
+                throw new InvalidOperationException("Expanded gift retry");
+        }
+
         public static void Check(string directory)
         {
+            foreach (int invalid in new[] { -1, Expedition.GiftCount })
+            {
+                var gifts = new[] { 0, invalid, 5 };
+                var pack = new Pack { starter = 0, uses = 1, gifts = gifts };
+                var result = new Summary { slot = 0, starter = 1, gifts = gifts, hp = 7, retired = true, relic = 1 };
+                if (pack.Valid() || result.Restore() != null)
+                    throw new InvalidOperationException("Invalid gift ID accepted");
+            }
             string oldDir = Directory.CreateDirectory(Path.Combine(directory,"version-two")).FullName;
             var v2 = new VersionTwo { best=573, subtle=false };
             v2.slots[1] = new Pack {starter=1, uses=1, gifts=new[]{0,3,4}};

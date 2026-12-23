@@ -190,7 +190,7 @@ namespace GreedChamber
             int previousHigh=0;
             for(int path=0;path<3;path++)
             {
-                int allRare=0;
+                int sameFamily=0;
                 for(int id=0;id<samples;id++)
                 {
                     var plan=new Expedition(id);
@@ -198,7 +198,7 @@ namespace GreedChamber
                     var c=new Course(judge.Sources,id,plan,false,true);
                     var live=new Expedition(id);
                     live.StartGift(1);
-                    int chapter=0,rare=0;
+                    int chapter=0;
                     for(int i=0;i<c.Gates.Length;i++)
                     {
                         int room=(int)(c.Gates[i].Center/Trial.Passage);
@@ -209,22 +209,21 @@ namespace GreedChamber
                             {
                                 live.Choose(room-1,path);
                                 if(room==2)live.GiveRelic(path);
-                                rare+=live.Gifts[room-1]%2;
                             }
                             chapter=room;
                         }
-                        live.Resolve(Result.Success,c.Difficulty[i],true);
+                        live.Resolve(Result.Success,c.Difficulty[i],true,c.Gates[i]);
                     }
                     live.Settle();
                     Require(live.Settled && live.LostGold==0 && live.Hp>0,"settlement");
-                    if(rare==3)allRare++;
+                    if(live.Gifts[0]/6==live.Gifts[1]/6 && live.Gifts[1]/6==live.Gifts[2]/6)sameFamily++;
                     scores[id]=live.Score;
                     if(id==72)Require(live.Score==replay[path],"score model vs timed run");
                 }
                 System.Array.Sort(scores);
                 Require(scores[0]>previousHigh,"overlapping sampled perfect scores");
                 previousHigh=scores[samples-1];
-                report.AppendLine($"path {path}, seeds 0–999, exact play, min {scores[0]}, median {(scores[499]+scores[500])/2f}, p95 {scores[949]}, max {previousHigh}, three upgrades {allRare}");
+                report.AppendLine($"path {path}, seeds 0–999, exact play, min {scores[0]}, median {(scores[499]+scores[500])/2f}, p95 {scores[949]}, max {previousHigh}, three of one family {sameFamily}");
             }
             File.WriteAllText(Path.Combine(check,"yield.txt"),report.ToString());
         }

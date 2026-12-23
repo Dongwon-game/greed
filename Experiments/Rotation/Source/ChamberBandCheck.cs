@@ -12,11 +12,23 @@ namespace GreedChamber
         static void CheckBand(string folder,Dictionary<string,float[]> audio)
         {
             var g=new float[4+Parts.Length];
+            // One digit per slot (0 = silent). A bit per phrase would wrap at
+            // 32/64 bits and silently alias several of the 72 rendered phrases.
             int Active()
             {
-                int mask=0;
-                for(int i=0;i<g.Length-LaneStart;i++)if(g[LaneStart+i]>0)mask|=1<<i;
-                return mask;
+                int key=0;
+                for(int slot=0;slot<SlotCount;slot++)
+                {
+                    int digit=0;
+                    for(int id=0;id<GiftCount;id++)
+                    {
+                        if(g[LaneStart+Part(id,slot)]<=0)continue;
+                        Expect(digit==0,"two voices on one slot");
+                        digit=id+1;
+                    }
+                    key=key*(GiftCount+1)+digit;
+                }
+                return key;
             }
             void Expect(bool pass,string what)
             {
@@ -33,7 +45,8 @@ namespace GreedChamber
                 var x=audio[a];
                 var y=audio[b];
                 double xx=0,yy=0,xy=0;
-                for(int k=0;k<x.Length;k++)
+                // Compare every pair at a fixed stride to bound player check time.
+                for(int k=0;k<x.Length;k+=7)
                 {
                     xx+=x[k]*x[k];
                     yy+=y[k]*y[k];
@@ -44,37 +57,42 @@ namespace GreedChamber
             Expect(new HashSet<string>(VoiceTitles).Count==GiftCount,"gift names");
             for(int gift=0;gift<GiftCount;gift++)
             {
-                if(gift%2==0)Different(GiftCue(gift),GiftCue(gift+1));
+                for(int other=0;other<gift;other++)Different(GiftCue(gift),GiftCue(other));
                 for(int slot=0;slot<SlotCount;slot++)
                 {
                     string name=GiftCue(gift)+"-"+slot;
-                    if(gift%2==0)Different(name,GiftCue(gift+1)+"-"+slot);
-                    for(int j=0;j<slot;j++)Different(name,GiftCue(gift)+"-"+j);
+                    int index=2+Part(gift,slot);
+                    Expect(Parts[index]==name,"missing gift phrase "+name);
+                    for(int j=2;j<index;j++)Different(name,Parts[j]);
                 }
             }
-            var masks=new HashSet<int>();
-            for(int code=0;code<216;code++)
+            int combinations=GiftCount*GiftCount*GiftCount,unique=0;
+            var ensembles=new HashSet<int>();
+            for(int code=0;code<combinations;code++)
             {
-                var gifts=new[]{code/36,(code/6)%6,code%6};
-                var routes=Array.ConvertAll(gifts,x=>x/2);
+                var gifts=new[]{code/(GiftCount*GiftCount),(code/GiftCount)%GiftCount,code%GiftCount};
+                if(gifts[0]!=gifts[1] && gifts[0]!=gifts[2] && gifts[1]!=gifts[2])unique++;
+                var routes=Array.ConvertAll(gifts,Expedition.GiftPath);
                 var saved=Expedition.Infinite(72,routes,gifts);
-                int risk=routes[0]+routes[1]+routes[2],mask=0;
+                int risk=0,expected=0,place=(GiftCount+1)*(GiftCount+1);
                 for(int i=0;i<3;i++)
                 {
                     float cross=i*Trial.Passage+Trial.Commit;
                     ScoreLevels(cross,risk,gifts,false,false,false,-1,-1,g);
-                    Expect(Active()==mask,"early layer");
-                    int bit=Array.IndexOf(Parts,GiftCue(gifts[i])+"-"+i)-2;
-                    Expect(bit>=0,"missing gift phrase");
-                    mask|=1<<bit;
+                    Expect(Active()==expected,"early layer");
+                    expected+=(gifts[i]+1)*place;
+                    place/=GiftCount+1;
+                    risk+=routes[i];
                     ScoreLevels(cross+.5f,risk,gifts,false,false,false,-1,-1,g);
-                    Expect(Active()==mask && g[4]>0 && g[5]==0,"route "+code);
+                    Expect(Active()==expected && g[4]>0 && g[5]==0,"route "+code);
                 }
                 ScoreLevels(50,risk,gifts,false,false,true,-1,-1,g);
-                Expect(Active()==mask && g[3]>0 && g[4]==0,"escape");
-                ScoreLevels(0,risk,saved.Gifts,true,false,false,-1,-1,g);
-                Expect(Active()==mask && g[4]==0 && g[5]>0,"endless");
-                masks.Add(mask);
+                Expect(Active()==expected && g[3]>0 && g[4]==0,"escape");
+                Expect(saved.Risk==risk,"endless risk");
+                ScoreLevels(0,saved.Risk,saved.Gifts,true,false,false,-1,-1,g);
+                int actual=Active();
+                Expect(actual==expected && g[4]==0 && g[5]>0,"endless");
+                ensembles.Add(actual);
                 float total=0;
                 foreach(float x in g)total+=x;
                 foreach(float warning in new[]{-.5f,0f})
@@ -87,9 +105,9 @@ namespace GreedChamber
                 ScoreLevels(14,risk,gifts,false,true,false,-1,-1,g);
                 Expect(Active()==0 && g[0]==.39f,"lesson");
             }
-            Expect(masks.Count==216,"distinct ensembles");
+            Expect(ensembles.Count==combinations && unique==GiftCount*(GiftCount-1)*(GiftCount-2),"distinct ensembles");
             File.WriteAllText(Path.Combine(folder,"band.txt"),
-                "27 routes, 216 distinct ordered gift sets, 6 gift instruments, 18 phrases, 3 entrances, escape, endless, lesson, warning and tap ducking");
+                $"27 routes, {unique} no-repeat sets, {ensembles.Count} ordered sets including repeats, {GiftCount} gift instruments, {GiftCount*SlotCount} phrases, 3 entrances, escape, endless, lesson, warning and tap ducking");
             if(Screen.width!=1280 || !Array.Exists(Environment.GetCommandLineArgs(),x=>x=="-chamberRunFrames"))return;
             string stems=Directory.CreateDirectory(Path.Combine(folder,"stems")).FullName;
             foreach(var pair in audio)
@@ -114,7 +132,7 @@ namespace GreedChamber
                     for(int id=0;id<GiftCount;id++)
                     {
                         build[slot]=id;
-                        Write(slot+1,risk+id/2,key+id);
+                        Write(slot+1,risk+Expedition.GiftPath(id),key+(slot==0?"":"-")+id);
                     }
                     build[slot]=-1;
                 }

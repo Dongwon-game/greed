@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GreedChamber
@@ -7,10 +8,22 @@ namespace GreedChamber
     {
         // The gift IDs are the persisted Expedition IDs. Each has one timbre.
         // Slots only select complementary phrases, never a different instrument.
-        const int SlotCount=3, GiftCount=6, LaneStart=6;
-        static readonly string[] VoiceTitles={"피리","가죽북","하프","청동 종","낮은 현","뿔나팔"};
-        static readonly float[] VoiceGain={.153f,.228f,.176f,.172f,.149f,.159f};
+        const int SlotCount=3, GiftCount=Expedition.GiftCount, LaneStart=6;
+        static readonly string[] VoiceTitles={
+            "피리","가죽북","하프","청동 종","낮은 현","뿔나팔",
+            "목금","쌍현","유리종","높은 피리","리라","금속북",
+            "낮은 나팔","비올라","전쟁북","겹나팔","베이스","저음 리라",
+            "손북","갈대관","우드블록","메아리종","칼림바","엇박 현"
+        };
+        static readonly float[] VoiceGain={
+            .153f,.228f,.176f,.172f,.149f,.159f,
+            .193f,.175f,.169f,.135f,.179f,.182f,
+            .154f,.149f,.225f,.156f,.159f,.183f,
+            .223f,.155f,.210f,.156f,.185f,.159f
+        };
         static readonly string[] Parts=MakeParts();
+        readonly Dictionary<int,AudioClip> phrases=new Dictionary<int,AudioClip>(SlotCount*3);
+        Phrase scratch;
         static int Part(int gift,int slot)=>gift*SlotCount+slot;
         internal static string OfferSound(int gift)=>VoiceTitles[gift];
         internal static string GiftCue(int gift)=>"Gift"+gift;
@@ -29,10 +42,54 @@ namespace GreedChamber
         bool night,training;
         float warnedAt=-1;
 
+        AudioClip GetPhrase(int gift,int slot)
+        {
+            int part=Part(gift,slot);
+            if(!phrases.TryGetValue(part,out var clip))
+            {
+                // SetData copies samples to the native clip. Reuse one 8 s
+                // buffer across offers instead of allocating 768 KB each.
+                if(scratch==null)scratch=new Phrase(16);
+                else Array.Clear(scratch.Samples,0,scratch.Samples.Length);
+                ComposePhrase(gift,slot,scratch);
+                clip=Render(Parts[2+part],scratch);
+                phrases.Add(part,clip);
+            }
+            return clip;
+        }
+
+        // Spread synthesis over three frames in the quiet fork. Never play
+        // a preview or roll an offer here. A skipped frame falls back to Mix.
+        void PrepareOffer()
+        {
+            if(night || training || clock>=Trial.Passage*SlotCount)return;
+            int slot=(int)(clock/Trial.Passage);
+            if(clock-slot*Trial.Passage<Trial.ForkOpen || arrangement.Gifts[slot]>=0)return;
+            for(int path=0;path<3;path++)
+            {
+                int gift=arrangement.OfferedGift(slot,path);
+                if((uint)gift>=GiftCount || phrases.ContainsKey(Part(gift,slot)))continue;
+                GetPhrase(gift,slot);
+                break;
+            }
+        }
+
         void Mix(int risk)
         {
             ScoreLevels(clock,risk,arrangement.Gifts,night,training,escaping,target,warnedAt,levels);
-            for(int i=0;i<loops.Length;i++)loops[i].volume=levels[i];
+            for(int i=0;i<LaneStart;i++)loops[i].volume=levels[i];
+            if(training)return;
+            for(int slot=0;slot<SlotCount;slot++)
+            {
+                int gift=arrangement.Gifts[slot];
+                if((uint)gift>=GiftCount)continue;
+                var voice=loops[LaneStart+slot];
+                voice.volume=levels[LaneStart+Part(gift,slot)];
+                if(voice.clip)continue;
+                voice.clip=GetPhrase(gift,slot);
+                voice.timeSamples=(int)((double)clock*voice.clip.frequency%voice.clip.samples);
+                voice.Play();
+            }
         }
 
         // Risk drives the accompaniment only. Uncommitted slots stay silent.
@@ -68,7 +125,7 @@ namespace GreedChamber
             for(int j=LaneStart;j<gain.Length;j++)gain[j]*=blend;
         }
 
-        static void ComposeBand(Action<string,Phrase> emit,int[] roots)
+        static void ComposeBand(Action<string,Phrase> emit,int[] roots,bool includeGiftLoops)
         {
             // 12 s = six bars. Keep the harmony on absolute bar numbers:
             // resetting it at a crossing would put the C chord two bars out.
@@ -128,38 +185,66 @@ namespace GreedChamber
 
             for(int gift=0;gift<GiftCount;gift++)
             {
-                // The one-beat confirmation already uses the instrument the
-                // player will hear in the next room, including upgraded offers.
+                // A one-beat call on the same instrument as the new phrase.
                 var cue=new Phrase(1);
                 cue.GiftNote(gift,0,62,.85f,.48f);
-                cue.GiftNote(gift,.5f,69,.78f,.50f);
+                int answer=gift<6?69:gift<12?74:gift<18?57:65;
+                cue.GiftNote(gift,.5f,answer,.78f,.50f);
                 emit(GiftCue(gift),cue);
+                if(includeGiftLoops)
+                    for(int slot=0;slot<SlotCount;slot++)
+                    {
+                        var phrase=new Phrase(16);
+                        ComposePhrase(gift,slot,phrase);
+                        emit(Parts[2+Part(gift,slot)],phrase);
+                    }
+            }
+        }
 
-                var lead=new Phrase(16);
-                var reply=new Phrase(16);
-                var harmony=new Phrase(16);
-                for(int bar=0;bar<4;bar++)
+        static void ComposePhrase(int gift,int slot,Phrase phrase)
+        {
+            for(int bar=0;bar<4;bar++)
+            {
+                int root=Roots[bar]+12,at=bar*4;
+                int third=bar==2?4:3;
+                int firstNote=bar==0?root+third:bar==3?root:root+7;
+                void Note(float beat,int midi,float gain,float beats)
+                    =>phrase.GiftNote(gift,at+beat,midi,gain,beats);
+                // Old saved sets retain their original three phrases.
+                if(gift<6)
                 {
-                    int root=roots[bar]+12,at=bar*4;
-                    int third=bar==2?4:3;
-                    int firstNote=bar==0?root+third:bar==3?root:root+7;
-                    lead.GiftNote(gift,at,firstNote,.78f,1.35f);
-                    lead.GiftNote(gift,at+2,root,.68f,1.1f);
-                    if(gift==1 || gift==2 || gift==4)
-                        lead.GiftNote(gift,at+.75f,root+7,.58f,.6f);
-                    reply.GiftNote(gift,at+1.5f,root+7,.71f,.65f);
-                    reply.GiftNote(gift,at+3.25f,root+third,.72f,.7f);
-                    if(gift==1 || gift==4)
-                        reply.GiftNote(gift,at+2.75f,root,.56f,.4f);
-                    harmony.GiftNote(gift,at+.5f,root-5,.68f,.85f);
-                    harmony.GiftNote(gift,at+2.5f,root+third,.66f,.65f);
-                    if((bar&1)==1)
-                        harmony.GiftNote(gift,at+3.75f,root,.52f,.25f);
+                    if(slot==0)
+                    {
+                        Note(0,firstNote,.78f,1.35f);
+                        Note(2,root,.68f,1.1f);
+                        if(gift==1 || gift==2 || gift==4)Note(.75f,root+7,.58f,.6f);
+                    }
+                    else if(slot==1)
+                    {
+                        Note(1.5f,root+7,.71f,.65f);
+                        Note(3.25f,root+third,.72f,.7f);
+                        if(gift==1 || gift==4)Note(2.75f,root,.56f,.4f);
+                    }
+                    else
+                    {
+                        Note(.5f,root-5,.68f,.85f);
+                        Note(2.5f,root+third,.66f,.65f);
+                        if((bar&1)==1)Note(3.75f,root,.52f,.25f);
+                    }
+                    continue;
                 }
-                int first=2+Part(gift,0);
-                emit(Parts[first],lead);
-                emit(Parts[first+1],reply);
-                emit(Parts[first+2],harmony);
+                // Perfect accents the beat, Clutch anticipates it and
+                // Offbeat answers in its gaps. All follow the same four chords.
+                int index=gift%6;
+                float shift=gift<12?0:gift<18?.75f:.5f;
+                float attack=(slot==0?0:slot==1?1:2.25f)+shift;
+                int call=slot==0?firstNote:slot==1?root+7:root+third;
+                Note(attack,call,.80f,.78f);
+                Note((attack+2)%4,root,.65f,.77f);
+                if(index%3!=2 || (bar&1)==1)
+                    Note((attack+1+index%3*.25f)%4,index<3?root+7:root-5,.56f,.46f);
+                if((index&1)==1 && bar%2==0)
+                    Note((attack+2.75f)%4,root+third,.48f,.44f);
             }
         }
 
@@ -175,7 +260,52 @@ namespace GreedChamber
                     case 3:Ring(at,midi+12,gain);break;
                     case 4:Drive(at,midi-24,gain);break;
                     case 5:Horn(at,midi-12,beats,gain);break;
+                    case 6:Mallet(at,midi,gain,4.01f,13);break;
+                    case 7:
+                        Pluck(at,midi+7,gain*.75f,.78f);
+                        Pluck(at,midi+12,gain*.38f,.6f);
+                        break;
+                    case 8:Ring(at,midi+24,gain*.8f);break;
+                    case 9:Breathe(at,midi+12,beats,gain);break;
+                    case 10:Pluck(at,midi,gain,.83f);break;
+                    case 11:Mallet(at,midi-12,gain,2.35f,7);break;
+                    case 12:Horn(at,midi-24,beats,gain);break;
+                    case 13:Drive(at,midi-12,gain);break;
+                    case 14:Strike(at,gain,52);break;
+                    case 15:
+                        Horn(at,midi-12,beats,gain*.57f);
+                        Horn(at,midi-5,beats,gain*.52f);
+                        break;
+                    case 16:
+                        Drive(at,midi-24,gain*.61f);
+                        Strike(at,gain*.55f,92);
+                        break;
+                    case 17:Pluck(at,midi-12,gain,.25f);break;
+                    case 18:Strike(at,gain,173);break;
+                    case 19:Breathe(at,midi-12,beats,gain);break;
+                    case 20:Mallet(at,midi+7,gain,2.64f,30);break;
+                    case 21:
+                        Ring(at,midi+7,gain*.82f);
+                        Ring(at+.25f,midi+7,gain*.40f);
+                        break;
+                    case 22:Mallet(at,midi+12,gain,5.12f,9);break;
+                    case 23:Drive(at,midi,gain);break;
                     default:throw new ArgumentOutOfRangeException(nameof(gift));
+                }
+            }
+
+            // Pitched bars, with a faster-decaying upper partial on the attack.
+            void Mallet(float beat,int note,float gain,float overtone,float decay)
+            {
+                int first=Index(beat),end=Mathf.Min(Samples.Length,first+Index(1.2f));
+                float hz=440*Mathf.Pow(2,(note-69)/12f);
+                for(int i=first;i<end;i++)
+                {
+                    float t=(i-first)/(float)Rate;
+                    float ring=Mathf.Exp(-decay*t);
+                    float p=2*Mathf.PI*hz*t;
+                    float edge=Mathf.Clamp01(600*t)*Mathf.Clamp01((end-1-i)/(Rate*.023f));
+                    Samples[i]+=gain*edge*ring*(.68f*Mathf.Sin(p)+.29f*ring*Mathf.Sin(overtone*p));
                 }
             }
 

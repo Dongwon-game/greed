@@ -48,10 +48,10 @@ namespace GreedChamber
             good = Load("EscapeGood");
             hit = Load("TrapHit");
 
-            // Make the parts once, before the first countdown. The original harp
-            // repeats a four-bar D / D / C / D bass figure in D minor.
+            // Only the backing and short cues are permanent. Render just the
+            // relevant gift phrases as their room comes into view.
             generated = new Dictionary<string,AudioClip>();
-            Compose((name,part)=>generated.Add(name,Render(name,part)));
+            Compose((name,part)=>generated.Add(name,Render(name,part)),false);
             strings = Voice(0f);
             strings.clip = generated["Low strings"];
             pulse = Voice(0f);
@@ -59,12 +59,13 @@ namespace GreedChamber
             flight = Voice(0f);
             flight.clip = generated["Escape"];
             var voices = new List<AudioSource> { music, strings, pulse, flight };
-            foreach(var name in Parts)
+            for(int i=0;i<2;i++)
             {
                 var voice=Voice(0f);
-                voice.clip=generated[name];
+                voice.clip=generated[Parts[i]];
                 voices.Add(voice);
             }
+            for(int i=0;i<SlotCount;i++)voices.Add(Voice(0f));
             loops = voices.ToArray();
             foreach (var part in loops) part.loop = true;
             giftCues = new AudioClip[GiftCount];
@@ -75,10 +76,13 @@ namespace GreedChamber
             fall = generated["Sealed"];
         }
 
-        static void Compose(Action<string,Phrase> emit)
+        // The original harp repeats a four-bar D / D / C / D bass figure.
+        static readonly int[] Roots={50,50,48,50};
+
+        static void Compose(Action<string,Phrase> emit,bool includeGiftLoops=true)
         {
             var bass = new Phrase(16);
-            var roots = new[] { 50, 50, 48, 50 };
+            var roots = Roots;
             for (int bar = 0; bar < roots.Length; bar++)
             {
                 bass.Pluck(bar * 4 + .5f, roots[bar], .78f);
@@ -118,7 +122,7 @@ namespace GreedChamber
             emit("Core",Call(.25f, .9f, 57, 58, 61, 64, 69));
             emit("Sunrise",Call(.375f, .65f, 50, 57, 62, 65, 69, 74));
             emit("Sealed",Call(.5f, .05f, 50, 49, 45));
-            ComposeBand(emit,roots);
+            ComposeBand(emit,roots,includeGiftLoops);
         }
 
         // Exercise the exact playable synthesis without allocating a clip or an audio device.
@@ -161,16 +165,22 @@ namespace GreedChamber
             arrangement=expedition;
             night=infinite;
             training=practice;
+            // A saved ensemble enters on the very first beat. Finish rendering
+            // every slot before starting any voice, including the backing.
+            if(night && !training)
+                for(int slot=0;slot<SlotCount;slot++)
+                    loops[LaneStart+slot].clip=GetPhrase(expedition.Gifts[slot],slot);
             playing = true;
             Mix(expedition.Risk);
-            foreach (var part in loops)
-                if (part.clip) part.Play();
+            foreach(var part in loops)
+                if(part.clip)part.Play();
         }
 
         public void Sync(float time, int risk)
         {
             if (!Live) return;
             clock = Mathf.Max(0f, time);
+            PrepareOffer();
             foreach (var part in loops)
             {
                 var loop = part.clip;
@@ -215,7 +225,9 @@ namespace GreedChamber
 
         public void Choice(int gift)
         {
-            if (Live && (uint)gift < giftCues.Length) reward.PlayOneShot(giftCues[gift]);
+            if (!Live || (uint)gift >= giftCues.Length) return;
+            reward.PlayOneShot(giftCues[gift]);
+            Mix(arrangement.Risk);
         }
 
         public void Resonance()
@@ -242,7 +254,7 @@ namespace GreedChamber
             if (!playing || !music || paused == value) return;
             paused = value;
             foreach (var part in loops)
-                if (paused) part.Pause(); else part.UnPause();
+                if (part.clip) { if (paused) part.Pause(); else part.UnPause(); }
             if (!paused) return;
             StopAccents();
             // Restore a pending cue against game time, not the elapsed pause.
@@ -261,6 +273,9 @@ namespace GreedChamber
         {
             if (!music) return;
             foreach (var part in loops){part.Stop();part.volume=0;}
+            for(int i=LaneStart;i<loops.Length;i++)loops[i].clip=null;
+            foreach(var clip in phrases.Values)UnityEngine.Object.Destroy(clip);
+            phrases.Clear();
             arrangement=null;
             warnedAt=-1;
             StopAccents();
@@ -344,14 +359,14 @@ namespace GreedChamber
                 }
             }
 
-            public void Strike(float beat, float gain)
+            public void Strike(float beat, float gain,float hz=73.4f)
             {
                 int first = Index(beat);
                 int end = Mathf.Min(Samples.Length, first + Index(.5f));
                 for (int i = first; i < end; i++)
                 {
                     float t = (i - first) / (float)Rate;
-                    float phase = 2 * Mathf.PI * (73.4f * t + 1.25f * (1f - Mathf.Exp(-32f * t)));
+                    float phase = 2 * Mathf.PI * (hz * t + 1.25f * (1f - Mathf.Exp(-32f * t)));
                     float edge = Mathf.Clamp01(t * 650f) * Mathf.Clamp01((end - i - 1) / (Rate * .01f));
                     Samples[i] += gain * edge * Mathf.Exp(-16f * t) *
                         (.78f * Mathf.Sin(phase) + .18f * Mathf.Sin(1.55f * phase));
