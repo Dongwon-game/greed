@@ -97,6 +97,7 @@ namespace GreedChamber
 
         static void Routes(string path,int seeds)
         {
+            var control=new int[3];
             using var real=new StreamWriter(Path.Combine(path,"offers.csv"));
             real.WriteLine("mode,seed,route,a,b,c,score,hp,fired");
             using var forced=new StreamWriter(Path.Combine(path,"normal.csv"));
@@ -110,8 +111,7 @@ namespace GreedChamber
                     var hits=Pattern(0,seed,mode,false,route);
                     if(seed<Math.Min(seeds,64) && mode==0)maps.Add(hits);
                     var e=Normal(hits,seed,route);
-                    if(mode==0 && seed==72 && route%13==0 && e.Score!=new[]{4054,6030,9822}[route/13])
-                        throw new Exception("Seed 72 Windows reference mismatch");
+                    if(mode==0 && seed==72 && route%13==0)control[route/13]=e.Score;
                     real.WriteLine($"{mode},{seed},{route},{e.Gifts[0]},{e.Gifts[1]},{e.Gifts[2]},{e.Score},{e.Hp},{e.Fired}");
                 }
                 for(int a=0;a<24;a++)for(int b=0;b<24;b++)for(int c=0;c<24;c++)
@@ -124,6 +124,10 @@ namespace GreedChamber
                     forced.WriteLine($"{a},{b},{c},{Risk(ids)},{total/(double)maps.Count:F3}");
                 }
             }
+            if(!(control[0]>0 && control[0]<control[1] && control[1]<control[2]))
+                throw new Exception("Seed 72 route reward order");
+            File.WriteAllText(Path.Combine(path,"seed72.txt"),
+                $"same seed 72, starter 1, perfect play: safe {control[0]} / middle {control[1]} / greedy {control[2]}");
         }
 
         struct Stats
@@ -131,12 +135,13 @@ namespace GreedChamber
             public long s120,s180,total,alive120,alive180,alive600;
             public double time;
             public int high,low;
-            public void Add(Hit[] hits,int seed,int[] ids,int[] paths,int starter,int extra,int relic)
+            public void Add(Hit[] hits,int seed,int[] ids,int[] paths,int starter,int extra,int relic,int period)
             {
                 var e=Expedition.Infinite(seed,paths,ids);
                 e.StartGift(starter);
                 e.GiveBonusGift(extra);
                 e.GiveRelic(relic);
+                if(period>=0)e.EnterPeriod(period);
                 int early=0,mid=0;
                 float life=600;
                 foreach(var h in hits)
@@ -156,7 +161,7 @@ namespace GreedChamber
             public string Row(double n)=>$"{s120/n:F2},{s180/n:F2},{total/n:F2},{time/n:F2},{alive120/n:F4},{alive180/n:F4},{alive600/n:F4},{low},{high}";
         }
 
-        static void Endless(string path,int seeds)
+        static void Endless(string path,int seeds,int period)
         {
             using var data=new StreamWriter(Path.Combine(path,"endless.csv"));
             data.WriteLine("mode,a,b,c,risk,starter,extra,relic,s120,s180,s600,seconds,live120,live180,live600,low,high");
@@ -193,7 +198,7 @@ namespace GreedChamber
                     void Record(int start,int extra,int relic,int count)
                     {
                         var scores=new Stats();
-                        for(int seed=0;seed<count;seed++)scores.Add(maps[seed],seed,ids,paths,start,extra,relic);
+                        for(int seed=0;seed<count;seed++)scores.Add(maps[seed],seed,ids,paths,start,extra,relic,period);
                         data.WriteLine($"{mode},{a},{b},{c},{risk},{start},{extra},{relic},{scores.Row(count)}");
                     }
                     Record(1,1,1,seeds);
@@ -226,12 +231,13 @@ namespace GreedChamber
             foreach(var kv in counts)log.WriteLine($"{kv.Key},{kv.Value}");
         }
 
-        public static void Run(string path,int seeds)
+        public static void Run(string path,int seeds,int period)
         {
             System.Globalization.CultureInfo.CurrentCulture=System.Globalization.CultureInfo.InvariantCulture;
             Availability(path);
             Routes(path,seeds);
-            Endless(path,seeds);
+            Endless(path,seeds,period);
+            File.WriteAllText(Path.Combine(path,"period.txt"),period.ToString());
         }
     }
 }

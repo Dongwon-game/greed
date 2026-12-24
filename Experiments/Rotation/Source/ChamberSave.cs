@@ -26,7 +26,7 @@ namespace GreedChamber
     }
 
     // Private to the experiment. Slots 0..2 are playable, slot 3 is the unsaved clear.
-    internal sealed class ChamberSave
+    internal sealed partial class ChamberSave
     {
         // The save keeps the three ordered IDs. Repeated legacy gifts are valid
         // even though a fresh run no longer offers duplicates.
@@ -78,7 +78,7 @@ namespace GreedChamber
             public string effect = "";
 
             static bool Counts(int[] values) => values != null && values.Length == 4 && Array.TrueForAll(values, n => n >= 0);
-            public Expedition Restore()
+            public Expedition Restore(int period = -1)
             {
                 if ((uint)slot >= 3 || (uint)starter >= 3 || bonus < -1 || bonus > 2 || (uint)relic >= 3 ||
                     !ValidGifts(gifts) ||
@@ -90,7 +90,9 @@ namespace GreedChamber
                 run.StartGift(starter);
                 if (bonus >= 0) run.GiveBonusGift(bonus);
                 run.GiveRelic(relic);
-                if (run.MaxHp - miss != hp) return null;
+                if (period >= 0) run.EnterPeriod(period);
+                int protectedHit = period >= 0 && period % 2 == 0 && miss >= 3 ? 1 : 0;
+                if (run.MaxHp - miss + protectedHit != hp) return null;
                 run.RestoreTotals(this);
                 return run;
             }
@@ -115,16 +117,71 @@ namespace GreedChamber
 
         // Keep the version 2 field layout intact so its seal can be verified before upgrading.
         [Serializable]
-        sealed class State : VersionTwo
+        class VersionThree : VersionTwo
         {
             public int normalBest;
-            public State() { version=3; }
+            public VersionThree() { version=3; }
+        }
+
+        [Serializable]
+        sealed class State : VersionThree
+        {
+            public int season=-1, first, second, previous=-1, previousFirst, previousSecond;
+            public int lastPeriod=-1;
+            public bool periodRecord;
+            public int[] source = { -1,-1,-1 };
+            public State() { version=4; }
+
+            public bool ValidSeason()
+            {
+                if (season < -1 || previous < -1 || (previous >= 0 && previous != season-1) ||
+                    first < 0 || second < 0 || previousFirst < 0 || previousSecond < 0 ||
+                    Math.Max(Math.Max(first,second),Math.Max(previousFirst,previousSecond)) > best ||
+                    (season < 0 && (first != 0 || second != 0)) ||
+                    (previous < 0 && (previousFirst != 0 || previousSecond != 0))) return false;
+                if (lastPeriod == -1) return !periodRecord && season == -1;
+                if (lastPeriod < 0 || lastPeriod/2 != season || !ValidGifts(source) || last.slot == -1 ||
+                    !ValidGifts(last.gifts) || last.score > (lastPeriod%2==0 ? first : second)) return false;
+                for (int i=0; i<3; i++)
+                    if (Expedition.GiftPath(source[i]) != Expedition.GiftPath(last.gifts[i])) return false;
+                return true;
+            }
+
+            public void Tally(int period,int score,int[] original)
+            {
+                int index = period/2;
+                if (season != index)
+                {
+                    previous = season == index-1 ? season : -1;
+                    previousFirst = previous >= 0 ? first : 0;
+                    previousSecond = previous >= 0 ? second : 0;
+                    first = second = 0;
+                    season = index;
+                }
+                lastPeriod = period;
+                source = (int[])original.Clone();
+                periodRecord = score > (period%2==0 ? first : second);
+                if (period%2==0) first = Math.Max(score,first);
+                else second = Math.Max(score,second);
+            }
         }
 
         readonly string path;
+        readonly Func<SeasonRules> rules;
+        public SeasonRules Rules => rules();
+        public bool PeriodRecord => HasResult && data.periodRecord;
+        public int High(int period)
+        {
+            if (period < 0) return 0;
+            if (period/2 == data.season) return period%2==0 ? data.first : data.second;
+            if (period/2 == data.previous) return period%2==0 ? data.previousFirst : data.previousSecond;
+            return 0;
+        }
+        public long Total(int season) => (long)High(season*2)+High(season*2+1);
         State data = new State();
         bool recovered, locked;
         Expedition active;
+        int[] activeOriginal;
         int activeSlot, activeSeed;
         public int Best => data.best;
         public int NormalBest => data.normalBest;
@@ -135,8 +192,9 @@ namespace GreedChamber
         public bool ResultIsBest => HasResult && data.last.record;
         public string Error { get; private set; } = "";
 
-        public ChamberSave(string directory)
+        public ChamberSave(string directory, Func<SeasonRules> calendar = null)
         {
+            rules = calendar ?? SeasonRules.Current;
             path = Path.Combine(directory, "greed-chamber-v1.json");
             if (!File.Exists(path) && !File.Exists(path + ".bak")) return;
             if (Read(path, out var primary)) data = primary;
@@ -173,12 +231,22 @@ namespace GreedChamber
                 }
                 else
                 {
-                    candidate = JsonUtility.FromJson<State>(json);
-                    if (candidate == null || candidate.version != 3 || candidate.Encode() != json) return false;
+                    var old = JsonUtility.FromJson<VersionThree>(json);
+                    if (old != null && old.version == 3)
+                    {
+                        if (old.Encode() != json) return false;
+                        candidate = new State { best=old.best, normalBest=old.normalBest, subtle=old.subtle,
+                            slots=old.slots, seal=old.seal, showResult=old.showResult, last=old.last };
+                    }
+                    else
+                    {
+                        candidate = JsonUtility.FromJson<State>(json);
+                        if (candidate == null || candidate.version != 4 || candidate.Encode() != json) return false;
+                    }
                 }
-                if (candidate.best < 0 || candidate.normalBest < 0 || candidate.last == null ||
+                if (candidate.best < 0 || candidate.normalBest < 0 || candidate.last == null || !candidate.ValidSeason() ||
                     (candidate.last.slot == -1 ? candidate.showResult :
-                        candidate.last.score > candidate.best || candidate.last.Restore() == null) ||
+                        candidate.last.score > candidate.best || candidate.last.Restore(candidate.lastPeriod) == null) ||
                     candidate.slots == null || candidate.slots.Length != 4 || candidate.slots[3] == null ||
                     candidate.slots[3].uses == 1 || !Array.TrueForAll(candidate.slots, p => p != null && p.Valid())) return false;
                 state = candidate;
@@ -226,12 +294,13 @@ namespace GreedChamber
                 if (e.Settled) next.normalBest = Math.Max(next.normalBest, e.Score);
                 next.slots[3] = new Pack { starter = e.Starter, uses = 2, gifts = (int[])e.Gifts.Clone() };
             });
-        public bool Store(int slot) => (uint)slot < 3 && Pending && Commit(next => {
+        public bool Store(int slot) => active == null && (uint)slot < 3 && Pending && Commit(next => {
             next.slots[slot] = next.slots[3];
             next.slots[3] = new Pack();
         });
         public bool Discard() => Pending && Commit(next => next.slots[3] = new Pack());
         public int Uses(int slot) => (uint)slot < 3 ? data.slots[slot].uses : 0;
+        public bool Restricted(int slot) => Uses(slot)>0 && !Rules.Allows(data.slots[slot].gifts);
         public int PreviewGift(int slot,int index) =>
             Uses(slot)>0 && (uint)index<3 ? data.slots[slot].gifts[index] : -1;
 
@@ -253,31 +322,55 @@ namespace GreedChamber
             return run;
         }
 
+        public SeasonPlan Plan(int slot)
+        {
+            if (Uses(slot)==0) return null;
+            var pack = data.slots[slot];
+            return new SeasonPlan(Rules,slot,pack.starter,pack.gifts);
+        }
+
         public bool CanRetry(int slot)
         {
             var last = data.last;
-            if (!HasResult || last.slot != slot || Uses(slot) == 0 || last.bonus < 0 || last.relic < 0) return false;
+            var now = Rules;
+            if (!HasResult || last.slot != slot || Uses(slot)==0 || last.bonus<0 || last.relic<0 ||
+                data.lastPeriod != now.Period || !now.Allows(last.gifts)) return false;
             var pack = data.slots[slot];
-            if (pack.starter != last.starter) return false;
-            for (int i = 0; i < 3; i++)
-                if (pack.gifts[i] != last.gifts[i]) return false;
-            return true;
+            return pack.starter == last.starter && SeasonPlan.Same(pack.gifts,data.source);
         }
 
-        public Expedition Take(int slot, int seed)
+        public Expedition Retry(int slot,int seed)
         {
-            if (active != null || (HasResult && (!CanRetry(slot) || data.last.seed == seed))) return null;
-            var run = Peek(slot, seed);
-            if (run != null && HasResult)
-            {
-                run.GiveBonusGift(data.last.bonus);
-                run.GiveRelic(data.last.relic);
-            }
-            if (run == null || !Commit(next => {
+            if (!CanRetry(slot) || data.last.seed==seed) return null;
+            return Start(slot,seed,data.last.gifts,data.last.bonus,data.last.relic,data.lastPeriod);
+        }
+
+        public Expedition Take(SeasonPlan plan,int option,int seed,int bonus,int relic)
+        {
+            if (HasResult || plan == null || Uses(plan.Slot)==0) return null;
+            var pack = data.slots[plan.Slot];
+            if (!plan.Matches(pack.starter,pack.gifts) || plan.Rules != Rules) return null;
+            return Start(plan.Slot,seed,plan.Select(option),bonus,relic,plan.Rules.Period);
+        }
+
+        Expedition Start(int slot,int seed,int[] ids,int bonus,int relic,int period)
+        {
+            var now = Rules;
+            if (active != null || now.Period != period || !now.Allows(ids) ||
+                (uint)bonus >= 3 || (uint)relic >= 3) return null;
+            if (period < data.lastPeriod) { Error="기록보다 이른 기간입니다. PC 시계를 확인해 주세요."; return null; }
+            var run = LoadBuild(seed,ids);
+            run.StartGift(data.slots[slot].starter);
+            run.GiveBonusGift(bonus);
+            run.GiveRelic(relic);
+            run.EnterPeriod(period);
+            var original = data.slots[slot].gifts;
+            if (!Commit(next => {
                 if (--next.slots[slot].uses == 0) next.slots[slot] = new Pack();
                 next.showResult = false;
             })) return null;
             active = run;
+            activeOriginal = original;
             activeSlot = slot;
             activeSeed = seed;
             return run;
@@ -298,7 +391,8 @@ namespace GreedChamber
                 points = (int[])e.ChapterPoints.Clone(),
                 bestCombo = e.BestCombo, award = e.LastAward, effect = e.LastEffect
             };
-            if (ended.Restore() == null || !Commit(next => {
+            if (ended.Restore(e.Period) == null || !Commit(next => {
+                next.Tally(e.Period,ended.score,activeOriginal);
                 next.best = Math.Max(next.best, ended.score);
                 next.last = ended;
                 next.showResult = true;
@@ -313,7 +407,7 @@ namespace GreedChamber
             slot = HasResult ? data.last.slot : -1;
             retired = HasResult && data.last.retired;
             seed = HasResult ? data.last.seed : 0;
-            return HasResult ? data.last.Restore() : null;
+            return HasResult ? data.last.Restore(data.lastPeriod) : null;
         }
 
         // Use one dedicated fixture directory across two actual player launches.
@@ -341,14 +435,15 @@ namespace GreedChamber
                 for (int i = 0; i < 3; i++) clear.Choose(i, i);
                 clear.RecoverCore();
                 if (!a.Offer(clear) || !a.SetSubtle(false)) throw new InvalidOperationException("Migration");
-                var run = a.Take(1, 92);
-                run.GiveBonusGift(0);
-                run.GiveRelic(2);
+                var plan = a.Plan(1);
+                if (!plan.Replaced || !plan.Duplicate || plan.Count==0 ||
+                    a.Take(plan,-1,92,0,2)!=null || a.Uses(1)!=2) throw new InvalidOperationException("Duplicate import");
+                var run = a.Take(plan,0,92,0,2);
                 run.Resolve(Result.Miss, 2);
                 run.Resolve(Result.Good, 3);
                 for (int i = 0; i < 180; i++) run.Resolve(Result.Success, 4);
                 run.ChapterPoints[0] = run.Score;
-                if (a.Take(1, 92) != null || !a.FinishInfinite(run, 315.75f, 1, true, 92) ||
+                if (a.Take(plan,0,92,0,2) != null || !a.FinishInfinite(run, 315.75f, 1, true, 92) ||
                     a.FinishInfinite(run, 316, 1, true, 92) || a.Uses(1) != 1 || !a.ResultIsBest)
                     throw new InvalidOperationException("First process finish");
                 CheckExpandedBuild(dir, true);
@@ -363,11 +458,12 @@ namespace GreedChamber
                 restored.BonusGift != 0 || restored.Relic != 2 || restored.Exact != 180 || restored.Good != 1 ||
                 restored.Miss != 1 || restored.Combo != 180 || restored.BestCombo != 180 ||
                 restored.Hp != restored.MaxHp - 1 || restored.Score != b.Best || restored.ChapterPoints[0] != b.Best ||
-                restored.Gifts[0] != 2 || restored.Gifts[1] != 3 || restored.Gifts[2] != 2 || b.Uses(0) != 2)
+                restored.Gifts[0] != 2 || restored.Gifts[1] != 3 || !b.Rules.Allows(restored.Gifts) ||
+                b.PreviewGift(1,2)!=2 || restored.Paths[2]!=1 || b.Uses(0) != 2)
                 throw new InvalidOperationException("Second process restore");
-            if (!b.CanRetry(slot) || b.Take(0, seed + 1) != null || b.Take(slot, seed) != null ||
+            if (!b.CanRetry(slot) || b.Retry(0, seed + 1) != null || b.Retry(slot, seed) != null ||
                 b.Uses(0) != 2 || b.Uses(slot) != 1) throw new InvalidOperationException("Invalid retry spent a use");
-            var retry = b.Take(slot, seed + 1);
+            var retry = b.Retry(slot, seed + 1);
             if (b.HasResult || b.Uses(slot) != 0 || retry.Score != 0 || retry.Hp != restored.MaxHp ||
                 retry.BuildName != restored.BuildName || retry.Starter != restored.Starter ||
                 retry.BonusGift != restored.BonusGift || retry.Relic != restored.Relic)
@@ -395,9 +491,7 @@ namespace GreedChamber
                 if (!save.Offer(build) || !save.Store(0) || !Matches(save.Peek(0, 42)) ||
                     !save.Describe(0).Contains(Expedition.GiftName(23)) || save.Uses(0) != 2)
                     throw new InvalidOperationException("Expanded gift preview");
-                var run = save.Take(0, 42);
-                run.GiveBonusGift(1);
-                run.GiveRelic(0);
+                var run = save.Take(save.Plan(0),0,42,1,0);
                 run.Resolve(Result.Success, 2);
                 if (!Matches(run) || !save.FinishInfinite(run, 2, 0, true, 42))
                     throw new InvalidOperationException("Expanded gift finish");
@@ -406,7 +500,7 @@ namespace GreedChamber
             var last = save.RestoreResult(out _, out int slot, out _, out int seed);
             if (!Matches(last) || slot != 0 || seed != 42 || !save.CanRetry(0) || save.Uses(0) != 1)
                 throw new InvalidOperationException("Expanded gift reload");
-            var retry = save.Take(0, 43);
+            var retry = save.Retry(0, 43);
             if (!Matches(retry) || retry.BonusGift != 1 || retry.Relic != 0 || retry.Score != 0 ||
                 save.Uses(0) != 0 || save.HasResult)
                 throw new InvalidOperationException("Expanded gift retry");
@@ -454,9 +548,10 @@ namespace GreedChamber
             if (!save.Pending || save.Subtle || save.Store(3) || !save.Store(0) || save.Store(1) ||
                 save.Peek(0, 7)?.Hp != hp || save.Uses(0) != 2) throw new InvalidOperationException("Save and preview");
             var stale = new ChamberSave(dir);
-            if (save.Take(0, 8)?.Starter != 0 || stale.Take(0, 8) != null) throw new InvalidOperationException("Stale save");
+            if (save.Take(save.Plan(0),0,8,1,0)?.Starter != 0 || stale.Take(stale.Plan(0),0,8,1,0) != null)
+                throw new InvalidOperationException("Stale save");
             save = new ChamberSave(dir);
-            if (save.Uses(0) != 1 || save.Take(0, 9)?.Risk != 3 || save.Take(0, 10) != null ||
+            if (save.Uses(0) != 1 || save.Take(save.Plan(0),0,9,1,0)?.Risk != 3 || save.Take(save.Plan(0),0,10,1,0) != null ||
                 !save.Record(999) || !save.Record(17)) throw new InvalidOperationException("Second use");
             save = new ChamberSave(dir);
             if (save.Best != 999 || save.Uses(0) != 0 || !save.SetSubtle(true)) throw new InvalidOperationException("Reload");

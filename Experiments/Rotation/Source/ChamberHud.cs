@@ -42,7 +42,7 @@ namespace GreedChamber
         void Click()
         {
             if(ExitRect.Contains(CursorPoint)){Back();return;}
-            int count=page==Page.Home||page==Page.Save?4:
+            int count=page==Page.Home||page==Page.Save||page==Page.Prep?4:
                 page==Page.Replace||page==Page.Discard?1:
                 page==Page.Details?0:3;
             for(int i=0;i<count;i++)if(Button(i).Contains(CursorPoint)){Choose(i);return;}
@@ -152,15 +152,26 @@ namespace GreedChamber
                     bool store=page==Page.Save;
                     title=store?"조합 보관":"무한 도전";
                     detail=store?save.PendingName+"\n한 칸에 저장하면 두 번 도전할 수 있어요.":"저장한 조합과 함께 끝없이 달리세요.\n일반 런에서 탈출하면 조합을 얻습니다.";
-                    for(int i=0;i<3;i++)Row(i,$"S{i+1}   {save.Describe(i)}    {save.Uses(i)}회",colors[i],store||save.Uses(i)>0);
+                    for(int i=0;i<3;i++)
+                    {
+                        string warning=!store && save.Restricted(i)?"대체 필요   ":"";
+                        Row(i,$"S{i+1}   {warning}{save.Describe(i)}    {save.Uses(i)}회",colors[i],store||save.Uses(i)>0);
+                    }
                     if(store)Row(3,"이번 조합 버리기",dim);
                     break;
                 case Page.Prep:
                     title="무한 도전";
-                    detail=save.Describe(slot)+"\n선택을 바꿔도 도전권은 그대로예요.";
-                    Row(0,"출발     ·     1회 사용     /     남은 "+save.Uses(slot)+"회",gold);
+                    bool refresh=plan.Rules!=save.Rules;
+                    string reason=plan.Duplicate?"중복 기프트":"이번 기간 제한 조합";
+                    detail=save.Describe(slot)+"\n"+(refresh?"기간이 바뀌었어요. 새 조건을 확인하세요.":
+                        plan.Count==0?reason+"   ·   대체 불가, 도전권 유지":
+                        plan.Replaced?reason+"   ·   원본 유지, 오른쪽 조합으로 출전":
+                        periodChanged?"새 기간 적용   ·   조건 확인 후 출발하세요.":"선택을 바꿔도 도전권은 그대로예요.");
+                    Row(0,refresh?"새 기간 확인   ·   도전권 유지":plan.Count==0?"이번 기간 출전 불가":
+                        (plan.Replaced?"대체 조합으로 출발":"출발")+"   ·   1회 사용   /   남은 "+save.Uses(slot)+"회",gold,refresh||plan.Count>0);
                     Row(1,"←   기프트 변경    "+Expedition.StarterName(extra),mint);
                     Row(2,"→   유물 변경    "+Expedition.RelicName(relic),cream);
+                    if(plan.Count>1)Row(3,$"↓   대체 조합 변경    {alternative+1} / {plan.Count}",dim);
                     break;
                 case Page.Pause:
                     title="잠시 멈춤";
@@ -182,8 +193,8 @@ namespace GreedChamber
                     }
                     if(endless)
                     {
-                        Row(0,CanRetry?"같은 조합 재도전   ·   1회 사용":"같은 조합 소진",gold,CanRetry);
-                        Row(1,HasSlot?"다른 조합 선택":"다시 조합 만들기",mint);
+                        Row(0,CanRetry?"같은 조합 재도전   ·   1회 사용":save.Uses(slot)==0?"같은 조합 소진":"기간 또는 조건 변경   ·   다시 정비",gold,CanRetry);
+                        Row(1,HasSlot?"저장 조합 선택":"다시 조합 만들기",mint);
                         Text(new Rect(54,y+129,420,48),(restored?"복구한 결과   ":"")+(save.ResultIsBest?"최고 기록 갱신   ":"최고 기록   ")+save.Best.ToString("N0"),18,gold);
                     }
                     else
@@ -226,18 +237,50 @@ namespace GreedChamber
             Text(new Rect(52,y-270,456,82),title,46,cream);
             Text(new Rect(54,y-183,451,90),detail,19,dim);
             if(page==Page.Prep || page==Page.Pause || page==Page.Details)Ensemble(y);
+            if(page==Page.Home || page==Page.Slots || page==Page.Prep ||
+                (endless && (page==Page.Pause || page==Page.Details || page==Page.Result && !writeFailed)))
+                SeasonPanel(y);
             Row(9,back,dim);
             Text(new Rect(54,y+268,455,42),save.Error,15,coral);
         }
 
+        void SeasonPanel(float y)
+        {
+            bool inRun=page==Page.Result || page==Page.Pause || page==Page.Details;
+            var rules=save.Rules;
+            int period=inRun?run.Period:rules.Period;
+            float w=Mathf.Min(418,Width-554),x=Width-w-19,top=y+107;
+            if(period<0)
+            {
+                Plate(new Rect(x,top,w,62),ink);
+                Text(new Rect(x+19,top,w-38,62),"시즌 도입 전 기록   ·   통산 최고에만 포함",16,dim);
+                return;
+            }
+            int season=period/2;
+            bool first=period%2==0;
+            Color accent=first?mint:gold;
+            Plate(new Rect(x,top,w,195),ink);
+            void Line(int i,string value,int size,Color tint) =>
+                Text(new Rect(x+19,top+9+i*30,w-38,30),value,size,tint);
+            Line(0,$"무한 시즌 {season+1}   /   {(first?"전반":"후반")}    ·    "+SeasonRules.Dates(period),16,cream);
+            Line(1,first?"모래 방패    세 번째 피격 때 체력 보호":"태양의 맥박    5연속부터 회피마다 +12점",18,accent);
+            Line(2,first?"실수와 콤보 초기화는 그대로 적용돼요.":"Good도 연속 회피에 포함돼요. 실수하면 초기화돼요.",15,dim);
+            Line(3,$"전반 최고 {save.High(season*2):N0}    +    후반 최고 {save.High(season*2+1):N0}",16,cream);
+            Line(4,$"시즌 합계   {save.Total(season):N0}점"+(inRun && save.PeriodRecord?"     ·     기간 최고 갱신":""),20,gold);
+            string limit=rules.HasLimits?"조합 제한 적용":"제한 조합 없음";
+            string previous=season>0?$"지난 시즌 {save.Total(season-1):N0}점   /   ":"";
+            Line(5,period!=rules.Period?"출발한 기간에 정산   ·   다음 판은 새 기간 적용":previous+limit+"   ·   중복 불가",15,dim);
+        }
+
         void Ensemble(float y)
         {
-            int GiftAt(int index)=>page==Page.Prep?save.PreviewGift(slot,index):run.Gifts[index];
+            int GiftAt(int index)=>page==Page.Prep?plan.Gift(alternative,index):run.Gifts[index];
             if(GiftAt(0)<0)return;
             float w=Mathf.Min(418,Width-554), x=Width-w-19;
             float top=y-181;
             Plate(new Rect(x,top,w,259),ink);
-            Text(new Rect(x+22,top+9,w-38,32),"내 기프트와 연주",18,gold);
+            bool replacement=page==Page.Prep && plan.Replaced;
+            Text(new Rect(x+22,top+9,w-38,32),replacement?"이번 도전의 대체 조합":"내 기프트와 연주",18,gold);
             for(int j=0;j<3;j++)
             {
                 int gift=GiftAt(j);
@@ -245,7 +288,9 @@ namespace GreedChamber
                 float line=top+49+j*66;
                 Color accent=colors[Expedition.GiftPath(gift)];
                 Box(new Rect(x+19,line+2,3,49),accent);
-                Text(new Rect(x+32,line,w-47,26),Expedition.GiftName(gift)+"    /    "+ChamberAudio.OfferSound(gift),18,accent);
+                int original=replacement?save.PreviewGift(slot,j):gift;
+                string change=original==gift?"":Expedition.GiftName(original)+" → ";
+                Text(new Rect(x+32,line,w-47,26),change+Expedition.GiftName(gift)+"    /    "+ChamberAudio.OfferSound(gift),18,accent);
                 Text(new Rect(x+32,line+26,w-47,25),Expedition.GiftFamily(gift)+"   ·   "+Expedition.GiftEffect(gift),15,cream);
             }
         }
@@ -379,6 +424,15 @@ namespace GreedChamber
             Plate(PauseRect,ink);
             Text(PauseRect,"ESC   멈춤",17,cream,true);
             if(Heist)GoldCounter();
+            if(endless && run.Period>=0)
+            {
+                Rect status=new Rect(Width-251,79,229,46);
+                Plate(status,ink);
+                bool shield=run.Period%2==0;
+                string info=shield?(run.Miss>=3?"모래 방패   ·   사용 완료":$"모래 방패   ·   피격 {run.Miss}/3"):
+                    (run.Clean<5?$"맥박   ·   연속 회피 {run.Clean}/5":$"맥박   ·   {run.Clean}연속   +12점");
+                Text(status,info,16,shield?mint:gold,true);
+            }
             string name=RoomName();
             Plate(new Rect(m-149,21,298,!demo&&!Fork?67:47),ink);
             Text(new Rect(m-149,21,298,47),run.RecoveredCore?name:name+"     "+(int)clock+"초",19,run.RecoveredCore?gold:cream,true);

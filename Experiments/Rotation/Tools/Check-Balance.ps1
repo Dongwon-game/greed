@@ -1,7 +1,8 @@
 # Run in a new pwsh 7 process against the trusted GreedChamber build.
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Game,[Parameter(Mandatory)][string]$Output,
-      [ValidateRange(1,512)][int]$Seeds=256)
+      [ValidateRange(1,512)][int]$Seeds=256,
+      [ValidateSet(0,1)][int]$Period)
 $ErrorActionPreference='Stop'
 $folder=[IO.Path]::GetFullPath($Output)
 if([IO.Path]::GetPathRoot($folder) -ine 'C:\' -or (Test-Path -LiteralPath $folder)){throw 'Use a fresh C: output folder'}
@@ -13,10 +14,14 @@ $gameDll=Join-Path $managed 'Assembly-CSharp.dll'
 [void][System.Reflection.Assembly]::LoadFrom($gameDll)
 # Compile the same classes in memory. Access the pinned model's internal property
 # through reflection because this audit runs in a separate assembly.
-$units=foreach($name in 'Expedition','ExpeditionGifts','Course','Trial'){
+$units=foreach($name in 'Expedition','ExpeditionGifts','ChamberSeason','Course','Trial'){
     $code=Get-Content -LiteralPath "$src/$name.cs" -Encoding UTF8 -Raw
     $code=$code.Replace('p.AuthoredChannel','BalanceAudit.Authored(p)')
-    $code=$code.Replace('GiftBonus+=award;', 'GiftBonus+=award; Fired|=1<<id;')
+    if($name -eq 'ExpeditionGifts'){
+        $trigger='GiftBonus\s*\+=\s*award\s*;'
+        if([regex]::Matches($code,$trigger).Count -ne 1){throw 'Check gift trigger hook'}
+        $code=$code -replace $trigger,'GiftBonus+=award; Fired|=1<<id;'
+    }
     if($name -eq 'Trial'){$code=$code.Substring(0,$code.IndexOf('    internal sealed class Judge'))+"}"}
     "namespace GreedChamber {`n"+($code -replace 'namespace GreedChamber\s*\{','')
 }
@@ -29,4 +34,6 @@ $audit=$audit.Replace('/*DECK*/',($notes -join "`n"))
 $refs=@('netstandard','System.Collections','System.Runtime','System.Runtime.Extensions','System.Console','System.IO.FileSystem','System.Text.Encoding.Extensions',$core,$gameDll)
 Add-Type -TypeDefinition (($units -join "`n")+$audit) -ReferencedAssemblies $refs -CompilerOptions /optimize
 New-Item -ItemType Directory -Path $folder | Out-Null
-[GreedChamber.BalanceAudit]::Run($folder,$Seeds)
+$phase=if($PSBoundParameters.ContainsKey('Period')){$Period}else{-1}
+[GreedChamber.BalanceAudit]::Run($folder,$Seeds,$phase)
+Get-Content -LiteralPath "$folder/seed72.txt"

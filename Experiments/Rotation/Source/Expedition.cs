@@ -180,7 +180,8 @@ namespace GreedChamber
             else if (gift==2 || gift==3) evadeBonus += 8 * power;
             else if(path==2)
             {
-                if(gift<6)exactBonus += 16 * power;
+                if(gift==4)exactBonus+=16;
+                if(gift==5)exactBonus+=12;
                 PulseValue += gift==5 ? 40 : 20;
             }
             LastAward = 0;
@@ -200,11 +201,12 @@ namespace GreedChamber
             if (result == Result.Miss)
             {
                 Miss++;
-                Hp--;
+                SeasonMiss();
+                if(!ShieldedHit)Hp--;
                 Combo = 0;
                 afterMiss=true;
-                previousOffbeat=null;
-                LastEffect = "체력 −1";
+                BreakGiftChain();
+                LastEffect = ShieldedHit ? "모래 방패 · 체력 보전" : "체력 −1";
                 return;
             }
 
@@ -236,6 +238,8 @@ namespace GreedChamber
                 AwardGifts(result==Result.Success,gate.Value,offset);
                 points+=GiftBonus;
             }
+            else BreakGiftChain();
+            points+=ApplySeason(result);
             afterMiss=false;
             LastAward = Math.Min(int.MaxValue - Score, points);
             Score += LastAward;

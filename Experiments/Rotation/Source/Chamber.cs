@@ -15,6 +15,9 @@ namespace GreedChamber
         Gallery hall;
         ChamberAudio sound;
         ChamberSave save;
+        SeasonPlan plan;
+        int alternative;
+        bool periodChanged;
         Course chart;
         Expedition run;
         bool endless, demo, passed, missed, retired, restored, writeFailed, personalBest;
@@ -108,10 +111,18 @@ namespace GreedChamber
             int roll;
             do roll=Guid.NewGuid().GetHashCode()&int.MaxValue; while(roll==seed);
             if(check!=null && testSeed.HasValue && !infinite)roll=testSeed.Value;
-            var candidate=infinite ? save.Take(slot,roll) : new Expedition(roll,lesson?9:6);
+            if(infinite && page==Page.Prep && plan.Rules!=save.Rules)
+            {
+                plan=save.Plan(slot);
+                alternative=0;
+                periodChanged=true;
+                return;
+            }
+            var candidate=!infinite ? new Expedition(roll,lesson?9:6) :
+                page==Page.Result ? save.Retry(slot,roll) : save.Take(plan,alternative,roll,extra,pick);
             if(candidate==null)return;
             seed=roll;run=candidate;
-            if(infinite){run.GiveBonusGift(extra);run.GiveRelic(pick);} else run.StartGift(pick);
+            if(!infinite)run.StartGift(pick);
             endless=infinite;demo=lesson;restored=retired=false;
             firstEvaded=false;
             volleysSeen=volleysCleared=0;
@@ -179,7 +190,7 @@ namespace GreedChamber
                 if(esc)Back();
                 else if(enter)Choose(page==Page.Result && endless && !CanRetry && !writeFailed?1:0);
                 else if(click)Click();
-                else if(page==Page.Prep && key!=Key.None)Choose(key==Key.Right?2:1);
+                else if(page==Page.Prep && key!=Key.None)Choose(key==Key.Right?2:key==Key.Left?1:3);
                 else if(key!=Key.None && (page==Page.Gift||page==Page.Slots||page==Page.Save))
                     Choose((int)key-1);
                 if(before!=page)menuLock=.18f;
@@ -285,6 +296,8 @@ namespace GreedChamber
             next++;
             sound.Judge(r);
             string note=r!=Result.Miss?run.LastEffect:key==Key.None?"놓침":key!=g.Answer?"방향 실수":Local<g.Center?"너무 일러요":"너무 늦어요";
+            if(r==Result.Miss && run.ShieldedHit)note+="   ·   모래 방패로 체력 보호";
+            if(run.SeasonBonus>0)note+="   ·   맥박 +"+run.SeasonBonus+" 포함";
             if(r==Result.Miss && run.Hp<hpBefore)RecordImpact(g,note,hpBefore-run.Hp);
             else ResetImpact();
             if(run.LastGold>0)note+=(run.LastGold>20?"    공명!  황금 +":"    황금 +")+run.LastGold;
@@ -340,6 +353,9 @@ namespace GreedChamber
             // Sensible defaults, editable on the same page. Browsing costs no use.
             var preview=save.Peek(slot,0);
             if(preview==null)return;
+            plan=save.Plan(slot);
+            alternative=0;
+            periodChanged=false;
             extra=preview.Starter;
             relic=preview.Paths[1];
             page=Page.Prep;
@@ -361,6 +377,7 @@ namespace GreedChamber
                     if(i==0)Begin(true,relic);
                     else if(i==1)extra=(extra+1)%3;
                     else if(i==2)relic=(relic+1)%3;
+                    else if(i==3 && plan.Count>1)alternative=(alternative+1)%plan.Count;
                     break;
                 case Page.Pause:
                     if(i==0)Pause(false);

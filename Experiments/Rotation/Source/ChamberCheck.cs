@@ -345,52 +345,70 @@ namespace GreedChamber
             var report=new System.Text.StringBuilder();
             var names=new System.Collections.Generic.HashSet<string>();
             var counts=new int[3];
-            var straight=new Gate(judge.Sources[0],Face.Floor,6.5f);
+            var straight=new Gate(judge.Sources[0],Face.Floor,2f);
             var off=new Gate(judge.Sources[1],Face.Floor,4.25f);
             var reply=new Gate(judge.Sources[3],Face.Floor,5.25f,true);
+            var late=new Gate(judge.Sources[0],Face.Floor,7.5f);
             Require(!Expedition.Offbeat(straight) && Expedition.Offbeat(off),"on/off beat");
-            int[] expected={0,0,0,0,0,0,10,20,42,18,20,64,10,55,58,32,100,26,14,38,32,14,68,40};
+            float edge=straight.Pattern.GoodWindowSeconds-.05f;
+            Require(judge.Decide(straight,straight.Answer,edge)==Result.Good,"edge judgement");
+            int[] expected={10,0,30,0,20,36,10,20,42,18,20,64,5,68,50,22,100,12,14,52,62,14,68,60};
             for(int id=0;id<Expedition.GiftCount;id++)
             {
                 int path=Expedition.GiftPath(id);
                 counts[path]++;
                 Require(names.Add(Expedition.GiftName(id)),"duplicate name");
-                var e=Expedition.Infinite(77,new[]{path,0,1},new[]{id,0,2});
-                Require(e.Hp==7+(path==0?id==1?2:1:0) && e.PulseValue==40+(path==2?id==5?40:20:0),"route passive "+id);
-                int triggers=0,quiet=0;
-                void Tap(Gate gate,Result result,float delta=0)
+                // Test each gift alone through the actual first fork. Other gifts
+                // could mask a missing trigger or add a second one on the same hit.
+                int seed=0;
+                var e=new Expedition(seed);
+                while(e.OfferedGift(0,path)!=id && seed<4096)e=new Expedition(++seed);
+                e.Choose(0,path);
+                Require(e.Gifts[0]==id && e.Hp==6+(path==0?id==1?2:1:0) && e.PulseValue==40+(path==2?id==5?40:20:0),"route passive "+id);
+                int triggers=0;
+                void Tap(Gate gate,Result result,float delta,params int[] active)
                 {
                     int score=e.Score;
                     e.Resolve(result,1,false,gate,delta);
-                    Require(e.Score==score+e.LastAward && e.Gold==0,"gift accounting");
-                    if(result==Result.Miss)Require(e.LastAward==0 && e.GiftBonus==0,"bonus on miss");
-                    else if(e.GiftBonus==0)quiet++;
-                    else
-                    {
-                        Require(e.GiftBonus==expected[id] && e.Trigger==Expedition.GiftName(id),"wrong gift payout "+id);
-                        triggers++;
-                    }
+                    Require(e.Score==score+e.LastAward && e.Gold==Expedition.Loot(path),"gift accounting");
+                    if(result==Result.Miss)Require(e.LastAward==0,"bonus on miss");
+                    bool fired=Array.IndexOf(active,id)>=0;
+                    Require(e.GiftBonus==(fired?expected[id]:0) && e.Trigger==(fired?Expedition.GiftName(id):""),
+                        $"wrong gift payout {id} at {gate.Center} {result} HP {e.Hp} bonus {e.GiftBonus}");
+                    if(fired)triggers++;
                 }
-                Tap(straight,Result.Success);
-                if(id<6)Require(e.LastAward==108+new[]{0,0,8,16,16,32}[id],"legacy passive "+id);
-                Tap(off,Result.Success);
-                Tap(reply,Result.Success);
-                Tap(straight,Result.Success,.08f);
-                Tap(straight,Result.Good,-.2f);
-                Require(e.GiftBonus==0 || id==17 || id==21,"unexpected early Good bonus");
-                float edge=straight.Pattern.GoodWindowSeconds-.05f;
-                Require(judge.Decide(straight,straight.Answer,edge)==Result.Good,"edge judgement");
-                Tap(straight,Result.Good,edge);
-                while(e.Hp>2)Tap(off,Result.Miss);
-                Tap(straight,Result.Success);
-                Tap(off,Result.Success);
-                Require(id<6?triggers==0:triggers>0 && (quiet>0 || id==17),"unreachable gift effect "+id);
+                Tap(straight,Result.Success,0,0,6,10,12,17,18,20);
+                if(id<6)Require(e.LastAward==100+new[]{10,0,8,16,16,12}[id],"base gift "+id);
+                Tap(off,Result.Success,0,0,6,9,10,12,17,20,22);
+                Tap(reply,Result.Success,0,0,4,5,6,7,9,10,11,12,14,17,19,21,22,23);
+                Tap(late,Result.Success,.08f,0,6,7,8,12,15,17,18,19,20);
+                Tap(straight,Result.Good,-.2f,0,2,17,21);
+                Tap(straight,Result.Good,edge,0,2,16,17,21);
+                Tap(off,Result.Success,0,0,6,9,10,12,13,17,22);
+                Tap(reply,Result.Good,-.2f,0,2,14,17,19,21);
+                while(e.Hp>2)Tap(off,Result.Miss,0);
+                Tap(straight,Result.Success,0,6,10,12,13,15,17,18,20);
+                Tap(late,Result.Success,0,6,8,10,12,15,17,18,20,21);
+                Require(id==1||id==3?triggers==0:triggers>0,"unreachable gift effect "+id);
                 report.AppendLine($"{id} {Expedition.GiftName(id)} path={path} triggers={triggers} award={expected[id]}");
             }
             Require(Array.TrueForAll(counts,x=>x==8),"unbalanced catalogue");
             var stack=Expedition.Infinite(77,new[]{0,1,2},new[]{6,7,11});
             for(int i=0;i<3;i++)stack.Resolve(Result.Success,1,false,straight);
             Require(stack.GiftBonus==94 && stack.LastAward==200 && stack.Combo==3,"three gift stack");
+            var low=Expedition.Infinite(77,new[]{0,0,2},new[]{1,15,17});
+            low.Resolve(Result.Success,1,false,straight);
+            Require(low.Risk==2 && low.GiftBonus==12,"safe safe greedy floor");
+            var pair=Expedition.Infinite(77,new[]{1,2,2},new[]{3,17,23});
+            pair.Resolve(Result.Good,1,false,off,-.2f);
+            pair.Resolve(Result.Success,1,false,reply);
+            Require(pair.GiftBonus==24,"Good cannot open exact pair");
+            pair.Resolve(Result.Success,1,false,off);
+            pair.Resolve(Result.Success,1,false,reply);
+            Require(pair.GiftBonus==84,"exact pair at high risk");
+            pair.Resolve(Result.Miss,1,false,off);
+            pair.Resolve(Result.Success,1,false,reply);
+            Require(pair.GiftBonus==24,"miss must break exact pair");
             File.WriteAllText(Path.Combine(check,"gift-play.txt"),report.ToString());
         }
 
