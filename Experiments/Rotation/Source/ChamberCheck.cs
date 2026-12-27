@@ -50,6 +50,7 @@ namespace GreedChamber
         IEnumerator VerifyFrames()
         {
             yield return null;
+            SeasonReview();
             foreach(var wait in MotionReview())yield return wait;
             foreach(var wait in ImpactReview())yield return wait;
             foreach(var wait in ConditionReview())yield return wait;
@@ -352,7 +353,7 @@ namespace GreedChamber
             Require(!Expedition.Offbeat(straight) && Expedition.Offbeat(off),"on/off beat");
             float edge=straight.Pattern.GoodWindowSeconds-.05f;
             Require(judge.Decide(straight,straight.Answer,edge)==Result.Good,"edge judgement");
-            int[] expected={10,0,30,0,20,36,10,20,42,18,20,64,5,68,50,22,100,12,14,52,62,14,68,60};
+            int[] expected={10,0,30,0,16,36,12,20,42,18,20,64,5,68,52,22,100,12,14,52,62,14,68,60};
             for(int id=0;id<Expedition.GiftCount;id++)
             {
                 int path=Expedition.GiftPath(id);
@@ -395,7 +396,16 @@ namespace GreedChamber
             Require(Array.TrueForAll(counts,x=>x==8),"unbalanced catalogue");
             var stack=Expedition.Infinite(77,new[]{0,1,2},new[]{6,7,11});
             for(int i=0;i<3;i++)stack.Resolve(Result.Success,1,false,straight);
-            Require(stack.GiftBonus==94 && stack.LastAward==200 && stack.Combo==3,"three gift stack");
+            Require(stack.GiftBonus==96 && stack.LastAward==202 && stack.Combo==3,"three gift stack");
+            var breath=Expedition.Infinite(77,new[]{0,0,1},new[]{0,1,3});
+            breath.Resolve(Result.Good,1,false,straight,-.2f);
+            Require(breath.GiftBonus==10,"full health bonus once");
+            breath.Resolve(Result.Miss,1,false,off);
+            breath.Resolve(Result.Good,1,false,straight,-.2f);
+            Require(breath.GiftBonus==44,"injured fallback");
+            int goodAward=breath.LastAward;
+            breath.Resolve(Result.Success,1,false,straight);
+            Require(breath.GiftBonus==0 && breath.LastAward>goodAward,"exact still beats Good");
             var low=Expedition.Infinite(77,new[]{0,0,2},new[]{1,15,17});
             low.Resolve(Result.Success,1,false,straight);
             Require(low.Risk==2 && low.GiftBonus==12,"safe safe greedy floor");

@@ -2,8 +2,10 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Game,[Parameter(Mandatory)][string]$Output,
       [ValidateRange(1,512)][int]$Seeds=256,
-      [ValidateSet(0,1)][int]$Period)
+      [ValidateSet(0,1)][int]$Period,
+      [switch]$Finalists)
 $ErrorActionPreference='Stop'
+if($Finalists -and $PSBoundParameters.ContainsKey('Period')){throw 'Finalists covers all periods'}
 $folder=[IO.Path]::GetFullPath($Output)
 if([IO.Path]::GetPathRoot($folder) -ine 'C:\' -or (Test-Path -LiteralPath $folder)){throw 'Use a fresh C: output folder'}
 $src=Join-Path $PSScriptRoot '../Source'
@@ -34,6 +36,10 @@ $audit=$audit.Replace('/*DECK*/',($notes -join "`n"))
 $refs=@('netstandard','System.Collections','System.Runtime','System.Runtime.Extensions','System.Console','System.IO.FileSystem','System.Text.Encoding.Extensions',$core,$gameDll)
 Add-Type -TypeDefinition (($units -join "`n")+$audit) -ReferencedAssemblies $refs -CompilerOptions /optimize
 New-Item -ItemType Directory -Path $folder | Out-Null
+if($Finalists){
+    [GreedChamber.BalanceAudit]::Finalists($folder,$Seeds)
+    return
+}
 $phase=if($PSBoundParameters.ContainsKey('Period')){$Period}else{-1}
 [GreedChamber.BalanceAudit]::Run($folder,$Seeds,$phase)
 Get-Content -LiteralPath "$folder/seed72.txt"

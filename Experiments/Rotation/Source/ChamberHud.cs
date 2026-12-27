@@ -176,7 +176,9 @@ namespace GreedChamber
                 case Page.Pause:
                     title="잠시 멈춤";
                     detail=run.BuildName+"\n"+Expedition.StarterName(run.Starter)+"   /   "+Expedition.RelicName(run.Relic);
-                    Row(0,"계속 달리기",gold);Row(1,endless?"기록 정산":"입구로 돌아가기",cream);Row(2,"게임 종료",dim);
+                    Row(0,"계속 달리기",gold);
+                    Row(1,endless?(clock==0?"도전 포기   ·   1회 사용됨":"기록 정산"):"입구로 돌아가기",cream);
+                    Row(2,"게임 종료",dim);
                     back="계속 달리기   ·   ESC";
                     break;
                 case Page.Result:

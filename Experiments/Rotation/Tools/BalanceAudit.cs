@@ -213,6 +213,43 @@ namespace GreedChamber
             }
         }
 
+        // Optimized equipment can change the ranking substantially. Keep this small
+        // sensitivity study separate from the 2,024-set fixed-equipment comparison.
+        public static void Finalists(string path,int seeds)
+        {
+            System.Globalization.CultureInfo.CurrentCulture=System.Globalization.CultureInfo.InvariantCulture;
+            var finalists=new[]{
+                new[]{5,14,17},new[]{5,12,17},new[]{1,18,21}, // 0accf6 profile leaders
+                new[]{4,14,23},new[]{12,17,20},new[]{0,1,15}, // current profile leaders
+                new[]{4,5,23},new[]{12,15,20},new[]{1,15,21}, // close alternatives
+                new[]{0,2,4},new[]{6,7,11},new[]{2,13,16}
+            };
+            using var data=new StreamWriter(Path.Combine(path,"finalists.csv"));
+            data.WriteLine("period,mode,a,b,c,risk,starter,extra,relic,s120,s180,s600,seconds,live120,live180,live600,low,high");
+            for(int mode=0;mode<3;mode++)
+            for(int risk=0;risk<=6;risk++)
+            {
+                var maps=new List<Hit[]>();
+                foreach(var ids in finalists)
+                {
+                    if(Risk(ids)!=risk)continue;
+                    if(maps.Count==0)
+                        for(int seed=0;seed<seeds;seed++)maps.Add(Pattern(risk,seed,mode,true));
+                    var paths=Paths(ids);
+                    for(int period=-1;period<2;period++)
+                    for(int i=0;i<3;i++)
+                    for(int j=i;j<3;j++)
+                    for(int k=0;k<3;k++)
+                    {
+                        var scores=new Stats();
+                        for(int seed=0;seed<seeds;seed++)scores.Add(maps[seed],seed,ids,paths,i,j,k,period);
+                        data.WriteLine($"{period},{mode},{ids[0]},{ids[1]},{ids[2]},{risk},{i},{j},{k},{scores.Row(seeds)}");
+                    }
+                }
+            }
+            File.WriteAllText(Path.Combine(path,"seeds.txt"),seeds.ToString());
+        }
+
         static void Availability(string path)
         {
             // Real offers along each of the three single-lane strategies. No forced loadouts.

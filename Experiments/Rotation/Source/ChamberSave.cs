@@ -411,6 +411,9 @@ namespace GreedChamber
         }
 
         // Use one dedicated fixture directory across two actual player launches.
+        static readonly SeasonRules FixtureRules = new SeasonRules(0);
+        static ChamberSave Fixture(string directory) => new ChamberSave(directory,()=>FixtureRules);
+
         public static void CrossCheck(string directory, bool first)
         {
             string dir = Path.Combine(directory, "expedition-cross-check");
@@ -426,7 +429,7 @@ namespace GreedChamber
                 if (legacy.seal != "c29f379da7b372dbc585a97fd6ff813b") throw new InvalidOperationException("v1 schema");
                 string file = Path.Combine(dir, "greed-chamber-v1.json");
                 File.WriteAllText(file, old);
-                var a = new ChamberSave(dir);
+                var a = Fixture(dir);
                 if (a.Pending || !a.Subtle || a.HasResult || a.Best != 30345 || a.Uses(0) != 2 || a.Uses(1) != 2 ||
                     a.Peek(1, 92)?.Starter != 1 || File.ReadAllText(file) != old)
                     throw new InvalidOperationException("Version 1 compatibility");
@@ -451,7 +454,7 @@ namespace GreedChamber
             }
 
             CheckExpandedBuild(dir, false);
-            var b = new ChamberSave(dir);
+            var b = Fixture(dir);
             var restored = b.RestoreResult(out float seconds, out int slot, out bool retired, out int seed);
             if (!b.Pending || b.Subtle || !b.ResultIsBest || b.Uses(1) != 1 || restored == null ||
                 seconds != 315.75f || slot != 1 || !retired || seed != 92 || restored.Starter != 1 ||
@@ -470,17 +473,17 @@ namespace GreedChamber
                 throw new InvalidOperationException("New attempt");
             while (retry.Hp > 0) retry.Resolve(Result.Miss, 2);
             if (!b.FinishInfinite(retry, 25.5f, slot, false, seed + 1)) throw new InvalidOperationException("Death");
-            b = new ChamberSave(dir);
+            b = Fixture(dir);
             if (b.RestoreResult(out _, out _, out bool quit, out _)?.Hp != 0 || quit || b.ResultIsBest ||
                 b.Best != restored.Score || !b.ClearResult() || !b.Store(2) || b.Peek(2, 42)?.Starter != 0 ||
-                b.Uses(2) != 2 || new ChamberSave(dir).HasResult)
+                b.Uses(2) != 2 || Fixture(dir).HasResult)
                 throw new InvalidOperationException("Death reload or pending clear");
         }
 
         // Exercise high IDs across the same two player launches as the v1 fixture.
         static void CheckExpandedBuild(string dir, bool first)
         {
-            var save = new ChamberSave(Path.Combine(dir, "gift-catalogue"));
+            var save = Fixture(Path.Combine(dir, "gift-catalogue"));
             bool Matches(Expedition e) => e != null && e.Risk == 3 && e.Starter == 2 &&
                 e.Gifts[0] == 23 && e.Gifts[1] == 21 && e.Gifts[2] == 22 &&
                 e.Paths[0] == 2 && e.Paths[1] == 0 && e.Paths[2] == 1;

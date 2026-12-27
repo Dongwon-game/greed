@@ -116,6 +116,7 @@ namespace GreedChamber
                 plan=save.Plan(slot);
                 alternative=0;
                 periodChanged=true;
+                menuLock=.40f;
                 return;
             }
             var candidate=!infinite ? new Expedition(roll,lesson?9:6) :
