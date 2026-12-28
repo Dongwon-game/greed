@@ -19,6 +19,7 @@ namespace GreedChamber
             if(!normal)
             {
                 if(HasTerrace)terrace.gameObject.SetActive(false);
+                TrimSeams(22);
                 return;
             }
             int after=route.Halls.Length+1;
@@ -33,7 +34,7 @@ namespace GreedChamber
                 {
                     wings[i]=Item("Wings of dawn",feather);
                     wings[i].SetParent(terrace,false);
-                    wings[i].localPosition=new Vector3((2*i-1)*1.64f,.24f,1.62f);
+                    wings[i].localPosition=new Vector3((2*i-1)*1.64f,.305f,1.62f);
                 }
             }
             terrace.gameObject.SetActive(true);
@@ -115,9 +116,26 @@ namespace GreedChamber
             return Bake("Sun feathers");
         }
 
+        void TrimSeams(float remaining)
+        {
+            // The moving gold fillets cover -3..22 metres. Pin their near end
+            // and cut the far end at the arch, never out on the river.
+            float length=(3+Mathf.Clamp(remaining,0,22))/25;
+            foreach(var seam in seams)
+            {
+                var scale=seam.localScale;
+                scale.z=length;
+                seam.localScale=scale;
+                var p=seam.localPosition;
+                p.z=3*(length-1);
+                seam.localPosition=p;
+            }
+        }
+
         void DrawDawn(float time)
         {
             if(!HasTerrace)return;
+            TrimSeams((Trial.Duration-time)*Trial.Speed);
             float after=chart[chart.Length-1].Deadline+.02f;
             Daybreak=escaping?Mathf.SmoothStep(0,1,Mathf.InverseLerp(after,Trial.Duration-.05f,time)):0;
             for(int i=0;i<2;i++)Reveal(wings[i],(i*2-1)*Daybreak,Daybreak);
@@ -126,6 +144,7 @@ namespace GreedChamber
             // Compute from the run clock each draw, including a paused frame.
             // Repeated calls at one time cannot shrink the eclipse twice.
             float rim=(.46f+.54f*pressure/6f)*(1-Daybreak);
+            if(rim<.04f)rim=0;
             Reveal(eclipse,rim,rim);
         }
     }

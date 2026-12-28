@@ -98,6 +98,7 @@ namespace GreedChamber
             fork.gameObject.SetActive(false);
             core = Item("Winged resonance core",ResonanceCore());
             core.gameObject.SetActive(false);
+            PrepareSongs();
         }
 
         void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
@@ -728,6 +729,7 @@ namespace GreedChamber
                 return;
             }
             var foot=new Vector3(lane*LaneWidth,0,Distance);
+            Song(Expedition.Link.None,-1);
             runner.SetWear(0);
             runner.Pose(foot,Quaternion.identity,Distance+DistanceOffset,running,response,phase,direction,missed);
         }

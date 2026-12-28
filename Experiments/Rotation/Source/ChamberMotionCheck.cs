@@ -144,6 +144,20 @@ namespace GreedChamber
                 Capture("contact-"+g.Side);
             }
             Require(faces==15 && run.Miss==0 && !hall.HasTerrace,"four contacts");
+            // Inspect the five visual motifs in isolation over the same pose.
+            // Actual combination triggers are exercised separately in LinkReview.
+            for(int i=0;i<=(int)Expedition.Link.Prism;i++)
+            {
+                var style=(Expedition.Link)i;
+                hall.Song(style,-.01f);
+                Require(!hall.SongVisible,"early solo "+style);
+                hall.Song(style,.32f);
+                Require(hall.SongVisible,"missing solo "+style);
+                yield return null;
+                Capture("motif-"+style);
+                hall.Song(style,.64f);
+                Require(!hall.SongVisible,"lingering solo "+style);
+            }
             for(int path=0;path<3;path++)
             {
                 Begin(false,1,false,72);

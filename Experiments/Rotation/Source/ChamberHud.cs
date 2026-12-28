@@ -459,7 +459,7 @@ namespace GreedChamber
                 {
                     Rect tips=new Rect(m-209,H-89,418,48);
                     Plate(tips,ink);
-                    Text(tips,"두 표시가 만날 때 화살표 방향을 누르세요",18,cream,true);
+                    Text(tips,"금빛 선에서 두 표시가 만나면 화살표를 누르세요",17,cream,true);
                 }
                 return;
             }

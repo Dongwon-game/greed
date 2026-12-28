@@ -105,11 +105,13 @@ namespace GreedChamber
             Auto(36.1f,2);
             while(clock<47 && !run.LinkFired)Auto(clock+.04f,2);
             Require(run.LinkFired && run.LinkGold>0 && run.Gold>=run.LinkGold && run.LinkPoints>0,"gold on road");
-            DrawWorld();
+            Auto(clock+.27f,2);
+            Require(hall.SongVisible,"build seal timing");
             yield return null;
             Capture("link-burst");
             log.AppendLine($"normal run before escape {clock:F2}s, score {run.Score}, link {run.LinkPoints}, held link gold {run.LinkGold}");
             Home();
+            Require(!hall.SongVisible,"seal carried to menu");
             File.WriteAllText(Path.Combine(check,"links.txt"),log.ToString());
         }
     }

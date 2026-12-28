@@ -139,13 +139,22 @@ namespace GreedChamber
                         tested++;
                     }
                 }
-                run=Expedition.Infinite(71,new[]{2,2,2},new[]{4,4,4});
-                endless=true;page=Page.Play;clock=12*12+47.85f;
-                LoadChart(12);
-                Tick(clock+.16f,Key.None);
-                Tick(clock+.10f,Key.None);
-                Require(run.Miss==1 && chart.First==15 && DamageNotice,"deadline at stream boundary");
-                Home();
+                // The last pair now ends at 11.0s for the high-risk pursuit,
+                // 11.5s on the earlier grid. Test a dropped frame across both
+                // boundaries from just inside the final gate's actual deadline.
+                foreach(int first in new[]{9,12})
+                {
+                    run=Expedition.Infinite(71,new[]{2,2,2},new[]{4,4,4});
+                    endless=true;page=Page.Play;clock=first*Trial.Passage+47f;
+                    LoadChart(first);
+                    float edge=first==9?47.5f:47f;
+                    Require(chart.Gates[next].Center==edge,"last volley before stream");
+                    clock=chart.Origin+chart.Gates[next].Deadline-.06f;
+                    Tick(first*Trial.Passage+48.01f,Key.None);
+                    Tick(clock+.10f,Key.None);
+                    Require(run.Miss==1 && chart.First==first+3 && DamageNotice,"deadline at stream boundary");
+                    Home();
+                }
                 Begin(false,2);
                 Auto(9.5f,0);
                 Tick(11.48f,Key.Left);

@@ -344,6 +344,7 @@ namespace GreedChamber
             hall.Draw(Local,true,t>=1?Move.None:pose,t,direction,t<1&&missed,lane,Recoil(),ReadCondition());
             DrawImpact();
             DrawTreasure(approach?mark:-1);
+            hall.Song(linkStyle,clock-linkAt);
         }
         void Back()
         {
