@@ -146,7 +146,7 @@ namespace GreedChamber
         // Only the caller playing the normal run collects unsecured treasure.
         void Collect(Result result)
         {
-            LastGold = 20;
+            LastGold = 20 + ExtraGold;
             if (result == Result.Success && Combo > 0 && Combo % 3 == 0)
             {
                 LastGold += PulseValue;
@@ -175,6 +175,7 @@ namespace GreedChamber
             int power = 1 + gift % 2;
             Paths[chapter] = path;
             Gifts[chapter] = gift;
+            EquipLink();
             Risk += path;
             if (path == 0) AddHealth(gift==1 ? 2 : 1);
             else if (gift==2 || gift==3) evadeBonus += 8 * power;
@@ -194,6 +195,8 @@ namespace GreedChamber
         public void Resolve(Result result, int difficulty, bool heist = false, Gate? gate=null, float offset=0)
         {
             LastGold = 0;
+            LinkFired=false;
+            LinkBonus=ExtraGold=0;
             LastAward = 0;
             GiftBonus=0;
             Trigger="";
@@ -205,6 +208,7 @@ namespace GreedChamber
                 if(!ShieldedHit)Hp--;
                 Combo = 0;
                 afterMiss=true;
+                InterruptLink();
                 BreakGiftChain();
                 LastEffect = ShieldedHit ? "모래 방패 · 체력 보전" : "체력 −1";
                 return;
@@ -216,10 +220,10 @@ namespace GreedChamber
             if (result == Result.Good)
             {
                 Good++;
-                bool kept = Relic == 1 && Combo > 0;
+                bool kept = (Relic == 1 || gate.HasValue && Guard) && Combo > 0;
                 if (!kept) Combo = 0;
                 points = 25 + 4 * tier + evadeBonus;
-                LastEffect = kept ? "매듭 · 콤보 유지" : "Good";
+                LastEffect = kept ? (Relic==1?"매듭":"합주")+" · 콤보 유지" : "Good";
             }
             else if (result == Result.Success)
             {
@@ -235,10 +239,11 @@ namespace GreedChamber
 
             if(gate.HasValue)
             {
-                AwardGifts(result==Result.Success,gate.Value,offset);
-                points+=GiftBonus;
+                int active=AwardGifts(result==Result.Success,gate.Value,offset);
+                PlayLink(result==Result.Success,gate.Value,active,heist);
+                points+=GiftBonus+LinkBonus;
             }
-            else BreakGiftChain();
+            else {BreakGiftChain();InterruptLink();}
             points+=ApplySeason(result);
             afterMiss=false;
             LastAward = Math.Min(int.MaxValue - Score, points);

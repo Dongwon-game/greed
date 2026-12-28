@@ -38,7 +38,8 @@ namespace GreedChamber
             Require(hi-lo>.055f && hi-lo<.115f && slip<.012f && peakArm<.058f && peakStep<.09f,stats);
             Require(Vector3.Distance(start,foot)<.001f && Vector3.Distance(startHand,hand)<.001f,"loop wrap");
             File.WriteAllText(Path.Combine(check,"stride.txt"),stats+"\n"+SteadyReview(actor)+"\n"+
-                PlantReview(actor)+"\n"+ActionReview(actor)+"\n"+RateReview(actor));
+                PlantReview(actor)+"\n"+ActionReview(actor)+"\n"+RateReview(actor)+"\n"+ReversalReview(actor));
+            foreach(var wait in ContactReview())yield return wait;
             Home();
             if(Screen.width!=1280)yield break;
             foreach(var wait in SideReview())yield return wait;
@@ -77,6 +78,90 @@ namespace GreedChamber
             }
             Require(run.Paths[0]==2 && run.Miss==0 && volleysCleared==2 && !run.Settled,"film route");
             Home();
+        }
+
+        static string ReversalReview(GreedLastCorridorRunner actor)
+        {
+            float Peak(bool previous)
+            {
+                float peak=0;
+                foreach(int side in new[]{-1,1})
+                {
+                    actor.RunPose(Vector3.zero,0,Move.None,1,0,false,previous);
+                    for(int i=0;i<=15;i++)
+                        actor.RunPose(Vector3.zero,(i+1)*Trial.Speed/60,Move.Twist,i/(float)ActionFrames,side,false,previous);
+                    float x=actor.MotionOffset.x;
+                    Require(x*side>.44f,"first cut lost");
+                    for(int i=0;i<=ActionFrames;i++)
+                    {
+                        actor.RunPose(Vector3.zero,(17+i)*Trial.Speed/60,Move.Twist,i/(float)ActionFrames,-side,false,previous);
+                        float nextX=actor.MotionOffset.x;
+                        peak=Mathf.Max(peak,Mathf.Abs(nextX-x));
+                        if(i==0)Require(Mathf.Abs(nextX-x)<.001f,"cut jumped on restart");
+                        if(i==15)Require(nextX*side<-.44f,"reversal too late");
+                        if(i==ActionFrames)Require(Mathf.Abs(nextX)<.001f,"lingering lateral drift");
+                        x=nextX;
+                    }
+                }
+                return peak;
+            }
+            float before=Peak(true),after=Peak(false);
+            string stats=$"Left-right and right-left cuts, peak horizontal travel at 60 Hz {before} -> {after} m";
+            Require(after<before*.90f,stats);
+            return stats;
+        }
+
+        IEnumerable<object> ContactReview()
+        {
+            // Use the live clock and real gate decisions. Confirm the judgement
+            // happens at take-off, not when the geometry reaches the runner.
+            Begin(false,0,true,72);
+            var actor=hall.Athlete;
+            int faces=0;
+            var notes=new System.Text.StringBuilder();
+            for(int i=0;i<4;i++)
+            {
+                var g=chart.Gates[i];
+                Auto(g.Center-.12f,0);
+                Tick(g.Center,g.Answer);
+                DrawWorld();
+                Require(run.Exact==i+1 && next==i+1 && hall.Aligned(i,g) && moveAt==clock,
+                    "beat lost to take-off "+g.Side);
+                for(int frame=1;frame<=12;frame++)
+                {
+                    Tick(g.Center+Gallery.ContactDelay*frame/12,Key.None);
+                    DrawWorld();
+                }
+                Require(hall.AtFullReach(i) && run.Exact==i+1 && next==i+1,"stroke lost its beat "+g.Side);
+                var offset=actor.MotionOffset;
+                var gap=g.Side==Face.Floor?offset.y+Mathf.Min(actor.Support.y,actor.RightSupport.y)-.52f
+                    :g.Side==Face.Ceiling?1.20f-actor.HeadPoint.y
+                    :g.Side==Face.Right?-offset.x:offset.x;
+                Require(gap>(g.Side==Face.Right || g.Side==Face.Left?.36f:0),"contact clearance "+g.Side+" "+gap);
+                faces|=1<<(int)g.Side;
+                notes.AppendLine($"{g.Side} beat {g.Center}, stroke {clock}, sole/head clearance or lateral shift {gap} m");
+                yield return null;
+                Capture("contact-"+g.Side);
+            }
+            Require(faces==15 && run.Miss==0 && !hall.HasTerrace,"four contacts");
+            for(int path=0;path<3;path++)
+            {
+                Begin(false,1,false,72);
+                Auto(58.8f,path);
+                Require(hall.HasTerrace && hall.Daybreak==0 && Playing && run.RecoveredCore,"early daybreak");
+                Auto(59.84f,path);
+                Require(hall.Daybreak>.90f && next==chart.Gates.Length && Playing && !run.Settled &&
+                    run.Miss==0 && Mathf.Abs(hall.View.transform.localEulerAngles.z)<.01f,"escaped too early");
+                float open=hall.Daybreak;
+                Pause(true);Tick(clock+1,Key.None);Pause(false);DrawWorld();
+                Require(open==hall.Daybreak,"daybreak moved on pause");
+                yield return null;
+                Capture("dawn-"+path);
+                notes.AppendLine($"path {path} all {next} gates, daybreak {open} at {clock}, pause stable before settlement");
+                Home();
+                Require(!hall.HasTerrace && hall.Daybreak==0,"daybreak at home");
+            }
+            File.WriteAllText(Path.Combine(check,"contact.txt"),notes.ToString());
         }
 
         static string SteadyReview(GreedLastCorridorRunner actor)

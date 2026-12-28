@@ -31,7 +31,7 @@ namespace GreedLast
             float dt=(distance-lastRun)/GreedLastRunCore.RunSpeedMetersPerSecond;
             float launch=p-t*.65f*GreedLastRunCore.RunSpeedMetersPerSecond/Cycle;
             float lead=Mathf.Cos(Tau*(launch+.17f))>=0 ? 1 : -1;
-            BeginAction(move,t,direction,hit,dt,lead);
+            BeginAction(move,t,direction,hit,dt,lead,previous);
             if(lastRun<0 || distance<=0 || dt<0 || dt>.14f)steering=0;
             else if(dt>.00001f)
                 steering=Mathf.Lerp(steering,Mathf.Clamp((track.x-lastLane)/(dt*3.45f),-1,1),1-Mathf.Exp(-13*dt));
@@ -141,6 +141,18 @@ namespace GreedLast
                     {
                         swing.y-=.23f;
                         lower.z+=.36f;
+                        if(action.Side && !action.Previous)
+                        {
+                            // Lateral takes were recorded from a standing start.
+                            // Tuck the inside elbow back and drive the opposite
+                            // forearm forward. Retain the running counter-swing
+                            // as both arms rejoin the next stride.
+                            float cut=Mathf.Clamp(side*action.Offset.x/.47f,-1,1);
+                            var elbowDrive=new Vector3(.28f*side,-.87f,-.18f-.42f*cut);
+                            var wristDrive=new Vector3(-.16f*side,.04f-.44f*cut,.94f);
+                            swing=Vector3.Slerp(swing.normalized,elbowDrive.normalized,.48f);
+                            lower=Vector3.Slerp(lower.normalized,wristDrive.normalized,.58f);
+                        }
                     }
                     upperDir=Vector3.Slerp(upperDir,swing.normalized,follow);
                     foreDir=Vector3.Slerp(foreDir,lower.normalized,follow);

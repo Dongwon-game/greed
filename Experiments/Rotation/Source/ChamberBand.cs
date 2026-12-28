@@ -84,12 +84,21 @@ namespace GreedChamber
                 int gift=arrangement.Gifts[slot];
                 if((uint)gift>=GiftCount)continue;
                 var voice=loops[LaneStart+slot];
-                voice.volume=levels[LaneStart+Part(gift,slot)];
+                voice.volume=levels[LaneStart+Part(gift,slot)]*SoloGain(gift,arrangement.LeadGift,clock-soloAt);
                 if(voice.clip)continue;
                 voice.clip=GetPhrase(gift,slot);
                 voice.timeSamples=(int)((double)clock*voice.clip.frequency%voice.clip.samples);
                 voice.Play();
             }
+        }
+
+        // Leave the solo at its normal level. Subtract from the other two
+        // voices for three beats so the warning mix never grows louder.
+        internal static float SoloGain(int id,int lead,float age)
+        {
+            if(id==lead || age<=0 || age>=3*Trial.Beat)return 1;
+            float fade=Mathf.Min(age/.09f,(3*Trial.Beat-age)/.40f);
+            return Mathf.SmoothStep(1,.31f,Mathf.Clamp01(fade));
         }
 
         // Risk drives the accompaniment only. Uncommitted slots stay silent.

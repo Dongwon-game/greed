@@ -50,6 +50,8 @@ namespace GreedChamber
         IEnumerator VerifyFrames()
         {
             yield return null;
+            MenuReview();
+            foreach(var wait in LinkReview())yield return wait;
             SeasonReview();
             foreach(var wait in MotionReview())yield return wait;
             foreach(var wait in ImpactReview())yield return wait;

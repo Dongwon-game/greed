@@ -85,11 +85,11 @@ namespace GreedChamber
                     if(next<chart.Gates.Length)
                     {
                         var g=chart.Gates[next];
-                        if(next!=announced && t>=g.Start)
+                        if(next!=announced && t>=g.Warning)
                         {
                             announced=next;
                             tap=g.Center;
-                            warn=t;
+                            warn=g.Warning;
                             cue=g.Answer==Key.Left?"TrapRight":g.Answer==Key.Right?"TrapLeft":"TrapCenter";
                         }
                         if(t>=g.Center)
@@ -104,7 +104,8 @@ namespace GreedChamber
                     if(next>before)
                     {
                         judgeCue=run.Miss>miss?"TrapHit":"EscapeExact";
-                        if(run.LastGold>20)rewardCue="Resonance";
+                        if(run.LinkFired)rewardCue=ChamberAudio.GiftCue(run.LeadGift);
+                        else if(run.LastGold>20)rewardCue="Resonance";
                     }
                     if(stage!=forks)rewardCue=ChamberAudio.GiftCue(run.Gifts[stage]);
                     if(!core && run.RecoveredCore)rewardCue="Core";

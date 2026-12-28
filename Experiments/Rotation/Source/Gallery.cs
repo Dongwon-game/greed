@@ -36,7 +36,13 @@ namespace GreedChamber
         readonly List<Color> colors = new List<Color>();
         readonly List<int> indices = new List<int>();
         readonly List<Transform> sections = new List<Transform>(), joins = new List<Transform>();
-        readonly List<Transform> hazards = new List<Transform>(), sockets = new List<Transform>();
+        readonly List<Transform> hazards = new List<Transform>(), sockets = new List<Transform>(),
+            strikes = new List<Transform>();
+        // The gold inlay is the beat. At that instant the runner PUSHES OFF.
+        // Give the blade a short physical run-up, so an on-beat jump clears
+        // the spikes at the top of the arc instead of after they have gone.
+        internal const float ContactDelay=.215f;
+        Mesh strikeLine;
         readonly Mesh[] track = new Mesh[4], traps = new Mesh[4], bases = new Mesh[4];
         readonly Mesh[,] turns = new Mesh[4,4];
         Gate[] chart = Array.Empty<Gate>();
@@ -517,6 +523,21 @@ namespace GreedChamber
             if (chosen!=highlight.gameObject.activeSelf)highlight.gameObject.SetActive(chosen);
             if (chosen)highlight.localPosition=Vector3.right*((selected-1)*LaneWidth);
         }
+        Mesh StrikeLine()
+        {
+            // Flush with the floor, visibly different from a raised obstacle.
+            Block(0,.024f,0,3.37f,.018f,.145f,Ink);
+            Block(0,.037f,0,3.35f,.012f,.062f,Gold);
+            for(int side=-1;side<=1;side+=2)
+            {
+                float x=side*1.54f;
+                Tile(x,0,.12f,.19f,Gold,.048f);
+                Tile(x,0,.058f,.11f,Light,.052f);
+                float span=ContactDelay*Trial.Speed;
+                Block(x,.031f,span*.5f,.04f,.01f,span,Gold);
+            }
+            return Bake("Take-off inlay");
+        }
         Mesh Socket(Face face)
         {
             bool side=face==Face.Left||face==Face.Right;
@@ -648,6 +669,8 @@ namespace GreedChamber
             HideUnused(sections,faces.Length+2);
             HideUnused(scenery,faces.Length+2);
             HideUnused(joins,seamCount);
+            PrepareTerrace();
+            if(!strikeLine)strikeLine=StrikeLine();
             for(int n=0;n<gates.Length;n++)
             {
                 Gate g=gates[n];
@@ -658,13 +681,15 @@ namespace GreedChamber
                     traps[i]=Blade(g.Side);
                 }
                 float angle=90f*i;
-                var p=At(g.Center*Trial.Speed);
+                Place(strikes,n,strikeLine,Vector3.forward*(g.Center*Trial.Speed));
+                var p=At((g.Center+ContactDelay)*Trial.Speed);
                 Place(sockets,n,bases[i],p,angle);
                 Place(hazards,n,traps[i],p+Quaternion.Euler(0,0,angle)*Vector3.down*R,angle);
                 hazards[n].gameObject.SetActive(false);
             }
             HideUnused(sockets,gates.Length);
             HideUnused(hazards,gates.Length);
+            HideUnused(strikes,gates.Length);
         }
         public void Draw(float time,bool running,Move response,float phase,float direction,bool missed,float lane,
             Vector3 recoil=default,float hurt=0f)
@@ -672,6 +697,7 @@ namespace GreedChamber
             Distance=time*Trial.Speed;
             DressSky(Distance+DistanceOffset);
             DrawRoad(time);
+            DrawDawn(time);
             View.transform.localPosition=new Vector3(0,1.55f,Distance-3.02f);
             skyline.localPosition=Vector3.forward*Distance;
             for(int i=0;i<chart.Length;i++)
@@ -680,7 +706,8 @@ namespace GreedChamber
                 float to=g.Center-time;
                 // Show the second weapon in its socket while the first is active.
                 // The second attack itself only extends after the first deadline.
-                bool visible=to<=(g.SecondStrike?2.10f:g.Pattern.CoreSeconds+.55f) && to>=-.18f;
+                float contact=to+ContactDelay;
+                bool visible=to<=(g.SecondStrike?2.10f:g.Pattern.CoreSeconds+.55f) && contact>=-.18f;
                 var hazard=hazards[i];
                 if (hazard.gameObject.activeSelf!=visible)hazard.gameObject.SetActive(visible);
                 if(!visible)continue;
@@ -688,7 +715,10 @@ namespace GreedChamber
                 float extend=g.SecondStrike
                     ? Mathf.SmoothStep(.14f,1,Mathf.InverseLerp(.55f,.17f,to))
                     : Mathf.SmoothStep(.11f,1,Mathf.InverseLerp(g.Pattern.CoreSeconds+.48f,.37f,to));
-                float retract=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.18f,.016f,to));
+                // Keep the silhouette visible during the warning. The final
+                // third of the stroke starts on the beat, never on the warning.
+                extend*=Mathf.SmoothStep(.68f,1,Mathf.InverseLerp(ContactDelay,.015f,contact));
+                float retract=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.18f,-.016f,contact));
                 hazard.localScale=new Vector3(1,reach*extend*retract,1);
             }
             if (running)
@@ -704,8 +734,19 @@ namespace GreedChamber
         public bool Aligned(int i,Gate gate)
         {
             Vector3 intended=Quaternion.Euler(0,0,90*(int)gate.Side)*Vector3.up;
+            Vector3 mark=Vector3.forward*(gate.Center*Trial.Speed);
+            Vector3 socket=At((gate.Center+ContactDelay)*Trial.Speed);
             return Vector3.Dot(hazards[i].up,intended)>.999f && Vector3.Dot(sockets[i].up,intended)>.999f
-                && Vector3.Distance(hazards[i].localPosition,At(gate.Center*Trial.Speed)-intended*R)<.001f;
+                && Vector3.Distance(strikes[i].localPosition,mark)<.001f
+                && Vector3.Distance(sockets[i].localPosition,socket)<.001f
+                && Vector3.Distance(hazards[i].localPosition,socket-intended*R)<.001f;
+        }
+        internal bool AtFullReach(int i)
+        {
+            var g=chart[i];
+            float target=g.Side==Face.Floor?.52f:g.Side==Face.Ceiling?2*R-1.20f:R-.09f;
+            return hazards[i].gameObject.activeSelf && Mathf.Abs(hazards[i].localPosition.z-Distance)<.002f
+                && Mathf.Abs(hazards[i].localScale.y-target)<.0001f;
         }
         public void Dispose()
         {

@@ -218,11 +218,11 @@ namespace GreedLast
         readonly Transform[] joints=new Transform[17];
         readonly Quaternion[] snapshot=new Quaternion[17];
         Vector3 priorOffset,heldOffset,heldHips,heldLeft,heldRight;
-        float blendTime=1,lastPhase=1,lastDirection;
+        float blendTime=1,blendDuration=.15f,lastPhase=1,lastDirection;
         Move lastMove;
         bool wasHit,flipTake;
 
-        void BeginAction(Move move,float t,float direction,bool hit,float dt,float lead)
+        void BeginAction(Move move,float t,float direction,bool hit,float dt,float lead,bool previous)
         {
             bool reset=lastRun<0 || dt<0 || dt>.14f || move==Move.None;
             bool restart=move!=lastMove || direction!=lastDirection || hit!=wasHit ||
@@ -244,6 +244,12 @@ namespace GreedLast
                 heldOffset=priorOffset;
                 heldLeft=leftLeg.Pivot;
                 heldRight=rightLeg.Pivot;
+                // Keep the tap on its original clock. Give a cut back across
+                // the centre more travel time than a small correction. This
+                // also softens the landing if a tap interrupts an airborne pose.
+                float reversal=move==Move.Twist ? Mathf.Max(0,-heldOffset.x*direction) : 0;
+                float excursion=Mathf.Max(reversal,heldOffset.y*.8f);
+                blendDuration=previous?.15f:.15f+.070f*Ease(.06f,.52f,excursion);
                 blendTime=0;
             }
             else blendTime+=dt;
@@ -252,9 +258,9 @@ namespace GreedLast
 
         void EndAction(Vector3 track,ref Vector3 ground,ref float height)
         {
-            if(blendTime<.15f)
+            if(blendTime<blendDuration)
             {
-                float w=Ease(0,.15f,blendTime);
+                float w=Ease(0,blendDuration,blendTime);
                 hips.localPosition=Vector3.Lerp(heldHips,hips.localPosition,w);
                 for(int i=0;i<joints.Length;i++)
                     if(joints[i])joints[i].localRotation=Quaternion.Slerp(snapshot[i],joints[i].localRotation,w);

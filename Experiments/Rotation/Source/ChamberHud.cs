@@ -41,11 +41,9 @@ namespace GreedChamber
         }
         void Click()
         {
-            if(ExitRect.Contains(CursorPoint)){Back();return;}
-            int count=page==Page.Home||page==Page.Save||page==Page.Prep?4:
-                page==Page.Replace||page==Page.Discard?1:
-                page==Page.Details?0:3;
-            for(int i=0;i<count;i++)if(Button(i).Contains(CursorPoint)){Choose(i);return;}
+            Vector2 p=CursorPoint;
+            foreach(int i in MenuRows)
+                if((i==9?ExitRect:Button(i)).Contains(p)){SelectRow(i);return;}
         }
 
         void InitHud()
@@ -101,13 +99,15 @@ namespace GreedChamber
             if(value.Length>15 && label.preferredWidth>rect.width*Scale)
                 label.fontSize=Mathf.Max(10,Mathf.FloorToInt(label.fontSize*rect.width*Scale/label.preferredWidth));
         }
-        void Row(int i,string value,Color color,bool enabled=true)
+        void Row(int i,string value,Color color)
         {
             Rect r=i==9?ExitRect:Button(i);
-            bool active=enabled&&r.Contains(CursorPoint);
+            bool enabled=RowEnabled(i);
+            bool active=i==focused;
             Color accent=enabled?color:dim;
-            Plate(r,active?accent:plum);
+            Plate(r,active?accent:enabled&&r.Contains(CursorPoint)?Color.Lerp(plum,accent,.18f):plum);
             Box(new Rect(r.x,r.y,5,r.height*.74f),accent);
+            if(active)Box(new Rect(r.x-13,r.y+9,5,r.height-18),accent);
             Text(new Rect(r.x+16,r.y,r.width-20,r.height),value,value.Length>24?17:20,active?ink:accent);
         }
         void LateUpdate()
@@ -125,6 +125,7 @@ namespace GreedChamber
         }
         void Menu()
         {
+            focused=FocusedRow;
             Box(new Rect(0,0,Width,H),new Color(.06f,.02f,.11f,page==Page.Home?.07f:.20f));
             Box(new Rect(0,0,516,H),ink);
             Box(new Rect(513,0,3,H),gold);
@@ -136,10 +137,11 @@ namespace GreedChamber
                 case Page.Home:
                     title="황금을 훔쳐라";
                     detail="황금을 지킬까, 칼날을 뚫고 두 배로 챙길까?\n일반 최고   "+save.NormalBest.ToString("N0")+"     /     무한 최고   "+save.Best.ToString("N0");
-                    Row(0,save.Pending?"탈출한 조합 저장하기":"일반 런    /    60초      ENTER",gold);
-                    Row(1,HasSlot?"무한 도전    /    저장 조합":"무한 도전    ·    조합 저장 후 열림",mint,HasSlot);
+                    Row(0,save.Pending?"탈출한 조합 저장하기":"일반 런    /    60초",gold);
+                    Row(1,HasSlot?"무한 도전    /    저장 조합":"무한 도전    ·    조합 저장 후 열림",mint);
                     Row(2,"지형 체험    /    24초",cream);
                     Row(3,"벽면 전환    /    "+(save.Subtle?"켜짐":"꺼짐")+"     ·     변경",dim);
+                    if(FirstSteps)FirstStepsPanel(y);
                     back="게임 종료   ·   ESC";
                     break;
                 case Page.Gift:
@@ -155,7 +157,7 @@ namespace GreedChamber
                     for(int i=0;i<3;i++)
                     {
                         string warning=!store && save.Restricted(i)?"대체 필요   ":"";
-                        Row(i,$"S{i+1}   {warning}{save.Describe(i)}    {save.Uses(i)}회",colors[i],store||save.Uses(i)>0);
+                        Row(i,$"S{i+1}   {warning}{save.Describe(i)}    {save.Uses(i)}회",colors[i]);
                     }
                     if(store)Row(3,"이번 조합 버리기",dim);
                     break;
@@ -168,7 +170,7 @@ namespace GreedChamber
                         plan.Replaced?reason+"   ·   원본 유지, 오른쪽 조합으로 출전":
                         periodChanged?"새 기간 적용   ·   조건 확인 후 출발하세요.":"선택을 바꿔도 도전권은 그대로예요.");
                     Row(0,refresh?"새 기간 확인   ·   도전권 유지":plan.Count==0?"이번 기간 출전 불가":
-                        (plan.Replaced?"대체 조합으로 출발":"출발")+"   ·   1회 사용   /   남은 "+save.Uses(slot)+"회",gold,refresh||plan.Count>0);
+                        (plan.Replaced?"대체 조합으로 출발":"출발")+"   ·   1회 사용   /   남은 "+save.Uses(slot)+"회",gold);
                     Row(1,"←   기프트 변경    "+Expedition.StarterName(extra),mint);
                     Row(2,"→   유물 변경    "+Expedition.RelicName(relic),cream);
                     if(plan.Count>1)Row(3,$"↓   대체 조합 변경    {alternative+1} / {plan.Count}",dim);
@@ -195,7 +197,7 @@ namespace GreedChamber
                     }
                     if(endless)
                     {
-                        Row(0,CanRetry?"같은 조합 재도전   ·   1회 사용":save.Uses(slot)==0?"같은 조합 소진":"기간 또는 조건 변경   ·   다시 정비",gold,CanRetry);
+                        Row(0,CanRetry?"같은 조합 재도전   ·   1회 사용":save.Uses(slot)==0?"같은 조합 소진":"기간 또는 조건 변경   ·   다시 정비",gold);
                         Row(1,HasSlot?"저장 조합 선택":"다시 조합 만들기",mint);
                         Text(new Rect(54,y+129,420,48),(restored?"복구한 결과   ":"")+(save.ResultIsBest?"최고 기록 갱신   ":"최고 기록   ")+save.Best.ToString("N0"),18,gold);
                     }
@@ -207,8 +209,8 @@ namespace GreedChamber
                             string stakes=passed?$"탈출  {run.EscapeAward/2:N0} × 2 = {run.EscapeAward:N0}점"
                                 :$"잃은 황금  {run.LostGold:N0}";
                             Text(Button(1),$"확보  {run.Secured:N0}점      /      {stakes}",18,passed?gold:coral);
-                            Text(Button(3),(personalBest?"일반 최고 갱신   ":"일반 최고   ")+save.NormalBest.ToString("N0")+
-                                $"점     ·     공명 {run.Resonances}회",17,mint);
+                            Text(Button(3),passed?(personalBest?"일반 최고 갱신   ":"일반 최고   ")+save.NormalBest.ToString("N0")+
+                                $"점     ·     공명 {run.Resonances}회":"조합 저장 실패   ·   탈출해야 다음 판에 쓸 수 있어요",17,passed?mint:coral);
                             RouteSummary(y);
                         }
                     }
@@ -239,11 +241,16 @@ namespace GreedChamber
             Text(new Rect(52,y-270,456,82),title,46,cream);
             Text(new Rect(54,y-183,451,90),detail,19,dim);
             if(page==Page.Prep || page==Page.Pause || page==Page.Details)Ensemble(y);
-            if(page==Page.Home || page==Page.Slots || page==Page.Prep ||
+            if(page==Page.Prep || !demo && (page==Page.Pause || page==Page.Details || page==Page.Result))
+                LinkPanel(y);
+            if(page==Page.Home && !FirstSteps || page==Page.Slots || page==Page.Prep ||
                 (endless && (page==Page.Pause || page==Page.Details || page==Page.Result && !writeFailed)))
                 SeasonPanel(y);
             Row(9,back,dim);
             Text(new Rect(54,y+268,455,42),save.Error,15,coral);
+            string controls=DirectChoices?(page==Page.Prep?"방향키  변경":"← ↓ →  바로 선택"):"↑ ↓  이동";
+            Text(new Rect(54,y+(string.IsNullOrEmpty(save.Error)?268:310),446,37),
+                controls+"      Tab / Shift+Tab  이동      Enter  확인",15,dim);
         }
 
         void SeasonPanel(float y)
@@ -341,7 +348,7 @@ namespace GreedChamber
             Plate(new Rect(x,79,229,91),ink);
             Text(new Rect(x+15,81,207,38),$"황금   {run.Gold:N0}",21,gold);
             Text(new Rect(x+15,118,207,29),$"탈출하면   +{run.Gold*2:N0}점",16,cream);
-            bool pulse=run.LastGold>20 && clock-burstAt<.65f;
+            bool pulse=run.LastGold-run.ExtraGold>20 && clock-burstAt<.65f;
             for(int i=0;i<3;i++)
                 Box(new Rect(x+14+68*i,155,62,5),pulse?cream:run.Combo%3>i?gold:plum);
             if(!Fork && (run.Relic>=0||run.PulseValue>40))
@@ -367,7 +374,10 @@ namespace GreedChamber
             sign=Expedition.GiftFamily(gift)+"   ·   "+ChamberAudio.OfferSound(gift)+" 합류   /   "+sign;
             Rect banner=new Rect(m-318,top-43,636,35);
             Plate(banner,ink);
-            Text(banner,Course.Name(Course.RouteHall(picked))+"   /   "+sign,17,colors[picked],true);
+            string lead=forks==0?(chosen==picked?"진행   "+routes[picked]:"이동 중   "+routes[picked]+" → "+routes[chosen]):
+                Course.Name(Course.RouteHall(picked));
+            Text(banner,lead+"   /   "+sign,17,colors[picked],true);
+            if(forks>0)PreviewLink(gift,top);
             for(int i=0;i<3;i++)
             {
                 float x=m+(i-1)*ForkSpacing;
@@ -465,6 +475,7 @@ namespace GreedChamber
                 ForkHud();
                 return;
             }
+            if(ApproachingFork && (forks==0 || SteeringReady))SteeringHint(m);
             if(clock<flashUntil)
             {
                 Rect feedback=new Rect(m-205,H-47,410,40);
@@ -479,6 +490,7 @@ namespace GreedChamber
                     Text(bonus,$"{run.Trigger}   +{run.GiftBonus}점 포함",16,mint,true);
                 }
             }
+            if(!demo && run.Style!=Expedition.Link.None)LinkMeter();
             if(next>=chart.Gates.Length)return;
             var g=chart.Gates[next];
             bool paired=chart.Leads(next);

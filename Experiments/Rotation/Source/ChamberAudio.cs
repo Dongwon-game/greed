@@ -8,7 +8,7 @@ namespace GreedChamber
 {
     internal sealed partial class ChamberAudio : IDisposable
     {
-        readonly AudioSource music, effects, stroke, reward, strings, pulse, flight;
+        readonly AudioSource music, effects, stroke, warning, reward, strings, pulse, flight;
         readonly AudioSource[] loops;
         readonly AudioClip left, right, center, exact, good, hit;
         readonly AudioClip[] giftCues;
@@ -38,6 +38,7 @@ namespace GreedChamber
             music = Voice(.39f);
             music.clip = Load("PyramidRunLoop");
             effects = Voice(.36f);
+            warning = Voice(.27f);
             stroke = Voice(.31f);
             stroke.clip = Load("TimingTap");
             reward = Voice(.24f);
@@ -194,31 +195,48 @@ namespace GreedChamber
 
             Mix(risk);
 
-            if (target >= 0f && !scheduled && stroke.clip)
-            {
-                float lead = target - clock;
-                if (lead > .02f) stroke.PlayScheduled(AudioSettings.dspTime + lead);
-                else if (lead >= -.045f) stroke.Play();
-                scheduled = true;
-            }
+            if(target>=0 && !scheduled)SchedulePair();
         }
 
-        public void Warn(Key key, float secondsUntilCenter = -1f)
+        internal static float CueLead(float secondsUntilCenter)=>secondsUntilCenter-Trial.Beat;
+        void SchedulePair()
         {
-            if (!Live || key == Key.None) return;
+            // A single audio clock for both starts. Never replay a warning
+            // from before a pause, or a late one after a stalled frame.
+            double now=AudioSettings.dspTime;
+            void At(AudioSource voice,float lead)
+            {
+                if(!voice.clip)return;
+                if(lead>.02f)voice.PlayScheduled(now+lead);
+                else if(lead>=-.045f)voice.Play();
+            }
+            At(warning,CueLead(target-clock));
+            At(stroke,target-clock);
+            scheduled=true;
+        }
+
+        public void Warn(Key key, float secondsUntilCenter)
+        {
+            if (!Live || key == Key.None || secondsUntilCenter<=0) return;
             // Key is the dodge direction. The sistrum comes from the incoming wall.
-            AudioClip cue = key == Key.Left ? right : key == Key.Right ? left : center;
-            if (cue) effects.PlayOneShot(cue, .75f);
+            warning.Stop();
+            warning.clip = key == Key.Left ? right : key == Key.Right ? left : center;
             stroke.Stop();
-            target = secondsUntilCenter >= 0f ? clock + secondsUntilCenter : -1f;
-            warnedAt=clock;
+            target=clock+secondsUntilCenter;
+            warnedAt=target-Trial.Beat;
             Mix(arrangement.Risk);
-            scheduled = false;
+            SchedulePair();
         }
 
         public void Judge(Result result)
         {
             if (!Live || result == Result.None) return;
+            if(result==Result.Miss && target>clock)
+            {
+                stroke.Stop();
+                warning.Stop();
+                target=warnedAt=-1;
+            }
             AudioClip cue = result == Result.Success ? exact : result == Result.Good ? good : hit;
             if (cue) effects.PlayOneShot(cue);
         }
@@ -233,6 +251,14 @@ namespace GreedChamber
         public void Resonance()
         {
             if (Live) reward.PlayOneShot(resonance, .56f);
+        }
+
+        float soloAt=-10;
+        public void Solo(int gift)
+        {
+            if(!Live || (uint)gift>=GiftCount)return;
+            soloAt=clock;
+            reward.PlayOneShot(giftCues[gift],.56f);
         }
 
         public void Core()
@@ -258,11 +284,13 @@ namespace GreedChamber
             if (!paused) return;
             StopAccents();
             // Restore a pending cue against game time, not the elapsed pause.
+            if(warnedAt<=clock)warning.clip=null;
             if (target <= clock) target = -1f;
         }
 
         void StopAccents()
         {
+            warning.Stop();
             stroke.Stop();
             effects.Stop();
             reward.Stop();
@@ -277,6 +305,7 @@ namespace GreedChamber
             foreach(var clip in phrases.Values)UnityEngine.Object.Destroy(clip);
             phrases.Clear();
             arrangement=null;
+            soloAt=-10;
             warnedAt=-1;
             StopAccents();
             playing = paused = escaping = false;

@@ -62,16 +62,17 @@ namespace GreedChamber
         public static bool Offbeat(Gate gate)=>
             Math.Abs(gate.Center/Trial.Beat-Math.Round(gate.Center/Trial.Beat))>.1;
 
-        void AwardGifts(bool exact,Gate gate,float offset)
+        int AwardGifts(bool exact,Gate gate,float offset)
         {
             bool off=Offbeat(gate);
             bool lateRoom=gate.Center%Trial.Passage>=Trial.Passage/2;
             bool center=gate.Answer==Key.Center;
             bool reversal=previousAnswer==Key.Left && gate.Answer==Key.Right ||
                 previousAnswer==Key.Right && gate.Answer==Key.Left;
-            int count=0;
-            foreach(int id in Gifts)
+            int count=0,mask=0;
+            for(int slot=0;slot<Gifts.Length;slot++)
             {
+                int id=Gifts[slot];
                 int award=id switch
                 {
                     0 when Hp==MaxHp => 10,
@@ -99,6 +100,8 @@ namespace GreedChamber
                     23 when exact && gate.SecondStrike && previousExact => 60,
                     _ => 0
                 };
+                if(award>0 || id==1 && Hp<MaxHp || id==2 || id==3 || exact && (id==4 || id==5))
+                    mask|=1<<slot;
                 if(award==0)continue;
                 if(count++==0)Trigger=GiftName(id);
                 GiftBonus+=award;
@@ -107,6 +110,7 @@ namespace GreedChamber
             previousOffbeat=off;
             previousExact=exact;
             previousAnswer=gate.Answer;
+            return mask;
         }
 
         void BreakGiftChain()

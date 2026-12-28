@@ -32,6 +32,7 @@ namespace GreedChamber
         // The second blade is shown with the first, but never accepts the first tap.
         // The latest first deadline is +.44s. Both full Good windows still fit.
         public readonly bool SecondStrike;
+        public float Warning=>Center-Trial.Beat;
         public float Start => Center - Mathf.Min(SecondStrike ? Trial.Beat : .85f, Pattern.CoreSeconds);
         public float Deadline => Center + Mathf.Max(Pattern.HitSeconds - Pattern.CoreSeconds, Pattern.GoodWindowSeconds);
         public Key Answer => Pattern.ResponseChannel;

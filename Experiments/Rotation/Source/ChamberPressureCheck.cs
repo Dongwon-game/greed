@@ -175,9 +175,121 @@ namespace GreedChamber
                 }
                 Require(last==8 && closed==(risk>=5?4:risk>=2?3:2) && variations.Count>=8,"endless variety");
                 report.AppendLine($"risk {risk}: {last} calls, {closed} volleys, {variations.Count} distinct late sequences");
+                CheckPursuit(risk,e,report);
             }
             report.AppendLine($"checked {checkedCount} calls across seven risk levels");
+            CheckPursuitPlay(report);
             File.WriteAllText(Path.Combine(check,"long-pressure.txt"),report.ToString());
+        }
+
+        void CheckPursuit(int risk,Expedition plan,StringBuilder report)
+        {
+            const int samples=24;
+            var timings=new HashSet<ulong>();
+            int turns=0,rooms=0,offbeatJumps=0,offbeatRepeats=0;
+            for(int roll=0;roll<samples;roll++)
+            {
+                ulong previous=0;
+                float last=-1;
+                Key prior=Key.None,before=Key.None;
+                // Seven full chart pages from 3 to 11.4 minutes. Compare the
+                // overlap with the exact 36s offset used to stream the next page.
+                for(int first=15;first<57;first+=6)
+                {
+                    var c=new Course(judge.Sources,roll,plan,true,true,first);
+                    var flat=new Course(judge.Sources,roll,plan,true,false,first);
+                    var nextPage=new Course(judge.Sources,roll,plan,true,true,first+3);
+                    Require(c.Gates.Length==48 && flat.Gates.Length==48 && nextPage.Gates.Length==48,"pursuit density");
+                    for(int j=0;j<6;j++)
+                    {
+                        int room=first+j;
+                        int stage=room<22-risk?1:room<29-risk?2:3;
+                        int replies=0,offbeats=0,centres=0,repeats=0;
+                        bool accent=false;
+                        ulong signature=0;
+                        for(int k=0;k<8;k++)
+                        {
+                            int i=8*j+k;
+                            var g=c.Gates[i];
+                            CheckSpacing(c,i);
+                            Require(g.Center==flat.Gates[i].Center && g.Side==flat.Gates[i].Side &&
+                                c.Difficulty[i]==flat.Difficulty[i],"floor option changed pursuit");
+                            if(i>=24)
+                            {
+                                var h=nextPage.Gates[i-24];
+                                Require(g.Center==h.Center+36 && g.Source==h.Source && g.Side==h.Side &&
+                                    g.SecondStrike==h.SecondStrike && c.Difficulty[i]==nextPage.Difficulty[i-24],
+                                    "stream changed an upcoming attack");
+                            }
+                            float at=c.Origin+g.Center;
+                            if(last>=0)Require(at-last>=(g.SecondStrike?1:1.5f) && at-last<=2.25f,"pursuit gap");
+                            Require(g.Answer!=prior || g.Answer!=before,"pursuit triple");
+                            bool middle=g.Answer==Key.Center;
+                            bool repeat=k>0 && g.Answer==prior;
+                            if(g.SecondStrike)replies++;
+                            if(middle)centres++;
+                            if(repeat)repeats++;
+                            if(Expedition.Offbeat(g))
+                            {
+                                offbeats++;
+                                if(middle)offbeatJumps++;
+                                if(repeat)offbeatRepeats++;
+                                accent|=middle || repeat;
+                            }
+                            float beat=g.Center-j*Trial.Passage;
+                            Require(beat>=1 && beat<=11.5f && beat*4==(int)(beat*4),"attack outside musical grid");
+                            signature|=1UL<<(int)(beat*4);
+                            before=prior;prior=g.Answer;last=at;
+                        }
+                        Require(replies==(risk>=5?4:risk>=2?3:2) && offbeats==2 && centres==1 &&
+                            repeats==(stage==1?0:1) && accent==(stage==3),"pursuit stage budget");
+                        Require(previous!=signature,"consecutive identical rhythms");
+                        previous=signature;
+                        timings.Add(signature);
+                        if(c.Faces[j]!=Face.Floor)turns++;
+                        rooms++;
+                    }
+                }
+            }
+            Require(timings.Count==4 && offbeatJumps>0 && offbeatRepeats>0 && (turns>0)==(risk>=2),"pursuit coverage");
+            report.AppendLine($"risk {risk}: {samples} seeds, {rooms} late rooms, {timings.Count} rhythms, " +
+                $"repeat at {(22-risk)*12}s, combined at {(29-risk)*12}s, syncopated centre/repeat {offbeatJumps}/{offbeatRepeats}");
+        }
+
+        void CheckPursuitPlay(StringBuilder report)
+        {
+            // Play beyond the final change at both extremes. The fixture never
+            // takes a save slot or submits its synthetic run to the record book.
+            foreach(int path in new[]{0,2})
+            {
+                Home();
+                seed=72;
+                run=Expedition.Infinite(seed,new[]{path,path,path},path==0?new[]{0,6,9}:new[]{4,8,11});
+                endless=true;page=Page.Play;
+                firstEvaded=false;
+                volleysSeen=volleysCleared=0;
+                LoadChart(0);
+                Auto(372,2);
+                Require(Playing && run.Miss==0 && run.Good==0 && volleysSeen==volleysCleared &&
+                    chart.First==30 && run.Exact==(path==0?218:235) && volleysSeen==(path==0?43:105),
+                    "stream skipped or repeated an attack");
+                report.AppendLine($"risk {run.Risk}, 372s streamed: {run.Exact} exact, {volleysCleared} volleys");
+                int opening=next;
+                while(opening<chart.Gates.Length && !(chart.Leads(opening) && Expedition.Offbeat(chart.Gates[opening])))
+                    opening++;
+                Require(opening+1<chart.Gates.Length,"missing late syncopated volley");
+                var a=chart.Gates[opening];
+                float response=chart.Origin+chart.Gates[opening+1].Center;
+                Auto(chart.Origin+a.Center-.12f,2);
+                int landed=run.Exact;
+                while(Playing && clock<chart.Origin+a.Deadline+.01f)Tick(clock+.05f,Key.None);
+                Require(Playing && run.Miss==1 && next==opening+1,"miss crossed into second strike");
+                Auto(response+.08f,2);
+                Require(Playing && run.Exact==landed+1 && run.Miss==1 && volleysSeen==volleysCleared+1,
+                    "late recovery failed");
+                report.AppendLine($"risk {run.Risk}, missed opening, recovered at {response}s");
+                Home();
+            }
         }
 
         // Separate the value of gear rolls from execution. This uses real score

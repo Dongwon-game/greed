@@ -53,6 +53,53 @@ namespace GreedChamber
         static readonly float[] EightThree={2,4,7.5f,11,13,17,21,23};
         static readonly float[] EightFour={2,4,8,10,14,16,21,23};
 
+        // At the density cap rotate the phrasing, not the world or the input window.
+        // Every line has eight attacks, one syncopated pair, and a lateral finish.
+        // Half beats mark exact musical times. Do not apply random swing a second time.
+        static readonly float[][][] Pursuit={
+            new[]{
+                new[]{2f,4,7,10.5f,12.5f,16,19,23},
+                new[]{2f,5,7,11.5f,13.5f,17,20,23},
+                new[]{2f,5,8,10,14,17.5f,19.5f,23},
+                new[]{2f,5,8.5f,10.5f,14,17,21,23}
+            },
+            new[]{
+                new[]{2f,4,7.5f,9.5f,13,17,19,23},
+                new[]{2f,5,7,10.5f,12.5f,17,21,23},
+                new[]{2f,4,8,11,13,16.5f,18.5f,23},
+                new[]{2f,5,7,11,14.5f,16.5f,21,23}
+            },
+            new[]{
+                new[]{2f,4,7.5f,9.5f,14,16,20,22},
+                new[]{2f,4,8,10,13.5f,15.5f,20,22},
+                new[]{2f,4,8.5f,10.5f,14,16,20,22},
+                new[]{2f,4,7,9,13.5f,15.5f,20,22}
+            }
+        };
+
+        // More risk brings the next challenge forward, independently of gear.
+        // 1: displaced volleys. 2: one new strike from the preceding side instead
+        // of an alternation. 3: that repeat or the jump/slide opens the offbeat pair.
+        internal static int ChaseStage(int room,int risk) =>
+            room<15 ? 0 : 1+Math.Min(2,(room-15+risk)/7);
+
+        static void MarkChase(float[] beats,int stage,System.Random random,out int middle,out int repeat)
+        {
+            // Reservoir-sample only playable placements. A repeat always gets a
+            // fresh telegraph; a second strike always has its own distinct key.
+            int choices=0;
+            middle=repeat=-1;
+            for(int a=2;a<beats.Length-1;a++)
+            for(int b=2;b<beats.Length-1;b++)
+            {
+                if(a==b || a+1==b || beats[a]-beats[a-1]==2 || beats[b]-beats[b-1]==2)continue;
+                bool off=beats[a]%1!=0 || beats[b]%1!=0;
+                if(off!=(stage==3))continue;
+                if(random.Next(++choices)==0){middle=a;repeat=stage>=2?b:-1;}
+            }
+            if(choices==0)throw new InvalidOperationException("Unplayable pursuit phrase");
+        }
+
         static float[] Raid(int count,int pairs,bool brief)
         {
             if(pairs==0)return null;
@@ -128,6 +175,15 @@ namespace GreedChamber
                 int phrase=rand.Next(4);
                 int wall=rand.Next(2)==0?1:3;
                 int vertical=rand.Next(2)*2;
+                int chase=infinite && !lesson ? ChaseStage(index,risk) : 0;
+                int middle=-1,repeat=-1;
+                if(chase>0)
+                {
+                    // Alternate two pools by absolute room so even at a streaming
+                    // boundary adjacent rooms never repeat the same rhythm.
+                    raid=Pursuit[pairs-2][2*rand.Next(2)+(index&1)];
+                    MarkChase(raid,chase,rand,out middle,out repeat);
+                }
                 float drift=0;
                 // Anchor the first two presses of the lesson to the same devices before
                 // and after the wall transition. Normal sections remain independently playable.
@@ -141,6 +197,14 @@ namespace GreedChamber
                     bool follow=raid!=null && i>0 && raid[i]-raid[i-1]==2;
                     bool lead=raid!=null && i+1<n && raid[i+1]-raid[i]==2;
                     if(lesson) beat=Trial.Centers[i];
+                    else if(chase>0)
+                    {
+                        beat=raid[i]*Trial.Beat;
+                        int from=previous==Key.Left?3:previous==Key.Right?1:i==0?wall:1+2*rand.Next(2);
+                        if(i==middle)from=vertical;
+                        else if(i==repeat)from=4-from;
+                        device=(from+(int)face)%4;
+                    }
                     else if(raid!=null)
                     {
                         // Swing whole pairs together, with a fixed first and last attack.

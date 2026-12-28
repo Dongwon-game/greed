@@ -84,6 +84,7 @@ namespace GreedChamber
             sound.Stop();
             page=Page.Home;
             run=new Expedition(1);
+            linkAt=-10;
             endless=demo=retired=restored=passed=writeFailed=false;
             ready=0;
             clock=0;lane=0;next=0;forks=0;moveAt=-1;pose=Move.None;
@@ -123,6 +124,7 @@ namespace GreedChamber
                 page==Page.Result ? save.Retry(slot,roll) : save.Take(plan,alternative,roll,extra,pick);
             if(candidate==null)return;
             seed=roll;run=candidate;
+            linkAt=-10;
             if(!infinite)run.StartGift(pick);
             endless=infinite;demo=lesson;restored=retired=false;
             firstEvaded=false;
@@ -188,13 +190,14 @@ namespace GreedChamber
                 else if(page!=Page.Pause)hall.HideImpact();
                 if(menuLock>0)return;
                 Page before=page;
-                if(esc)Back();
-                else if(enter)Choose(page==Page.Result && endless && !CanRetry && !writeFailed?1:0);
+                if(esc)SelectRow(9);
+                else if(enter)SelectRow(FocusedRow);
                 else if(click)Click();
-                else if(page==Page.Prep && key!=Key.None)Choose(key==Key.Right?2:key==Key.Left?1:3);
-                else if(key!=Key.None && (page==Page.Gift||page==Page.Slots||page==Page.Save))
-                    Choose((int)key-1);
-                if(before!=page)menuLock=.18f;
+                else if(Input.GetKeyDown(KeyCode.Tab))
+                    MoveFocus(Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)?-1:1);
+                else if(key!=Key.None && DirectChoices)ShortCut(key);
+                else if(key==Key.Center)MoveFocus(Input.GetKeyDown(KeyCode.UpArrow)||Input.GetKeyDown(KeyCode.W)?-1:1);
+                if(before!=page)menuLock=Mathf.Max(menuLock,.18f);
                 return;
             }
             if(esc || (click && PauseRect.Contains(CursorPoint))) {Pause(true);return;}
@@ -204,7 +207,7 @@ namespace GreedChamber
                 if(ready==0){if(clock==0)sound.Play(run,endless,demo);else sound.Pause(false);}
                 return;
             }
-            if(click)key=Fork ? ForkTouch(CursorPoint) : Trial.Touch(CursorPoint.x/Width);
+            if(click)key=Fork || SteeringReady ? ForkTouch(CursorPoint) : Trial.Touch(CursorPoint.x/Width);
             Tick(clock+Mathf.Min(.10f,Time.unscaledDeltaTime),key);
             DrawWorld();
         }
@@ -221,6 +224,7 @@ namespace GreedChamber
         void Tick(float now,Key key)
         {
             if(!Playing)return;
+            bool couldSteer=SteeringReady;
             float old=clock;
             clock=now;
             sound.Sync(clock,run.Risk);
@@ -245,7 +249,9 @@ namespace GreedChamber
                 chosen=0;
                 LoadChart(0);
             }
-            if(Fork)
+            // A fresh press after the last trap can be buffered until the road opens.
+            // Its own dodge must never decide the route, even when the key is held.
+            if(Fork || (couldSteer && SteeringReady))
             {
                 if(key!=Key.None)chosen=(int)key-1;
                 key=Key.None;
@@ -261,10 +267,10 @@ namespace GreedChamber
             if(next<chart.Gates.Length)
             {
                 var g=chart.Gates[next];
-                if(warned!=next && Local>=g.Start)
+                if(warned!=next && Local>=g.Warning-.38f)
                 {
                     warned=next;
-                    sound.Warn(g.Answer,Mathf.Max(0,g.Center-Local));
+                    sound.Warn(g.Answer,g.Center-Local);
                 }
                 if(key!=Key.None && Local>=g.Start) Resolve(g,key);
                 else if(key!=Key.None) Animate(key,Local>=g.Start-.55f?g.Pattern.AvoidanceType:Move.None,false);
@@ -291,17 +297,24 @@ namespace GreedChamber
                 if(run.LastGold>0)
                 {
                     TreasureBurst(1,run.LastGold>20);
-                    if(run.LastGold>20)sound.Resonance();
+                    if(run.LastGold-run.ExtraGold>20 && !run.LinkFired)sound.Resonance();
                 }
             }
             next++;
             sound.Judge(r);
+            if(run.LinkFired)
+            {
+                linkAt=clock;
+                linkPayout=run.LinkBonus;
+                linkStyle=run.Style;
+                sound.Solo(run.LeadGift);
+            }
             string note=r!=Result.Miss?run.LastEffect:key==Key.None?"놓침":key!=g.Answer?"방향 실수":Local<g.Center?"너무 일러요":"너무 늦어요";
             if(r==Result.Miss && run.ShieldedHit)note+="   ·   모래 방패로 체력 보호";
             if(run.SeasonBonus>0)note+="   ·   맥박 +"+run.SeasonBonus+" 포함";
             if(r==Result.Miss && run.Hp<hpBefore)RecordImpact(g,note,hpBefore-run.Hp);
             else ResetImpact();
-            if(run.LastGold>0)note+=(run.LastGold>20?"    공명!  황금 +":"    황금 +")+run.LastGold;
+            if(run.LastGold>0)note+=(run.LastGold-run.ExtraGold>20?"    공명!  황금 +":"    황금 +")+run.LastGold;
             if(doubleDodge)note="연속 회피!   "+note;
             Hint(note,run.LastGold>20?.88f:.65f);
             Animate(key,g.Pattern.AvoidanceType,r==Result.Miss);

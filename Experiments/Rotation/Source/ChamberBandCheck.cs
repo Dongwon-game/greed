@@ -97,10 +97,16 @@ namespace GreedChamber
                 foreach(float x in g)total+=x;
                 foreach(float warning in new[]{-.5f,0f})
                 {
-                    ScoreLevels(12,risk,gifts,true,false,false,warning==0?12.85f:12,12+warning,g);
+                    ScoreLevels(12,risk,gifts,true,false,false,warning==0?12+Trial.Beat:12,12+warning,g);
                     float duck=0;
                     foreach(float x in g)duck+=x;
                     Expect(duck<total*.66f,"duck");
+                }
+                for(int j=0;j<3;j++)
+                {
+                    int lead=gifts[j];
+                    Expect(SoloGain(lead,lead,.3f)==1 && SoloGain(lead,-1,.3f)<.4f &&
+                        SoloGain(lead,-1,3*Trial.Beat)==1,"solo release");
                 }
                 ScoreLevels(14,risk,gifts,false,true,false,-1,-1,g);
                 Expect(Active()==0 && g[0]==.39f,"lesson");
