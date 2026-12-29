@@ -274,7 +274,7 @@ namespace GreedChamber
         static void PlayGate(Expedition e,Hit[] hits,int i,bool normal,bool skills)
         {
             var h=hits[i];
-            if(skills && (e.FinishFire(h.gate) || e.Marked && e.BreakDevice(h.gate,!e.CounterReady,
+            if(skills && (e.FinishFire(h.gate) || e.Marked && e.BreakDevice(h.gate,!e.CounterReady,h.time,
                 i+1<hits.Length && hits[i+1].gate.SecondStrike)))return;
             e.Resolve(h.result,h.tier,normal,h.gate,h.delta);
             if(!skills || h.result==Result.Miss || i+1>=hits.Length)return;

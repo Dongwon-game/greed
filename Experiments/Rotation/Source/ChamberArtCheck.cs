@@ -136,8 +136,8 @@ namespace GreedChamber
                         {
                             if(sample.Marked && (j%4==0 || sample.CounterReady))
                             {
-                                Require(sample.BreakDevice(note,!sample.CounterReady) &&
-                                    !sample.BreakDevice(note,true),"single device");
+                                Require(sample.BreakDevice(note,!sample.CounterReady,j) &&
+                                    !sample.BreakDevice(note,true,j),"single device");
                                 continue;
                             }
                             sample.Resolve(grade,2,false,note);

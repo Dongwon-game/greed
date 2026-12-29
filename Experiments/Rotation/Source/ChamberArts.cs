@@ -118,7 +118,7 @@ namespace GreedChamber
                 if(press!=aim || Mathf.Abs(Local-g.Warning)>ArtWindow)return false;
             }
             else if(Local<g.Warning)return false;
-            if(!run.BreakDevice(g,shot,chart.Leads(next)))return false;
+            if(!run.BreakDevice(g,shot,chart.Origin+g.Center,chart.Leads(next)))return false;
             if(run.FirePending)fireAt=clock+Trial.Beat;
             hall.Shatter(next,clock);
             next++;

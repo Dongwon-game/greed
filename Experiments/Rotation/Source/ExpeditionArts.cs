@@ -157,9 +157,12 @@ namespace GreedChamber
 
         // Gate packets are consumed once. A shatter never calls Resolve, never
         // fabricates a perfect, and cannot itself feed another attack or link.
-        public bool BreakDevice(Gate gate,bool shot,bool pairedTarget=false)
+        float lastBroken=float.NegativeInfinity;
+        public bool BreakDevice(Gate gate,bool shot,float absoluteBeat,bool pairedTarget=false)
         {
-            if(!Marked || gate.SecondStrike || shot==CounterReady || Settled || Hp==0)return false;
+            if(!Marked || gate.SecondStrike || shot==CounterReady || Settled || Hp==0 ||
+                absoluteBeat<=lastBroken || FirePending)return false;
+            lastBroken=absoluteBeat;
             int id=bullet-1;
             Shatters++;
             bullet=0;
