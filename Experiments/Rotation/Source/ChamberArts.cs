@@ -99,9 +99,17 @@ namespace GreedChamber
         }
 
         // Optional shot one beat before impact. It never takes the real
-        // answer key and can never replace the second half of a volley.
+        // answer key. Only a flame launched by the paired opener clears its tail.
+        float fireAt;
         bool FireAtDevice(Gate g,Key press)
         {
+            if(run.FirePending && g.SecondStrike && clock>=fireAt && run.FinishFire(g))
+            {
+                hall.Shatter(next++,clock);
+                sound.CancelDevice();
+                ArtFlash(2,"불의 메아리   ·   연속 함정 파괴");
+                return true;
+            }
             if(!run.Marked || g.SecondStrike)return false;
             bool shot=!run.CounterReady;
             Key aim=Grab(g.Answer,g.Side);
@@ -110,7 +118,8 @@ namespace GreedChamber
                 if(press!=aim || Mathf.Abs(Local-g.Warning)>ArtWindow)return false;
             }
             else if(Local<g.Warning)return false;
-            if(!run.BreakDevice(g,shot))return false;
+            if(!run.BreakDevice(g,shot,chart.Leads(next)))return false;
+            if(run.FirePending)fireAt=clock+Trial.Beat;
             hall.Shatter(next,clock);
             next++;
             firstEvaded=artOpen=holdingArt=false;

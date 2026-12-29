@@ -68,13 +68,14 @@ namespace GreedChamber
 
         static int[] Paths(int[] ids)=>Array.ConvertAll(ids,Expedition.GiftPath);
         static int Risk(int[] ids)=>Expedition.GiftPath(ids[0])+Expedition.GiftPath(ids[1])+Expedition.GiftPath(ids[2]);
-        static Expedition Normal(Hit[] hits,int seed,int route,int[] force=null)
+        static Expedition Normal(Hit[] hits,int seed,int route,int[] force=null,bool skills=false)
         {
             var e=new Expedition(seed);
             e.StartGift(1);
             int prev=0;
-            foreach(var h in hits)
+            for(int index=0;index<hits.Length;index++)
             {
+                var h=hits[index];
                 int room=(int)(h.time/12);
                 if(room!=prev)
                 {
@@ -88,7 +89,7 @@ namespace GreedChamber
                     }
                     prev=room;
                 }
-                e.Resolve(h.result,h.tier,true,h.gate,h.delta);
+                PlayGate(e,hits,index,true,skills);
                 if(e.Hp==0)break;
             }
             e.Settle();
@@ -268,13 +269,61 @@ namespace GreedChamber
             foreach(var kv in counts)log.WriteLine($"{kv.Key},{kv.Value}");
         }
 
-        // Paired 120s stress controls. The same three mandatory input streams
-        // are fed to each hand twice. The second run plays each legal follow-up
-        // perfectly. This measures the available effects, not human skill.
+        // Legal gestures only. Rotate the three actions, bank a large stake.
+        // The shot policy always fires when loaded; it never reads future misses.
+        static void PlayGate(Expedition e,Hit[] hits,int i,bool normal,bool skills)
+        {
+            var h=hits[i];
+            if(skills && (e.FinishFire(h.gate) || e.Marked && e.BreakDevice(h.gate,!e.CounterReady,
+                i+1<hits.Length && hits[i+1].gate.SecondStrike)))return;
+            e.Resolve(h.result,h.tier,normal,h.gate,h.delta);
+            if(!skills || h.result==Result.Miss || i+1>=hits.Length)return;
+            var next=hits[i+1];
+            float end=h.time+.635f;
+            if(next.gate.SecondStrike || next.time-h.time-(next.gate.Center-next.gate.Start)<=.755f ||
+                end>=(normal?60:120))return;
+            if(normal && (h.time<47.55f && end>=47.55f ||
+                h.time<36 && (next.time>12*(int)(h.time/12)+Trial.Commit || end%12>=Trial.ForkOpen)))return;
+            int pick=e.Stake>=60?0:e.Casts%3;
+            for(int j=0;j<3;j++)
+            {
+                int hand=(pick+j)%3;
+                if(!e.CanPlay(hand))continue;
+                if(!e.UseArt(hand))throw new Exception("missed action");
+                return;
+            }
+        }
+
+        // Pair the same seeds, mandatory input stream and loadout with and
+        // without skills. Run all six orders on normal and all sets on endless.
         public static void Actions(string folder,int seeds)
         {
+            using var normal=new StreamWriter(Path.Combine(folder,"hands.csv"));
+            normal.WriteLine("mode,route,a,b,c,passive,active,alive0,alive1,casts,breaks");
+            for(int mode=0;mode<3;mode++)
+            for(int route=0;route<27;route++)
+            {
+                var rooms=new Hit[seeds][];
+                for(int s=0;s<seeds;s++)rooms[s]=Pattern(0,s,mode,false,route);
+                for(int a=0;a<24;a++)for(int b=0;b<24;b++)for(int c=0;c<24;c++)
+                {
+                    if(a==b || b==c || a==c || Expedition.GiftPath(a)+3*Expedition.GiftPath(b)+9*Expedition.GiftPath(c)!=route)continue;
+                    int[] gifts={a,b,c};
+                    int low=0,high=0,alive0=0,alive1=0,casts=0,broken=0;
+                    for(int s=0;s<seeds;s++)
+                    {
+                        var x=Normal(rooms[s],s,route,gifts);
+                        var y=Normal(rooms[s],s,route,gifts,true);
+                        if(x.Hp>0)alive0++;
+                        if(y.Hp>0)alive1++;
+                        low+=x.Score;high+=y.Score;casts+=y.Casts;broken+=y.Shatters;
+                        if(!y.Settled || y.Blocks>3 || y.HitsRecovered>2)throw new Exception("unsettled or unbounded");
+                    }
+                    normal.WriteLine($"{mode},{route},{a},{b},{c},{low},{high},{alive0},{alive1},{casts},{broken}");
+                }
+            }
             using var data=new StreamWriter(Path.Combine(folder,"actions.csv"));
-            data.WriteLine("mode,risk,a,b,c,passive,active,blocks,echo,steals,chains");
+            data.WriteLine("mode,risk,a,b,c,passive,active,blocks,echo,steals,chains,casts,breaks,healed,alive0,alive1");
             for(int mode=0;mode<3;mode++)
             for(int risk=0;risk<=6;risk++)
             {
@@ -285,6 +334,7 @@ namespace GreedChamber
                     int[] gifts={a,b,c};
                     if(Risk(gifts)!=risk)continue;
                     int passive=0,active=0,blocks=0,echo=0,steals=0,chains=0;
+                    int casts=0,broken=0,healed=0,alive0=0,alive1=0;
                     for(int seed=0;seed<seeds;seed++)
                     for(int play=0;play<2;play++)
                     {
@@ -292,23 +342,17 @@ namespace GreedChamber
                         e.StartGift(1);e.GiveBonusGift(1);e.GiveRelic(1);
                         var hits=charts[seed];
                         for(int i=0;hits[i].time<120 && e.Hp>0;i++)
-                        {
-                            var h=hits[i];
-                            e.Resolve(h.result,h.tier,false,h.gate,h.delta);
-                            var next=hits[i+1];
-                            if(play==0 || h.result==Result.Miss || h.time+.635f>=120 ||
-                                next.gate.SecondStrike || next.time-h.time-(next.gate.Center-next.gate.Start)<=.755f)continue;
-                            int pick=e.CanPlay(0)?0:e.CanPlay(1) && (!e.CanPlay(2) || e.EchoPoints==0)?1:2;
-                            if(e.CanPlay(pick) && !e.UseArt(pick))throw new Exception("missed action");
-                        }
-                        if(play==0)passive+=e.Score;
+                            PlayGate(e,hits,i,false,play==1);
+                        if(play==0){passive+=e.Score;if(e.Hp>0)alive0++;}
                         else
                         {
+                            if(e.Hp>0)alive1++;
+                            casts+=e.Casts;broken+=e.Shatters;healed+=e.HitsRecovered;
                             active+=e.Score;blocks+=e.Blocks;echo+=e.EchoTotal;
                             steals+=e.Raids;chains+=e.Chains;
                         }
                     }
-                    data.WriteLine($"{mode},{risk},{a},{b},{c},{passive},{active},{blocks},{echo},{steals},{chains}");
+                    data.WriteLine($"{mode},{risk},{a},{b},{c},{passive},{active},{blocks},{echo},{steals},{chains},{casts},{broken},{healed},{alive0},{alive1}");
                 }
             }
             File.WriteAllText(Path.Combine(folder,"seeds.txt"),seeds.ToString());

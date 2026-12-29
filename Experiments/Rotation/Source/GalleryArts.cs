@@ -74,6 +74,21 @@ namespace GreedChamber
 
         void FireWake(Vector3 foot,float age)
         {
+            // A line of coals winds up first. The flame itself erupts on
+            // the delayed downstroke, a beat after the attack gesture.
+            if(age<0)
+            {
+                float charge=Mathf.SmoothStep(0,1,1+age/Trial.Beat);
+                for(int s=-1;s<=1;s+=2)
+                for(int i=0;i<5;i++)
+                {
+                    var p=foot+new Vector3(s*(.70f+.08f*i),.014f,i*.32f);
+                    var coal=p+new Vector3(s*.069f,.072f+.22f*charge,-.085f);
+                    Quill(p,coal,.094f,Hot,Flame);
+                    Diamond(coal+Vector3.up*(.06f+.16f*charge),.027f,.055f,Ember);
+                }
+                return;
+            }
             // Kindle the near jets first. The wave moves up the avenue even
             // when the player continues running past the cast position.
             for(int s=-1;s<=1;s+=2)

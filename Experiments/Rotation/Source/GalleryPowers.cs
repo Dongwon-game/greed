@@ -144,7 +144,7 @@ namespace GreedChamber
             float dash=DashTravel*2;
             if(dash>0)FalconRush(body,dash);
             if(powerNow-burstAt<.58f)Sunburst(floor,powerNow-burstAt);
-            if(powerNow>=flameAt && powerNow-flameAt<.63f)FireWake(floor,powerNow-flameAt);
+            if(powerNow-flameAt<.63f)FireWake(floor,powerNow-flameAt);
             if(ward || powerNow-guardAt<.46f)LotusWard(body,powerNow-guardAt);
             if(powerNow-counterAt<.57f)Riposte(floor,powerNow-counterAt);
             if(powerNow-echoAt<.56f || primed)EchoTrace(body,powerNow-echoAt);

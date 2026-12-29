@@ -17,6 +17,16 @@ namespace GreedChamber
                    SeasonRules.PeriodAt(epoch.AddDays(14))==1 &&
                    SeasonRules.PeriodAt(epoch.AddDays(28))==2,"KST rollover");
             var rules=new SeasonRules(0);
+            var four=Directory.CreateDirectory(Path.Combine(folder,"version-four")).FullName;
+            var previousSave=new VersionFour { normalBest=420, subtle=false };
+            previousSave.slots[0]=new Pack {starter=2,uses=2,gifts=new[]{14,5,13}};
+            var previousFile=Path.Combine(four,"greed-chamber-v1.json");
+            var encoded=previousSave.Encode();
+            File.WriteAllText(previousFile,encoded);
+            var imported=new ChamberSave(four,()=>rules);
+            Assert(imported.Uses(0)==2 && imported.NormalBest==420 && !imported.Subtle &&
+                File.ReadAllText(previousFile)==encoded && imported.SetSubtle(true) &&
+                new ChamberSave(four,()=>rules).PreviewGift(0,2)==13,"v4 slot to v5");
             var ids=new[]{4,5,20};
             var dir=Directory.CreateDirectory(Path.Combine(folder,"version-three")).FullName;
             // Seal from 0accf6's synthetic cross-process fixture, before storing the pending pack.

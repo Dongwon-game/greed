@@ -112,14 +112,6 @@ namespace GreedChamber
             }
         }
 
-        // Keep judgement feedback, errors and the gesture itself visible.
-        // A score delta would reveal the numerical winner of the comparison.
-        string WorkshopFeedback()
-        {
-            if(run.LastEffect=="" || !flash.Contains(run.LastEffect))return flash;
-            return flash.Split('+')[0].TrimEnd();
-        }
-
         float WorkshopWidth=>Mathf.Min(1090,Width-72);
         float WorkshopX=>(Width-WorkshopWidth)/2;
         float WorkshopY=>H/2-325;
@@ -213,7 +205,7 @@ namespace GreedChamber
             }
             Text(new Rect(split,y+469,RightSpan,25),"옆은 반대로 회피   ·   점프와 숙이기는 ↑ 또는 ↓",16,cream);
             Text(new Rect(split,y+496,RightSpan,25),"회피 키를 꾹 누르거나 한 박 뒤 표시된 키를 눌러요",16,gold);
-            Text(new Rect(split,y+523,RightSpan,25),"발동 방법이 같은 기프트는 함께 작동해요",15,dim);
+            Text(new Rect(split,y+523,RightSpan,25),"장전되면 충돌 한 박 전에 파괴 화살표를 눌러요",15,dim);
             Rect back=WorkshopButton(9);
             Text(back,swap?"교체 취소   ·   ESC":"입구로 돌아가기   ·   ESC",18,WorkshopPlate(back,focused==9,false,true,dim),true);
             Rect play=WorkshopButton(0);

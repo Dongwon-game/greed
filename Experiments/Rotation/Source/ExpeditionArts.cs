@@ -37,8 +37,8 @@ namespace GreedChamber
             (RepeatTap,"물결","박자가 바뀌면 잔상 두 번"),
             (Hold,"예지","중앙 뒤 세 함정까지 예고"),
             (Cross,"반향","다음 기술을 한 번 더 증폭"),
-            (RepeatTap,"엇박","엇박 뒤 장전과 다음 기술 증폭"),
-            (RepeatTap,"불꽃","한 박 뒤 화염 · 공격에 추가타")
+            (RepeatTap,"엇박","엇박 증폭 · 사격 후 한 발 재장전"),
+            (RepeatTap,"불꽃","연타 첫 함정 사격 시 둘 다 파괴")
         };
         static readonly string[] Inputs={"꾹","같은 키","옆 키"};
         public static string SkillHint(int id)=>(uint)id<GiftCount?Inputs[Skills[id].gesture]+" · "+Skills[id].hint:"";
@@ -82,6 +82,8 @@ namespace GreedChamber
         public bool Marked=>bullet!=0;
         public bool CounterReady {get;private set;}
         public int BrokenByHand {get;private set;}
+        public int FireChains {get;private set;}
+        public bool FirePending {get;private set;}
         public int SkillSerial {get;private set;}
         public string ActionName {get;private set;}="";
         public bool Offers(int hand)=>(uint)hand<3 && ((actions&(1<<hand))!=0 || hand==Hold && Stake>0);
@@ -126,7 +128,7 @@ namespace GreedChamber
             if(Vision>0)Vision--;
             if(!EchoArmed)return;
             echoes--;
-            EchoPoints=18+Math.Min(36,GiftBonus)+(LinkFired?16:0);
+            EchoPoints=18;
             EchoTotal+=EchoPoints;
             Signal(echoSource,PowerFX.Echo,"잔상 회피");
         }
@@ -155,7 +157,7 @@ namespace GreedChamber
 
         // Gate packets are consumed once. A shatter never calls Resolve, never
         // fabricates a perfect, and cannot itself feed another attack or link.
-        public bool BreakDevice(Gate gate,bool shot)
+        public bool BreakDevice(Gate gate,bool shot,bool pairedTarget=false)
         {
             if(!Marked || gate.SecondStrike || shot==CounterReady || Settled || Hp==0)return false;
             int id=bullet-1;
@@ -167,9 +169,31 @@ namespace GreedChamber
             if(shot)
             {
                 BrokenByHand++;
-                if(Owns(23))Join(23,PowerFX.Flame);
-                Pay(90);
+                if(Owns(23))
+                {
+                    Join(23,PowerFX.Flame);
+                    FirePending=pairedTarget;
+                }
+                // A single deliberate shot replaces a dodge, including its
+                // forgone combo/loot income. Never pay a second time on fire.
+                if(Owns(22) && boost>0)
+                {
+                    Join(22,PowerFX.Pulse);
+                    boost=0;
+                    bullet=23;
+                    ActionName+=" 재장전";
+                }
+                Pay((infinite?123+2*Risk:172+6*Risk)+(FirePending?(infinite?109:147):0));
             }
+            return true;
+        }
+
+        public bool FinishFire(Gate gate)
+        {
+            if(!FirePending || !gate.SecondStrike || Settled || Hp==0)return false;
+            FirePending=false;
+            FireChains++;
+            Shatters++;
             return true;
         }
 

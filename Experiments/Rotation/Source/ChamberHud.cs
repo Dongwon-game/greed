@@ -315,7 +315,9 @@ namespace GreedChamber
                 int original=replacement?save.PreviewGift(slot,j):gift;
                 string change=original==gift?"":Expedition.GiftName(original)+" → ";
                 Text(new Rect(x+32,line,w-47,26),change+Expedition.GiftName(gift)+"    /    "+ChamberAudio.OfferSound(gift),18,accent);
-                Text(new Rect(x+32,line+26,w-47,25),Expedition.GiftFamily(gift)+"   ·   "+Expedition.GiftEffect(gift),15,cream);
+                bool showSkill=page==Page.Prep || endless && page==Page.Pause;
+                Text(new Rect(x+32,line+26,w-47,25),showSkill?Expedition.SkillHint(gift):
+                    Expedition.GiftFamily(gift)+"   ·   "+Expedition.GiftEffect(gift),15,cream);
             }
         }
 
@@ -498,7 +500,7 @@ namespace GreedChamber
                 Rect feedback=new Rect(m-205,H-47,410,40);
                 Plate(feedback,ink);
                 bool loss=DamageNotice && flash==DamageReason;
-                string message=loss?$"{DamageReason}    ·    체력 −{damageLost}":workshop?WorkshopFeedback():flash;
+                string message=loss?$"{DamageReason}    ·    체력 −{damageLost}":flash;
                 Text(feedback,message,loss?20:18,loss?coral:run.LastGold>20&&clock-burstAt<.88f?gold:cream,true);
                 if(!workshop && !loss && run.GiftBonus>0 && flash.Contains(run.LastEffect))
                 {
@@ -512,6 +514,7 @@ namespace GreedChamber
             if(next>=chart.Gates.Length)return;
             var g=chart.Gates[next];
             bool paired=chart.Leads(next);
+            if(run.FirePending && g.SecondStrike)return;
             if(Local<g.Start-(g.SecondStrike?.60f:.35f))return;
             float d=g.Center-Local;
             var c=d>g.Pattern.GoodWindowSeconds?gold:Mathf.Abs(d)<=g.Pattern.SuccessWindowSeconds?mint:cream;
@@ -543,7 +546,8 @@ namespace GreedChamber
             {
                 Rect link=new Rect(m-88,168,176,32);
                 Plate(link,ink);
-                string reply=paired?(chart.Gates[next+1].Answer==Key.Left?"다음  ←":"다음  →"):"연속 회피";
+                string reply=paired?(run.Owns(23)&&run.Marked&&!run.CounterReady&&Local<=g.Warning+ArtWindow?
+                    "불꽃 사격":chart.Gates[next+1].Answer==Key.Left?"다음  ←":"다음  →"):"연속 회피";
                 Text(link,(paired?"1 / 2    ":"2 / 2    ")+reply,16,paired?cream:coral,true);
             }
         }

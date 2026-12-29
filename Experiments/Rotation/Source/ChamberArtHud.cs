@@ -50,7 +50,7 @@ namespace GreedChamber
                     Gate g=chart.Gates[next+j];
                     glimpse+="    "+(Expedition.Offbeat(g)?"엇":"")+Arrow(g.Answer);
                 }
-                Rect r=new Rect(Width-252,141,230,39);
+                Rect r=new Rect(Width-252,Heist?236:141,230,39);
                 Plate(r,ink);Text(r,glimpse,17,mint,true);
             }
             string meter=run.Barrier?"방패":run.Beads>0?"방패 ½":"";
@@ -83,7 +83,7 @@ namespace GreedChamber
 
         void ArtTips(float y)
         {
-            if(demo || run.Gifts[0]<0)return;
+            if(demo || endless || run.Gifts[0]<0)return;
             float w=Mathf.Min(418,Width-554),x=Width-w-19,top=y+98;
             Plate(new Rect(x,top,w,194),ink);
             void L(int i,string v,Color c)=>Text(new Rect(x+18,top+7+34*i,w-36,35),v,16,c);

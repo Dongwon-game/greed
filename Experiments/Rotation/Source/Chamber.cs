@@ -283,7 +283,7 @@ namespace GreedChamber
             if(next<chart.Gates.Length)
             {
                 var g=chart.Gates[next];
-                bool counter=run.CounterReady && !g.SecondStrike;
+                bool counter=run.CounterReady && !g.SecondStrike || run.FirePending && g.SecondStrike;
                 if(!counter && warned!=next && Local>=g.Warning-.38f)
                 {
                     warned=next;
@@ -314,9 +314,8 @@ namespace GreedChamber
             if(Heist)
             {
                 int chapter=Mathf.Min(3,(int)(g.Center/12));
-                if(run.Parried) { /* a block is neither a hit nor a successful dodge */ }
-                else if(r==Result.Miss)run.ChapterMisses[chapter]++;
-                else run.ChapterHits[chapter]++;
+                if(r!=Result.Miss)run.ChapterHits[chapter]++;
+                else if(!run.Parried)run.ChapterMisses[chapter]++;
                 run.ChapterPoints[chapter]+=run.LastAward;
                 if(run.LastGold>0)
                 {
@@ -345,6 +344,7 @@ namespace GreedChamber
                 sound.Solo(run.LeadGift);
             }
             string note=r!=Result.Miss?run.LastEffect:key==Key.None?"놓침":key!=g.Answer?"방향 실수":Local<g.Center?"너무 일러요":"너무 늦어요";
+            if(workshop && r!=Result.Miss)note=r==Result.Success?"정확":"Good";
             if(r==Result.Miss && run.ShieldedHit)note+="   ·   모래 방패로 체력 보호";
             if(run.SeasonBonus>0)note+="   ·   맥박 +"+run.SeasonBonus+" 포함";
             if(r==Result.Miss && run.Hp<hpBefore)RecordImpact(g,note,hpBefore-run.Hp);
