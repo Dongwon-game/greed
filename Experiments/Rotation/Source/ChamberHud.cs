@@ -29,7 +29,7 @@ namespace GreedChamber
             }
         }
         Rect PauseRect=>new Rect(Width-144,21,122,46);
-        Rect Button(int i)=>new Rect(54,H/2-72+i*65,414,55);
+        Rect Button(int i)=>page==Page.Home?new Rect(54,H/2-72+i*55,414,48):new Rect(54,H/2-72+i*65,414,55);
         Rect ExitRect=>new Rect(54,H/2+209,414,48);
         float ForkSpacing=>Mathf.Min(Width*.28f,342);
         Key ForkTouch(Vector2 point)
@@ -43,7 +43,7 @@ namespace GreedChamber
         {
             Vector2 p=CursorPoint;
             foreach(int i in MenuRows)
-                if((i==9?ExitRect:Button(i)).Contains(p)){SelectRow(i);return;}
+                if((InWorkshopMenu?WorkshopButton(i):i==9?ExitRect:Button(i)).Contains(p)){SelectRow(i);return;}
         }
 
         void InitHud()
@@ -126,6 +126,7 @@ namespace GreedChamber
         void Menu()
         {
             focused=FocusedRow;
+            if(InWorkshopMenu){WorkshopMenu();return;}
             Box(new Rect(0,0,Width,H),new Color(.06f,.02f,.11f,page==Page.Home?.07f:.20f));
             Box(new Rect(0,0,516,H),ink);
             Box(new Rect(513,0,3,H),gold);
@@ -139,8 +140,9 @@ namespace GreedChamber
                     detail="황금을 지킬까, 칼날을 뚫고 두 배로 챙길까?\n일반 최고   "+save.NormalBest.ToString("N0")+"     /     무한 최고   "+save.Best.ToString("N0");
                     Row(0,save.Pending?"탈출한 조합 저장하기":"일반 런    /    60초",gold);
                     Row(1,HasSlot?"무한 도전    /    저장 조합":"무한 도전    ·    조합 저장 후 열림",mint);
-                    Row(2,"지형 체험    /    24초",cream);
-                    Row(3,"벽면 전환    /    "+(save.Subtle?"켜짐":"꺼짐")+"     ·     변경",dim);
+                    Row(2,"기프트 비교    /    24종 자유 조합",coral);
+                    Row(3,"지형 체험    /    24초",cream);
+                    Row(4,"벽면 전환    /    "+(save.Subtle?"켜짐":"꺼짐")+"     ·     변경",dim);
                     if(FirstSteps)FirstStepsPanel(y);
                     back="게임 종료   ·   ESC";
                     break;
@@ -177,13 +179,23 @@ namespace GreedChamber
                     break;
                 case Page.Pause:
                     title="잠시 멈춤";
-                    detail=run.BuildName+"\n"+Expedition.StarterName(run.Starter)+"   /   "+Expedition.RelicName(run.Relic);
+                    detail=workshop?WorkshopSummary:run.BuildName+"\n"+Expedition.StarterName(run.Starter)+"   /   "+Expedition.RelicName(run.Relic);
                     Row(0,"계속 달리기",gold);
-                    Row(1,endless?(clock==0?"도전 포기   ·   1회 사용됨":"기록 정산"):"입구로 돌아가기",cream);
+                    Row(1,workshop?"멈추고 기프트 바꾸기":endless?(clock==0?"도전 포기   ·   1회 사용됨":"기록 정산"):"입구로 돌아가기",cream);
                     Row(2,"게임 종료",dim);
                     back="계속 달리기   ·   ESC";
                     break;
                 case Page.Result:
+                    if(workshop)
+                    {
+                        title=passed?"비교 주행 완료":"비교 주행 종료";
+                        detail=WorkshopSummary;
+                        Row(0,"같은 조합으로 다시 달리기",gold);
+                        Row(1,"기프트 바꾸기",mint);
+                        Text(Button(2),"기록과 도전권은 그대로예요",17,dim);
+                        back="입구로 돌아가기   ·   ESC";
+                        break;
+                    }
                     title=demo?"지형 체험 완료":endless?(retired?"무한 도전 종료":"무한 기록"):passed?"공명핵 탈출 성공":run.RecoveredCore?"회수 후 탈출 실패":"공명핵 회수 전 실패";
                     detail=$"{run.Score:N0}점   ·   {clock:F1}초   ·   최고 {run.BestCombo}콤보\n정확 {run.Exact}    Good {run.Good}    실수 {run.Miss}    위험 {run.Risk}";
                     if(LastBlow)
@@ -240,13 +252,14 @@ namespace GreedChamber
             }
             Text(new Rect(52,y-270,456,82),title,46,cream);
             Text(new Rect(54,y-183,451,90),detail,19,dim);
-            if(page==Page.Prep || page==Page.Pause || page==Page.Details)Ensemble(y);
-            if(page==Page.Result && !writeFailed)ArtPanel(y);
-            if(page==Page.Pause)ArtTips(y);
-            if(page==Page.Prep || !demo && (page==Page.Pause || page==Page.Details || page==Page.Result))
+            if(workshop)WorkshopRecap();
+            else if(page==Page.Prep || page==Page.Pause || page==Page.Details)Ensemble(y);
+            if(!workshop && page==Page.Result && !writeFailed)ArtPanel(y);
+            if(!workshop && page==Page.Pause)ArtTips(y);
+            if(!workshop && (page==Page.Prep || !demo && (page==Page.Pause || page==Page.Details || page==Page.Result)))
                 LinkPanel(y);
             if(page==Page.Home && !FirstSteps || page==Page.Slots || page==Page.Prep ||
-                (endless && (page==Page.Pause || page==Page.Details || page==Page.Result && !writeFailed)))
+                (endless && !workshop && (page==Page.Pause || page==Page.Details || page==Page.Result && !writeFailed)))
                 SeasonPanel(y);
             Row(9,back,dim);
             Text(new Rect(54,y+268,455,42),save.Error,15,coral);
@@ -330,6 +343,7 @@ namespace GreedChamber
 
         string RoomName()
         {
+            if(workshop)return "비교 주행   ·   "+WorkshopName;
             if(demo)return clock<12?"바닥":save.Subtle?"왼벽":"평지";
             if(endless)return $"무한 {(int)(clock/12)+1}  ·  {Course.Name(Course.RiskHall(run.Risk))}";
             if(Fork)return $"갈림길   {forks+1} / 3";
@@ -373,7 +387,7 @@ namespace GreedChamber
             string sign=picked==0?"정박  ·  황금 확보":
                 picked==1?"엇박  ·  점프와 숙이기":$"연속 공격 {Course.RoutePairs(forks,2)}세트";
             int gift=run.OfferedGift(forks,picked);
-            sign=sign+"   /   회피 후 "+techniques[picked]+"   ·   "+ChamberAudio.OfferSound(gift);
+            sign=sign+"   /   "+Expedition.SkillHint(gift)+"   ·   "+ChamberAudio.OfferSound(gift);
             Rect banner=new Rect(m-318,top-43,636,35);
             Plate(banner,ink);
             string lead=forks==0?(chosen==picked?"진행   "+routes[picked]:"이동 중   "+routes[picked]+" → "+routes[chosen]):
@@ -387,12 +401,13 @@ namespace GreedChamber
                 bool selected=i==picked;
                 Color primary=selected?ink:colors[i], normal=selected?ink:cream;
                 Plate(r,selected?colors[i]:ink);
-                string risk=SkillOffer(i);
+                int offer=run.OfferedGift(forks,i);
+                string risk=Expedition.GiftName(offer);
                 Text(new Rect(r.x+15,top+4,104,30),$"{keys[i]}   {routes[i]}",17,primary);
                 Text(new Rect(r.x+102,top+4,132,30),risk,15,primary,true);
                 string reward=i==0?$"{run.Gold:N0}점 확보":$"황금 +{Expedition.Loot(i)}";
                 Text(new Rect(r.x,top+32,r.width,32),$"위험 +{i}   ·   함정 {Course.NextRoom(forks,i)}   /   {reward}",16,normal,true);
-                Text(new Rect(r.x+9,top+64,r.width-18,27),run.Preview(forks,i),16,primary,true);
+                Text(new Rect(r.x+9,top+64,r.width-18,27),Expedition.SkillHint(offer),15,primary,true);
                 if(forks==1)Text(new Rect(r.x,top+90,r.width,26),Expedition.RelicName(i),15,normal,true);
                 if(selected)Box(new Rect(r.x+16,r.yMax-5,(r.width-16)*(Crossing-clock)/(Trial.Commit-Trial.ForkOpen),5),cream);
             }
@@ -429,7 +444,7 @@ namespace GreedChamber
         {
             float m=Width/2;
             Plate(new Rect(21,20,230,93),ink);
-            Text(new Rect(37,23,212,39),$"{run.Score:N0}   ·   {run.Combo} 콤보",21,cream);
+            Text(new Rect(37,23,212,39),workshop?$"남은 시간   {Mathf.CeilToInt(WorkshopSeconds-clock)}초":$"{run.Score:N0}   ·   {run.Combo} 콤보",21,cream);
             float damage=DamageNotice?1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.15f,.60f,ImpactAge)):0;
             Text(new Rect(37,61,211,35),$"체력 {run.Hp}/{run.MaxHp}     위험 {run.Risk}/6",18,Color.Lerp(gold,coral,damage));
             float unit=201f/run.MaxHp;
@@ -483,16 +498,16 @@ namespace GreedChamber
                 Rect feedback=new Rect(m-205,H-47,410,40);
                 Plate(feedback,ink);
                 bool loss=DamageNotice && flash==DamageReason;
-                string message=loss?$"{DamageReason}    ·    체력 −{damageLost}":flash;
+                string message=loss?$"{DamageReason}    ·    체력 −{damageLost}":workshop?WorkshopFeedback():flash;
                 Text(feedback,message,loss?20:18,loss?coral:run.LastGold>20&&clock-burstAt<.88f?gold:cream,true);
-                if(!loss && run.GiftBonus>0 && flash.Contains(run.LastEffect))
+                if(!workshop && !loss && run.GiftBonus>0 && flash.Contains(run.LastEffect))
                 {
                     Rect bonus=new Rect(21,172,230,38);
                     Plate(bonus,ink);
                     Text(bonus,$"{run.Trigger}   +{run.GiftBonus}점 포함",16,mint,true);
                 }
             }
-            if(!demo && run.Style!=Expedition.Link.None)LinkMeter();
+            if(!demo && !workshop && run.Style!=Expedition.Link.None)LinkMeter();
             if(!demo)ActionHud();
             if(next>=chart.Gates.Length)return;
             var g=chart.Gates[next];
@@ -510,14 +525,19 @@ namespace GreedChamber
             Box(new Rect(m-2,149,4,11),cream);
             Box(new Rect(m-span-6,149,6,11),c);
             Box(new Rect(m+span,149,6,11),c);
-            if(!artOpen && SpaceForArt(next) && Local<g.Center)
+            if(run.Marked && !g.SecondStrike && (run.CounterReady || Local<=g.Warning+ArtWindow))
+            {
+                Rect shot=new Rect(m-190,paired?205:166,380,37);
+                Plate(shot,ink);
+                string aim=Arrow(Grab(g.Answer,g.Side));
+                Text(shot,run.CounterReady?"방패 반격   ·   자동 파괴":
+                    (Local<g.Warning-ArtWindow?"한 박 먼저   ":"지금   ")+aim+"   파괴    /    기다리면 일반 회피",17,gold,true);
+            }
+            else if(!artOpen && SpaceForArt(next) && Local<g.Center)
             {
                 Rect tip=new Rect(m-177,paired||g.SecondStrike?205:166,354,34);
-                string ward=run.ShieldAvailable?"   꾹 방패":"";
-                string echo=run.Level(1)>0?"    "+Arrow(g.Answer)+" 메아리":"";
-                string raid=run.Level(2)>0?"    "+Arrow(Grab(g.Answer,g.Side))+" 약탈":"";
                 Plate(tip,ink);
-                Text(tip,"회피 후"+ward+echo+raid,15,dim,true);
+                Text(tip,"회피 후   "+Hands(g.Answer,Grab(g.Answer,g.Side),true),15,dim,true);
             }
             if(paired || g.SecondStrike)
             {

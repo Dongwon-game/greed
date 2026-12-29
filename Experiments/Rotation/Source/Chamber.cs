@@ -9,7 +9,7 @@ namespace GreedChamber
 {
     internal sealed partial class Chamber : MonoBehaviour
     {
-        enum Page { Home, Gift, Slots, Prep, Play, Pause, Result, Details, Save, Replace, Discard }
+        enum Page { Home, Gift, Slots, Prep, Play, Pause, Result, Details, Save, Replace, Discard, Workshop, Swap }
         Page page;
         Judge judge;
         Gallery hall;
@@ -82,6 +82,7 @@ namespace GreedChamber
         void Home()
         {
             sound.Stop();
+            workshop=false;
             page=Page.Home;
             run=new Expedition(1);
             ResetArts();
@@ -100,7 +101,7 @@ namespace GreedChamber
 
         void LoadChart(int first)
         {
-            chart=new Course(judge.Sources,seed,run,endless,save.Subtle,first,demo);
+            chart=new Course(judge.Sources,seed,workshop?WorkshopRoad:run,endless,save.Subtle,first,demo);
             hall.DistanceOffset=chart.Origin*Trial.Speed;
             hall.Reset(chart);
             next=0;
@@ -124,6 +125,12 @@ namespace GreedChamber
             var candidate=!infinite ? new Expedition(roll,lesson?9:6) :
                 page==Page.Result ? save.Retry(slot,roll) : save.Take(plan,alternative,roll,extra,pick);
             if(candidate==null)return;
+            Launch(candidate,roll,infinite,pick,lesson,false);
+        }
+
+        void Launch(Expedition candidate,int roll,bool infinite,int pick,bool lesson,bool comparing)
+        {
+            workshop=comparing;
             seed=roll;run=candidate;
             ResetArts();
             linkAt=-10;
@@ -156,6 +163,7 @@ namespace GreedChamber
             ResetArts();
             hall.HideImpact();
             menuLock=.25f;
+            if(workshop)return;
             if(endless)
             {
                 retired=run.Hp>0;
@@ -200,6 +208,7 @@ namespace GreedChamber
                 else if(click)Click();
                 else if(Input.GetKeyDown(KeyCode.Tab))
                     MoveFocus(Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)?-1:1);
+                else if(key!=Key.None && InWorkshopMenu)WorkshopArrow(key);
                 else if(key!=Key.None && DirectChoices)ShortCut(key);
                 else if(key==Key.Center)MoveFocus(Input.GetKeyDown(KeyCode.UpArrow)||Input.GetKeyDown(KeyCode.W)?-1:1);
                 if(before!=page)menuLock=Mathf.Max(menuLock,.18f);
@@ -237,6 +246,7 @@ namespace GreedChamber
             // coordinate system before advancing. Keep a whole passage behind us.
             while(next<chart.Gates.Length && Local>chart.Gates[next].Deadline)
             {
+                if(FireAtDevice(chart.Gates[next],Key.None))continue;
                 Resolve(chart.Gates[next],Key.None);
                 if(!Playing)return;
             }
@@ -246,7 +256,7 @@ namespace GreedChamber
             {
                 chosen=LaneChoice;
                 run.Choose(forks,chosen);
-                string note=run.LastEffect+"   ·   "+(chosen==0 ? run.AtFork[forks]+"점 확보" : "황금 +"+run.AtFork[forks]);
+                string note=Expedition.GiftName(run.Gifts[forks])+"   /   "+Expedition.SkillHint(run.Gifts[forks]);
                 if(forks==1)run.GiveRelic(chosen);
                 sound.Choice(run.Gifts[forks]);
                 forks++;
@@ -273,16 +283,21 @@ namespace GreedChamber
             if(next<chart.Gates.Length)
             {
                 var g=chart.Gates[next];
-                if(warned!=next && Local>=g.Warning-.38f)
+                bool counter=run.CounterReady && !g.SecondStrike;
+                if(!counter && warned!=next && Local>=g.Warning-.38f)
                 {
                     warned=next;
                     sound.Warn(g.Answer,g.Center-Local,Expedition.Offbeat(g));
                 }
-                if(key!=Key.None && Local>=g.Start) Resolve(g,key);
-                else if(key!=Key.None) Animate(key,Local>=g.Start-.55f?g.Pattern.AvoidanceType:Move.None,false);
+                if(!FireAtDevice(g,key) && key!=Key.None && !counter)
+                {
+                    if(Local>=g.Start) Resolve(g,key);
+                    else Animate(key,Local>=g.Start-.55f?g.Pattern.AvoidanceType:Move.None,false);
+                }
             }
             else if(key!=Key.None)Animate(key,Move.None,false);
-            if(!endless && clock>=(demo?24:Trial.Duration))Finish(demo||run.RecoveredCore);
+            if(workshop && clock>=WorkshopSeconds)Finish(true);
+            else if(!endless && clock>=(demo?24:Trial.Duration))Finish(demo||run.RecoveredCore);
         }
 
         void Resolve(Gate g,Key key)
@@ -293,11 +308,14 @@ namespace GreedChamber
             if(doubleDodge)volleysCleared++;
             firstEvaded=chart.Leads(next) && r!=Result.Miss;
             int hpBefore=run.Hp;
+            int serial=run.SkillSerial;
             run.Resolve(r,chart.Difficulty[next],Heist,g,Local-g.Center);
+            if(run.SkillSerial!=serial)ShowPower(key);
             if(Heist)
             {
                 int chapter=Mathf.Min(3,(int)(g.Center/12));
-                if(r==Result.Miss)run.ChapterMisses[chapter]++;
+                if(run.Parried) { /* a block is neither a hit nor a successful dodge */ }
+                else if(r==Result.Miss)run.ChapterMisses[chapter]++;
                 else run.ChapterHits[chapter]++;
                 run.ChapterPoints[chapter]+=run.LastAward;
                 if(run.LastGold>0)
@@ -310,14 +328,14 @@ namespace GreedChamber
             artOpen=false;
             if(run.Parried)
             {
-                ArtFlash(0,"방패로 막음   ·   체력 보전");
+                ArtFlash(0,run.CounterReady?"막아냈어요   ·   다음 함정 자동 반격":"방패로 막음   ·   체력 보전");
                 ResetImpact();
                 Animate(key,g.Pattern.AvoidanceType,false);
                 sound.Resonance();
                 return;
             }
             if(r!=Result.Miss)OpenArt(g,key);
-            if(run.EchoPoints>0)ArtFlash(1,"메아리   +"+run.EchoPoints+"점");
+            if(run.EchoPoints>0)ArtFlash(1,workshop?"잔상 회피":"잔상 회피   +"+run.EchoPoints+"점");
             sound.Judge(r);
             if(run.LinkFired)
             {
@@ -358,14 +376,16 @@ namespace GreedChamber
             if(Fork)hall.Preview(forks+1,LaneChoice,clock);
             hall.SetPressure(run.Risk,run.RecoveredCore);
             float t=Mathf.Clamp01((clock-moveAt)/.65f);
+            hall.Power(run,clock,clock-powerAt,stealSide,next);
             hall.Draw(Local,true,t>=1?Move.None:pose,t,direction,t<1&&missed,lane,Recoil(),ReadCondition());
             DrawImpact();
             DrawTreasure(approach?mark:-1);
             hall.Song(linkStyle,clock-linkAt);
-            hall.DrawArts(clock,lane,run.Barrier,run.EchoArmed,artFlashKind,clock-artAt,stealSide);
         }
         void Back()
         {
+            if(page==Page.Swap){page=Page.Workshop;return;}
+            if(workshop && page==Page.Result){Home();return;}
             switch(page)
             {
                 case Page.Home:Application.Quit();break;
@@ -396,13 +416,15 @@ namespace GreedChamber
         void Choose(int i)
         {
             if(i==9){Back();return;}
+            if(InWorkshopMenu || workshop){WorkshopChoice(i);return;}
             switch(page)
             {
                 case Page.Home:
                     if(i==0)page=save.Pending?Page.Save:Page.Gift;
                     if(i==1&&HasSlot)page=Page.Slots;
-                    if(i==2)Begin(false,0,true);
-                    if(i==3)save.SetSubtle(!save.Subtle);
+                    if(i==2)page=Page.Workshop;
+                    if(i==3)Begin(false,0,true);
+                    if(i==4)save.SetSubtle(!save.Subtle);
                     break;
                 case Page.Gift: Begin(false,i);break;
                 case Page.Slots: if(save.Uses(i)>0)Prepare(i);break;

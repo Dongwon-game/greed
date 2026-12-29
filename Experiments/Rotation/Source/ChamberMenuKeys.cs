@@ -7,7 +7,8 @@ namespace GreedChamber
 {
     internal sealed partial class Chamber
     {
-        static readonly int[] MenuRows={0,1,2,3,9};
+        static readonly int[] OrdinaryRows={0,1,2,3,4,9};
+        int[] MenuRows=>InWorkshopMenu?WorkshopRows:OrdinaryRows;
         int rememberedRow=-1, focused;
         Page rememberedPage;
         bool DirectChoices=>page==Page.Gift || page==Page.Slots || page==Page.Save || page==Page.Prep;
@@ -22,6 +23,9 @@ namespace GreedChamber
         bool RowEnabled(int i)
         {
             if(i==9)return true;
+            if(InWorkshopMenu)return WorkshopEnabled(i);
+            if(workshop && page==Page.Result)return i==0 || i==1;
+            if(i==4)return page==Page.Home;
             if((uint)i>=4)return false;
             switch(page)
             {
@@ -43,6 +47,7 @@ namespace GreedChamber
             get
             {
                 if(page==rememberedPage && RowEnabled(rememberedRow))return rememberedRow;
+                if(page==Page.Swap)return SwapRow(workshopGifts[swapSlot]);
                 // A repeated Enter must never replace or throw away a combination.
                 if(page==Page.Replace || page==Page.Discard)return 9;
                 if(page==Page.Save)
@@ -66,6 +71,8 @@ namespace GreedChamber
             Choose(i);
             rememberedPage=page;
             rememberedRow=previous==page?i:-1;
+            if(previous==Page.Workshop && page==Page.Workshop)rememberedRow=0;
+            if(previous==Page.Swap && page==Page.Workshop && i==9)rememberedRow=1+swapSlot;
         }
         void ShortCut(Key key)
         {

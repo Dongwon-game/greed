@@ -673,6 +673,7 @@ namespace GreedChamber
             HideUnused(joins,seamCount);
             PrepareTerrace();
             PrepareMachines();
+            RestoreBreaks();
             if(!strikeLine)strikeLine=StrikeLine();
             for(int n=0;n<gates.Length;n++)
             {
@@ -683,6 +684,7 @@ namespace GreedChamber
                 if(!traps[(int)hall,i])traps[(int)hall,i]=Weapon(hall,g.Side);
                 float angle=90f*i;
                 Place(strikes,n,strikeLine,Vector3.forward*(g.Center*Trial.Speed));
+                if(broken[n])strikes[n].gameObject.SetActive(false);
                 var p=At((g.Center+ContactDelay)*Trial.Speed);
                 Place(sockets,n,bases[i],p,angle);
                 Place(hazards,n,traps[(int)hall,i],p+Quaternion.Euler(0,0,angle)*Vector3.down*R,angle);
@@ -709,7 +711,7 @@ namespace GreedChamber
                 // Show the second weapon in its socket while the first is active.
                 // The second attack itself only extends after the first deadline.
                 float contact=to+ContactDelay;
-                bool visible=to<=(g.SecondStrike?2.10f:g.Pattern.CoreSeconds+.55f) && contact>=-.18f;
+                bool visible=!broken[i] && to<=(g.SecondStrike?2.10f:g.Pattern.CoreSeconds+.55f) && contact>=-.18f;
                 var hazard=hazards[i];
                 if (hazard.gameObject.activeSelf!=visible)hazard.gameObject.SetActive(visible);
                 if(!visible)
@@ -735,10 +737,16 @@ namespace GreedChamber
             }
             if (running)
             {
-                runner.RunPose(new Vector3(lane*LaneWidth,0,Distance),Distance+DistanceOffset,
+                // Pace the extra step by actual foot travel. The clock, contact
+                // marks, horizon and camera stay on the chart during the lunge.
+                float lead=DashTravel;
+                recoil.x+=lead*39;
+                runner.RunPose(new Vector3(lane*LaneWidth,0,Distance+lead),Distance+DistanceOffset+lead,
                     response,phase,direction,missed,ComparePrevious,recoil,hurt);
+                DrawPowers(time);
                 return;
             }
+            HideArts();
             var foot=new Vector3(lane*LaneWidth,0,Distance);
             Song(Expedition.Link.None,-1);
             runner.SetWear(0);

@@ -78,7 +78,7 @@ namespace GreedChamber
             public string effect = "";
 
             static bool Counts(int[] values) => values != null && values.Length == 4 && Array.TrueForAll(values, n => n >= 0);
-            public Expedition Restore(int period = -1)
+            public Expedition Restore(int period = -1,int healed=0)
             {
                 if ((uint)slot >= 3 || (uint)starter >= 3 || bonus < -1 || bonus > 2 || (uint)relic >= 3 ||
                     !ValidGifts(gifts) ||
@@ -92,7 +92,9 @@ namespace GreedChamber
                 run.GiveRelic(relic);
                 if (period >= 0) run.EnterPeriod(period);
                 int protectedHit = period >= 0 && period % 2 == 0 && miss >= 3 ? 1 : 0;
-                if (run.MaxHp - miss + protectedHit != hp) return null;
+                if ((uint)healed>2 || healed>miss-protectedHit || healed>exact ||
+                    (healed>0 && !run.Owns(13)) || run.MaxHp - miss + protectedHit + healed != hp) return null;
+                run.HitsRecovered=healed;
                 run.RestoreTotals(this);
                 return run;
             }
@@ -124,13 +126,13 @@ namespace GreedChamber
         }
 
         [Serializable]
-        sealed class State : VersionThree
+        class VersionFour : VersionThree
         {
             public int season=-1, first, second, previous=-1, previousFirst, previousSecond;
             public int lastPeriod=-1;
             public bool periodRecord;
             public int[] source = { -1,-1,-1 };
-            public State() { version=4; }
+            public VersionFour() { version=4; }
 
             public bool ValidSeason()
             {
@@ -164,6 +166,14 @@ namespace GreedChamber
                 if (period%2==0) first = Math.Max(score,first);
                 else second = Math.Max(score,second);
             }
+        }
+
+        // Keep v1-v4 summary layouts byte-for-byte identical for seal checks.
+        [Serializable]
+        sealed class State : VersionFour
+        {
+            public int healed;
+            public State() {version=5;}
         }
 
         readonly string path;
@@ -241,12 +251,20 @@ namespace GreedChamber
                     else
                     {
                         candidate = JsonUtility.FromJson<State>(json);
-                        if (candidate == null || candidate.version != 4 || candidate.Encode() != json) return false;
+                        if(candidate==null)return false;
+                        if(candidate.version==4)
+                        {
+                            var v4=JsonUtility.FromJson<VersionFour>(json);
+                            if(v4==null || v4.Encode()!=json)return false;
+                            candidate.version=5;
+                            candidate.healed=0;
+                        }
+                        else if(candidate.version!=5 || candidate.Encode()!=json)return false;
                     }
                 }
                 if (candidate.best < 0 || candidate.normalBest < 0 || candidate.last == null || !candidate.ValidSeason() ||
                     (candidate.last.slot == -1 ? candidate.showResult :
-                        candidate.last.score > candidate.best || candidate.last.Restore(candidate.lastPeriod) == null) ||
+                        candidate.last.score > candidate.best || candidate.last.Restore(candidate.lastPeriod,candidate.healed) == null) ||
                     candidate.slots == null || candidate.slots.Length != 4 || candidate.slots[3] == null ||
                     candidate.slots[3].uses == 1 || !Array.TrueForAll(candidate.slots, p => p != null && p.Valid())) return false;
                 state = candidate;
@@ -391,10 +409,11 @@ namespace GreedChamber
                 points = (int[])e.ChapterPoints.Clone(),
                 bestCombo = e.BestCombo, award = e.LastAward, effect = e.LastEffect
             };
-            if (ended.Restore(e.Period) == null || !Commit(next => {
+            if (ended.Restore(e.Period,e.HitsRecovered) == null || !Commit(next => {
                 next.Tally(e.Period,ended.score,activeOriginal);
                 next.best = Math.Max(next.best, ended.score);
                 next.last = ended;
+                next.healed = e.HitsRecovered;
                 next.showResult = true;
             })) return false;
             active = null;
@@ -407,7 +426,7 @@ namespace GreedChamber
             slot = HasResult ? data.last.slot : -1;
             retired = HasResult && data.last.retired;
             seed = HasResult ? data.last.seed : 0;
-            return HasResult ? data.last.Restore(data.lastPeriod) : null;
+            return HasResult ? data.last.Restore(data.lastPeriod,data.healed) : null;
         }
 
         // Use one dedicated fixture directory across two actual player launches.

@@ -9,7 +9,7 @@ namespace GreedChamber
         // No extra action over a volley, a steering decision or an early input
         // window. Tap follows chart time, hold follows the player's key-down.
         const float ArtWindow=.135f, HoldTime=.30f;
-        float artTarget,artPressed,artAt=-8,stealSide;
+        float artTarget,artPressed,artAt=-8,stealSide,powerAt=-10;
         bool artOpen,holdingArt;
         int artFlashKind;
         string artText;
@@ -19,6 +19,7 @@ namespace GreedChamber
         {
             artOpen=holdingArt=false;
             artAt=-8;
+            powerAt=-10;
             hall.HideArts();
         }
 
@@ -48,7 +49,7 @@ namespace GreedChamber
                     end>=Crossing-Trial.Commit+Trial.ForkOpen))return false;
                 if(when<Pickup && end>=Pickup || end>=Trial.Duration)return false;
             }
-            return run.ShieldAvailable || run.Level(1)>0 || run.Level(2)>0;
+            return true;
         }
 
         void OpenArt(Gate gate,Key key)
@@ -58,7 +59,7 @@ namespace GreedChamber
             artPressed=clock;
             artKey=key;
             grabKey=Grab(key,gate.Side);
-            holdingArt=run.ShieldAvailable;
+            holdingArt=run.Offers(0);
             artOpen=true;
         }
 
@@ -79,29 +80,45 @@ namespace GreedChamber
             bool sustain=holdingArt && clock-artPressed>=HoldTime && clock>=artTarget-.30f;
             bool tap=press!=Key.None && Mathf.Abs(clock-artTarget)<=ArtWindow;
             if(!tap && !sustain)return false;
-            int path=tap?(press==artKey?1:press==grabKey?2:-1):0;
+            int hand=tap?(press==artKey?1:press==grabKey?2:-1):0;
             artOpen=false;
-            if(path<0 || !run.UseArt(path))return false;
-            stealSide=grabKey==Key.Left?-1:1;
-            if(path==0)ArtFlash(0,run.Barrier?"방패 완성   ·   한 번 방어":"방패   1 / 2");
-            if(path==1)ArtFlash(1,"메아리   ·   다음 회피 강화");
-            if(path==2)
-            {
-                string doubled=run.EchoPoints>0?"메아리 ×2   ":"";
-                ArtFlash(2,doubled+(endless?"약탈 +"+run.RaidAward+"점":"황금 +"+run.RaidAward+"   ·   탈출하면 두 배"));
-                if(Heist)TreasureBurst(2,true);
-                Animate(press,Move.Twist,false);
-            }
-            sound.Art(run.ArtGift);
+            if(!run.UseArt(hand))return false;
+            Key side=hand==2?grabKey:artKey;
+            ShowPower(side);
+            ArtFlash(hand,run.ActionName);
+            if(Heist && (run.FX&PowerFX.Gold)!=0)TreasureBurst(2,true);
+            if((run.FX&PowerFX.Dash)!=0)Animate(side,Move.Twist,false);
             return tap;
         }
-    }
 
-    internal sealed partial class ChamberAudio
-    {
-        public void Art(int id)
+        void ShowPower(Key side)
         {
-            if(Live && (uint)id<giftCues.Length)reward.PlayOneShot(giftCues[id],.40f);
+            stealSide=side==Key.Left?-1:1;
+            powerAt=clock;
+            sound.Power(run);
+        }
+
+        // Optional shot one beat before impact. It never takes the real
+        // answer key and can never replace the second half of a volley.
+        bool FireAtDevice(Gate g,Key press)
+        {
+            if(!run.Marked || g.SecondStrike)return false;
+            bool shot=!run.CounterReady;
+            Key aim=Grab(g.Answer,g.Side);
+            if(shot)
+            {
+                if(press!=aim || Mathf.Abs(Local-g.Warning)>ArtWindow)return false;
+            }
+            else if(Local<g.Warning)return false;
+            if(!run.BreakDevice(g,shot))return false;
+            hall.Shatter(next,clock);
+            next++;
+            firstEvaded=artOpen=holdingArt=false;
+            sound.CancelDevice();
+            ShowPower(aim);
+            ArtFlash(shot?2:0,run.ActionName+(shot && !workshop?
+                (endless?"   점수 +":"   황금 +")+run.RaidAward:""));
+            return true;
         }
     }
 }

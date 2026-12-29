@@ -207,6 +207,7 @@ namespace GreedChamber
                 float to=g.Center-time;
                 float depth=Mathf.InverseLerp(4,15,route.Pressure[(int)(g.Center/Trial.Passage)]);
                 float x=ClosingWidth(to,depth);
+                if(broken[pressing[j]])x=Mathf.Lerp(x,3.6f,Mathf.SmoothStep(0,1,(powerNow-smashAt)/.29f));
                 float grow=Mathf.SmoothStep(0,1,Mathf.InverseLerp(3.75f,2.5f,to));
                 bool active=to>=-1.36f && grow>0;
                 for(int k=0;k<2;k++)

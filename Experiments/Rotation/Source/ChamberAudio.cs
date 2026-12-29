@@ -41,7 +41,8 @@ namespace GreedChamber
             warning = Voice(.36f);
             stroke = Voice(.40f);
             stroke.clip = Load("TimingTap");
-            reward = Voice(.24f);
+            reward = Voice(RewardGain);
+            powerVoice = Voice(RewardGain);
             left = Load("TrapLeft");
             right = Load("TrapRight");
             center = Load("TrapCenter");
@@ -53,6 +54,10 @@ namespace GreedChamber
             // relevant gift phrases as their room comes into view.
             generated = new Dictionary<string,AudioClip>();
             Compose((name,part)=>generated.Add(name,Render(name,part)),false);
+            ComposePowers((slot,part)=>{
+                string name="Ability "+slot;
+                generated.Add(name,powerSounds[slot]=Render(name,part));
+            });
             strings = Voice(0f);
             strings.clip = generated["Low strings"];
             pulse = Voice(0f);
@@ -163,6 +168,7 @@ namespace GreedChamber
                 throw new InvalidOperationException("Instrument timing");
             CheckBand(folder,audio);
             CheckGroove(folder,audio);
+            CheckPowerSound(folder,audio);
             return audio.Count;
         }
 
@@ -188,6 +194,7 @@ namespace GreedChamber
         {
             if (!Live) return;
             clock = Mathf.Max(0f, time);
+            powerVoice.volume=PowerGain(clock,warnedAt,target);
             PrepareOffer();
             foreach (var part in loops)
             {
@@ -245,20 +252,26 @@ namespace GreedChamber
             stroke.Stop();
             target=clock+secondsUntilCenter;
             warnedAt=target-Trial.Beat;
+            powerVoice.volume=PowerGain(clock,warnedAt,target);
             Mix(arrangement.Risk);
             SchedulePair();
+        }
+
+        public void CancelDevice()
+        {
+            if(!Live)return;
+            stroke.Stop();
+            warning.Stop();
+            pickup.Stop();
+            target=warnedAt=-1;
+            scheduled=false;
+            powerVoice.volume=RewardGain;
         }
 
         public void Judge(Result result)
         {
             if (!Live || result == Result.None) return;
-            if(result==Result.Miss && target>clock)
-            {
-                stroke.Stop();
-                warning.Stop();
-                pickup.Stop();
-                target=warnedAt=-1;
-            }
+            if(result==Result.Miss && target>clock)CancelDevice();
             AudioClip cue = result == Result.Success ? exact : result == Result.Good ? good : hit;
             if (cue) effects.PlayOneShot(cue);
         }
@@ -317,6 +330,7 @@ namespace GreedChamber
             stroke.Stop();
             effects.Stop();
             reward.Stop();
+            powerVoice.Stop();
             scheduled = false;
         }
 

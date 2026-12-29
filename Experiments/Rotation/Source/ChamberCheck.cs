@@ -51,6 +51,7 @@ namespace GreedChamber
         {
             yield return null;
             MenuReview();
+            foreach(var wait in WorkshopReview())yield return wait;
             foreach(var wait in LinkReview())yield return wait;
             SeasonReview();
             foreach(var wait in HallReview())yield return wait;

@@ -174,7 +174,7 @@ namespace GreedChamber
             int path = GiftPath(gift);
             int power = 1 + gift % 2;
             Paths[chapter] = path;
-            ranks[path]++;
+            EquipSkill(gift);
             Gifts[chapter] = gift;
             EquipLink();
             Risk += path;
@@ -197,7 +197,7 @@ namespace GreedChamber
         {
             LastGold = 0;
             mayPlay=Parried=false;
-            EchoPoints=RaidAward=procMask=0;
+            EchoPoints=RaidAward=0;
             LinkFired=false;
             LinkBonus=ExtraGold=0;
             LastAward = 0;
@@ -247,9 +247,15 @@ namespace GreedChamber
 
             if(gate.HasValue)
             {
+                ChargeArts(result==Result.Success,gate.Value,offset);
                 int active=AwardGifts(result==Result.Success,gate.Value,offset);
                 PlayLink(result==Result.Success,gate.Value,active,heist);
-                ChargeArts(procMask=active);
+                if(EchoPoints>0)
+                {
+                    int extra=Math.Min(36,GiftBonus)+(LinkFired?16:0);
+                    EchoPoints+=extra;
+                    EchoTotal+=extra;
+                }
                 points+=GiftBonus+LinkBonus+EchoPoints;
             }
             else {BreakGiftChain();InterruptLink();}

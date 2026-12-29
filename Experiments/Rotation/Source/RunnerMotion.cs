@@ -16,6 +16,9 @@ namespace GreedLast
         internal Vector3 RightSupport => rightLeg.Sole;
         internal Vector3 Wrist => leftArm.Hand;
         internal Vector3 Pelvis => hips.localPosition;
+        // Freeze a real pose once per echo. The two ink copies reuse the same
+        // skinned snapshot and never run a second animator or a second rig.
+        internal void CaptureEcho(Mesh target)=>root.GetComponent<SkinnedMeshRenderer>().BakeMesh(target);
         static float Ease(float a,float b,float x) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,x));
         static float Pulse(float a,float b,float c,float d,float t) => Ease(a,b,t)*(1-Ease(c,d,t));
 
