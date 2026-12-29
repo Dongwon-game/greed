@@ -53,6 +53,8 @@ namespace GreedChamber
             MenuReview();
             foreach(var wait in LinkReview())yield return wait;
             SeasonReview();
+            foreach(var wait in HallReview())yield return wait;
+            foreach(var wait in ArtReview())yield return wait;
             foreach(var wait in MotionReview())yield return wait;
             foreach(var wait in ImpactReview())yield return wait;
             foreach(var wait in ConditionReview())yield return wait;

@@ -71,7 +71,7 @@ namespace GreedChamber
             // Log music levels and event frames for an offline, silent preview.
             Begin(false,1,false,72);
             Directory.CreateDirectory(Path.Combine(check,"ensemble"));
-            float tap=-1,warn=-1;
+            float tap=-1,warn=-1,lastSolo=-10;
             int announced=-1;
             using(var log=new StreamWriter(Path.Combine(check,"ensemble.txt")))
             {
@@ -91,6 +91,7 @@ namespace GreedChamber
                             tap=g.Center;
                             warn=g.Warning;
                             cue=g.Answer==Key.Left?"TrapRight":g.Answer==Key.Right?"TrapLeft":"TrapCenter";
+                            if(Expedition.Offbeat(g))cue+="+Between";
                         }
                         if(t>=g.Center)
                         {
@@ -104,13 +105,17 @@ namespace GreedChamber
                     if(next>before)
                     {
                         judgeCue=run.Miss>miss?"TrapHit":"EscapeExact";
-                        if(run.LinkFired)rewardCue=ChamberAudio.GiftCue(run.LeadGift);
+                        if(run.LinkFired)
+                        {
+                            rewardCue=ChamberAudio.GiftCue(run.LeadGift);
+                            lastSolo=t;
+                        }
                         else if(run.LastGold>20)rewardCue="Resonance";
                     }
                     if(stage!=forks)rewardCue=ChamberAudio.GiftCue(run.Gifts[stage]);
                     if(!core && run.RecoveredCore)rewardCue="Core";
                     log.Write($"{frame} {cue} {judgeCue} {rewardCue} {run.Hp} {run.MaxHp}");
-                    ChamberAudio.WriteMix(log,t,run,tap,warn);
+                    ChamberAudio.WriteMix(log,t,run,tap,warn,lastSolo);
                     yield return null;
                     Capture(Path.Combine("ensemble",frame.ToString("D4")),true);
                 }

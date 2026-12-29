@@ -77,6 +77,7 @@ namespace GreedChamber
         void Mix(int risk)
         {
             ScoreLevels(clock,risk,arrangement.Gifts,night,training,escaping,target,warnedAt,levels);
+            grid.volume=GridGain;
             for(int i=0;i<LaneStart;i++)loops[i].volume=levels[i];
             if(training)return;
             for(int slot=0;slot<SlotCount;slot++)
@@ -106,12 +107,13 @@ namespace GreedChamber
             bool escape,float tap,float warn,float[] gain)
         {
             Array.Clear(gain,0,gain.Length);
-            float dip=Mathf.Lerp(.38f,1,Mathf.InverseLerp(.045f,.20f,Mathf.Abs(tap-time)));
-            if(warn>=0 && time>=warn)
-                dip=Mathf.Min(dip,Mathf.Lerp(.45f,1,Mathf.InverseLerp(.10f,.25f,time-warn)));
+            float dip=Mathf.Lerp(.28f,1,Mathf.InverseLerp(.055f,.20f,Mathf.Abs(tap-time)));
+            if(warn>=0 && time>=warn-.075f)
+                dip=Mathf.Min(dip,time<warn?Mathf.Lerp(.29f,1,(warn-time)/.075f):
+                    Mathf.Lerp(.29f,1,Mathf.InverseLerp(.14f,.24f,time-warn)));
             float section=lesson?0:Mathf.SmoothStep(0,1,Mathf.InverseLerp(Trial.Commit,Trial.Passage,time));
             float chase=escape?Mathf.InverseLerp(47.55f,48f,time):0;
-            float backing=Mathf.Lerp(.3f,1,dip);
+            float backing=Mathf.Lerp(.12f,1,dip);
             gain[0]=(infinite?.045f:Mathf.Lerp(.39f,.095f,section)+.065f*chase)*backing;
             if(lesson)return;
             float pressure=Mathf.Clamp01(risk/6f);

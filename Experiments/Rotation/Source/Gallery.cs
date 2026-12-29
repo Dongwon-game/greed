@@ -43,7 +43,8 @@ namespace GreedChamber
         // the spikes at the top of the arc instead of after they have gone.
         internal const float ContactDelay=.215f;
         Mesh strikeLine;
-        readonly Mesh[] track = new Mesh[4], traps = new Mesh[4], bases = new Mesh[4];
+        readonly Mesh[] track = new Mesh[4], bases = new Mesh[4];
+        readonly Mesh[,] traps=new Mesh[4,4];
         readonly Mesh[,] turns = new Mesh[4,4];
         Gate[] chart = Array.Empty<Gate>();
 
@@ -671,21 +672,20 @@ namespace GreedChamber
             HideUnused(scenery,faces.Length+2);
             HideUnused(joins,seamCount);
             PrepareTerrace();
+            PrepareMachines();
             if(!strikeLine)strikeLine=StrikeLine();
             for(int n=0;n<gates.Length;n++)
             {
                 Gate g=gates[n];
                 int i=(int)g.Side;
-                if(traps[i]==null)
-                {
-                    bases[i]=Socket(g.Side);
-                    traps[i]=Blade(g.Side);
-                }
+                Hall hall=HallAt(g);
+                if(!bases[i])bases[i]=Socket(g.Side);
+                if(!traps[(int)hall,i])traps[(int)hall,i]=Weapon(hall,g.Side);
                 float angle=90f*i;
                 Place(strikes,n,strikeLine,Vector3.forward*(g.Center*Trial.Speed));
                 var p=At((g.Center+ContactDelay)*Trial.Speed);
                 Place(sockets,n,bases[i],p,angle);
-                Place(hazards,n,traps[i],p+Quaternion.Euler(0,0,angle)*Vector3.down*R,angle);
+                Place(hazards,n,traps[(int)hall,i],p+Quaternion.Euler(0,0,angle)*Vector3.down*R,angle);
                 hazards[n].gameObject.SetActive(false);
             }
             HideUnused(sockets,gates.Length);
@@ -699,6 +699,7 @@ namespace GreedChamber
             DressSky(Distance+DistanceOffset);
             DrawRoad(time);
             DrawDawn(time);
+            DrawMachines(time);
             View.transform.localPosition=new Vector3(0,1.55f,Distance-3.02f);
             skyline.localPosition=Vector3.forward*Distance;
             for(int i=0;i<chart.Length;i++)
@@ -711,16 +712,26 @@ namespace GreedChamber
                 bool visible=to<=(g.SecondStrike?2.10f:g.Pattern.CoreSeconds+.55f) && contact>=-.18f;
                 var hazard=hazards[i];
                 if (hazard.gameObject.activeSelf!=visible)hazard.gameObject.SetActive(visible);
-                if(!visible)continue;
-                float reach=g.Side==Face.Floor?.52f:g.Side==Face.Ceiling?2*R-1.20f:R-.09f;
+                if(!visible)
+                {
+                    if(HallAt(g)==Hall.Sun)
+                    {
+                        var wheel=wheels[wheelIndex[i]];
+                        if(wheel.gameObject.activeSelf)wheel.gameObject.SetActive(false);
+                    }
+                    continue;
+                }
+                float reach=Reach(g.Side);
                 float extend=g.SecondStrike
                     ? Mathf.SmoothStep(.14f,1,Mathf.InverseLerp(.55f,.17f,to))
                     : Mathf.SmoothStep(.11f,1,Mathf.InverseLerp(g.Pattern.CoreSeconds+.48f,.37f,to));
                 // Keep the silhouette visible during the warning. The final
                 // third of the stroke starts on the beat, never on the warning.
-                extend*=Mathf.SmoothStep(.68f,1,Mathf.InverseLerp(ContactDelay,.015f,contact));
+                var hall=HallAt(g);
+                extend=Stroke(hall,g.SecondStrike,extend,to);
                 float retract=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.18f,-.016f,contact));
                 hazard.localScale=new Vector3(1,reach*extend*retract,1);
+                if(hall==Hall.Sun)RollSun(i,g,to);
             }
             if (running)
             {
@@ -746,7 +757,7 @@ namespace GreedChamber
         internal bool AtFullReach(int i)
         {
             var g=chart[i];
-            float target=g.Side==Face.Floor?.52f:g.Side==Face.Ceiling?2*R-1.20f:R-.09f;
+            float target=Reach(g.Side);
             return hazards[i].gameObject.activeSelf && Mathf.Abs(hazards[i].localPosition.z-Distance)<.002f
                 && Mathf.Abs(hazards[i].localScale.y-target)<.0001f;
         }

@@ -16,7 +16,7 @@ $gameDll=Join-Path $managed 'Assembly-CSharp.dll'
 [void][System.Reflection.Assembly]::LoadFrom($gameDll)
 # Compile the same classes in memory. Access the pinned model's internal property
 # through reflection because this audit runs in a separate assembly.
-$units=foreach($name in 'Expedition','ExpeditionGifts','ExpeditionLinks','ChamberSeason','Course','Trial'){
+$units=foreach($name in 'Expedition','ExpeditionGifts','ExpeditionLinks','ExpeditionArts','ChamberSeason','Course','Trial'){
     $code=Get-Content -LiteralPath "$src/$name.cs" -Encoding UTF8 -Raw
     $code=$code.Replace('p.AuthoredChannel','BalanceAudit.Authored(p)')
     if($name -eq 'ExpeditionGifts'){

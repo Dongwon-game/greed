@@ -73,9 +73,13 @@ def render(folder, audio, output):
             song += sound[samples % len(sound)] * volume[:, None]
     for i, row in enumerate(rows):
         warning, judge, reward = row[1:4]
-        for part, volume in ((warning, .36 * .75), (judge, .36),
-                             ("TimingTap" if judge != "-" else "-", .31),
-                             (reward, .24 * (.56 if reward == "Resonance" else 1))):
+        direction, _, pickup = warning.partition("+")
+        solo = reward.startswith("Gift") and judge != "-"
+        grid = "Beat grid" in names
+        for part, volume in ((direction, .36 if grid else .27), (pickup or "-", .254),
+                             (judge, .26 if grid else .36),
+                             ("TimingTap" if judge != "-" else "-", .40 if grid else .31),
+                             (reward, .24 * (.56 if solo or reward == "Resonance" else 1))):
             if part == "-":
                 continue
             sound = track(folder, audio, part)

@@ -174,6 +174,7 @@ namespace GreedChamber
             int path = GiftPath(gift);
             int power = 1 + gift % 2;
             Paths[chapter] = path;
+            ranks[path]++;
             Gifts[chapter] = gift;
             EquipLink();
             Risk += path;
@@ -195,6 +196,8 @@ namespace GreedChamber
         public void Resolve(Result result, int difficulty, bool heist = false, Gate? gate=null, float offset=0)
         {
             LastGold = 0;
+            mayPlay=Parried=false;
+            EchoPoints=RaidAward=procMask=0;
             LinkFired=false;
             LinkBonus=ExtraGold=0;
             LastAward = 0;
@@ -203,14 +206,19 @@ namespace GreedChamber
             if (Settled || Hp == 0 || result == Result.None) return;
             if (result == Result.Miss)
             {
-                Miss++;
+                // A charged ward intercepts the device. No fake Good, combo,
+                // income or seasonal progress. The next real hit still counts.
+                Parried=gate.HasValue && Barrier;
+                if(Parried){Barrier=false;Blocks++;}
+                else Miss++;
                 SeasonMiss();
-                if(!ShieldedHit)Hp--;
+                if(!Parried && !ShieldedHit)Hp--;
+                DropArt();
                 Combo = 0;
                 afterMiss=true;
                 InterruptLink();
                 BreakGiftChain();
-                LastEffect = ShieldedHit ? "모래 방패 · 체력 보전" : "체력 −1";
+                LastEffect = Parried?"방패로 막음":ShieldedHit ? "모래 방패 · 체력 보전" : "체력 −1";
                 return;
             }
 
@@ -241,7 +249,8 @@ namespace GreedChamber
             {
                 int active=AwardGifts(result==Result.Success,gate.Value,offset);
                 PlayLink(result==Result.Success,gate.Value,active,heist);
-                points+=GiftBonus+LinkBonus;
+                ChargeArts(procMask=active);
+                points+=GiftBonus+LinkBonus+EchoPoints;
             }
             else {BreakGiftChain();InterruptLink();}
             points+=ApplySeason(result);

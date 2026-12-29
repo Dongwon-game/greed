@@ -84,6 +84,7 @@ namespace GreedChamber
             sound.Stop();
             page=Page.Home;
             run=new Expedition(1);
+            ResetArts();
             linkAt=-10;
             endless=demo=retired=restored=passed=writeFailed=false;
             ready=0;
@@ -124,6 +125,7 @@ namespace GreedChamber
                 page==Page.Result ? save.Retry(slot,roll) : save.Take(plan,alternative,roll,extra,pick);
             if(candidate==null)return;
             seed=roll;run=candidate;
+            ResetArts();
             linkAt=-10;
             if(!infinite)run.StartGift(pick);
             endless=infinite;demo=lesson;restored=retired=false;
@@ -149,6 +151,9 @@ namespace GreedChamber
             passed=win;
             if(Heist)sound.EndRun(win);else sound.Stop();
             page=Page.Result;
+            linkAt=-10;
+            hall.Song(Expedition.Link.None,-1);
+            ResetArts();
             hall.HideImpact();
             menuLock=.25f;
             if(endless)
@@ -167,7 +172,7 @@ namespace GreedChamber
         void Pause(bool pause)
         {
             page=pause ? Page.Pause : Page.Play;
-            if(pause)sound.Pause(true);
+            if(pause){sound.Pause(true);holdingArt=false;}
             else if(check!=null)sound.Pause(false);
             else ready=1.5f;
         }
@@ -208,7 +213,7 @@ namespace GreedChamber
                 return;
             }
             if(click)key=Fork || SteeringReady ? ForkTouch(CursorPoint) : Trial.Touch(CursorPoint.x/Width);
-            Tick(clock+Mathf.Min(.10f,Time.unscaledDeltaTime),key);
+            Tick(clock+Mathf.Min(.10f,Time.unscaledDeltaTime),key,HeldDodge());
             DrawWorld();
         }
 
@@ -221,7 +226,7 @@ namespace GreedChamber
             return Key.None;
         }
 
-        void Tick(float now,Key key)
+        void Tick(float now,Key key,Key held=Key.None)
         {
             if(!Playing)return;
             bool couldSteer=SteeringReady;
@@ -236,6 +241,7 @@ namespace GreedChamber
                 if(!Playing)return;
             }
             if(endless && Local>=48)LoadChart(chart.First+3);
+            if(Respond(key,held))key=Key.None;
             if(Heist && forks<3 && now>=Crossing)
             {
                 chosen=LaneChoice;
@@ -270,7 +276,7 @@ namespace GreedChamber
                 if(warned!=next && Local>=g.Warning-.38f)
                 {
                     warned=next;
-                    sound.Warn(g.Answer,g.Center-Local);
+                    sound.Warn(g.Answer,g.Center-Local,Expedition.Offbeat(g));
                 }
                 if(key!=Key.None && Local>=g.Start) Resolve(g,key);
                 else if(key!=Key.None) Animate(key,Local>=g.Start-.55f?g.Pattern.AvoidanceType:Move.None,false);
@@ -301,6 +307,17 @@ namespace GreedChamber
                 }
             }
             next++;
+            artOpen=false;
+            if(run.Parried)
+            {
+                ArtFlash(0,"방패로 막음   ·   체력 보전");
+                ResetImpact();
+                Animate(key,g.Pattern.AvoidanceType,false);
+                sound.Resonance();
+                return;
+            }
+            if(r!=Result.Miss)OpenArt(g,key);
+            if(run.EchoPoints>0)ArtFlash(1,"메아리   +"+run.EchoPoints+"점");
             sound.Judge(r);
             if(run.LinkFired)
             {
@@ -345,6 +362,7 @@ namespace GreedChamber
             DrawImpact();
             DrawTreasure(approach?mark:-1);
             hall.Song(linkStyle,clock-linkAt);
+            hall.DrawArts(clock,lane,run.Barrier,run.EchoArmed,artFlashKind,clock-artAt,stealSide);
         }
         void Back()
         {

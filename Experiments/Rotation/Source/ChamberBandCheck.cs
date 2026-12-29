@@ -126,14 +126,14 @@ namespace GreedChamber
             // so a listening comparison needs no separate copy of the score rules.
             using(var log=new StreamWriter(Path.Combine(folder,"arrangements.tsv")))
             {
-                log.WriteLine("mix\tPyramidRunLoop\tLow strings\tFrame drum\tEscape\t"+string.Join("\t",Parts));
+                log.WriteLine("mix\tPyramidRunLoop\tLow strings\tFrame drum\tEscape\t"+string.Join("\t",Parts)+"\t"+GridName);
                 var build=new[]{-1,-1,-1};
                 void Write(int slot,int risk,string key)
                 {
                     ScoreLevels(0,risk,build,true,false,false,-1,-1,g);
                     log.Write(key);
                     foreach(float value in g)log.Write("\t"+value.ToString("R",System.Globalization.CultureInfo.InvariantCulture));
-                    log.WriteLine();
+                    log.WriteLine("\t"+GridGain.ToString("R",System.Globalization.CultureInfo.InvariantCulture));
                     if(slot==SlotCount)return;
                     for(int id=0;id<GiftCount;id++)
                     {
@@ -146,11 +146,14 @@ namespace GreedChamber
             }
         }
 
-        internal static void WriteMix(StreamWriter log,float time,Expedition e,float center,float warning)
+        internal static void WriteMix(StreamWriter log,float time,Expedition e,float center,float warning,float lastSolo)
         {
             var g=new float[4+Parts.Length];
             ScoreLevels(time,e.Risk,e.Gifts,false,false,e.RecoveredCore,center,warning,g);
+            for(int i=0;i<SlotCount;i++)
+                if(e.Gifts[i]>=0)g[LaneStart+Part(e.Gifts[i],i)]*=SoloGain(e.Gifts[i],e.LeadGift,time-lastSolo);
             foreach(var x in g)log.Write(" "+x.ToString("R",System.Globalization.CultureInfo.InvariantCulture));
+            log.Write(" "+GridGain.ToString("R",System.Globalization.CultureInfo.InvariantCulture));
             log.WriteLine();
         }
     }

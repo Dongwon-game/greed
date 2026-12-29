@@ -8,7 +8,7 @@ namespace GreedChamber
 {
     internal sealed partial class ChamberAudio : IDisposable
     {
-        readonly AudioSource music, effects, stroke, warning, reward, strings, pulse, flight;
+        readonly AudioSource music, effects, stroke, warning, reward, strings, pulse, flight, grid, pickup;
         readonly AudioSource[] loops;
         readonly AudioClip left, right, center, exact, good, hit;
         readonly AudioClip[] giftCues;
@@ -37,9 +37,9 @@ namespace GreedChamber
             AudioClip Load(string name) => Resources.Load<AudioClip>("GreedLast/RunAudio/" + name);
             music = Voice(.39f);
             music.clip = Load("PyramidRunLoop");
-            effects = Voice(.36f);
-            warning = Voice(.27f);
-            stroke = Voice(.31f);
+            effects = Voice(.26f);
+            warning = Voice(.36f);
+            stroke = Voice(.40f);
             stroke.clip = Load("TimingTap");
             reward = Voice(.24f);
             left = Load("TrapLeft");
@@ -67,6 +67,11 @@ namespace GreedChamber
                 voices.Add(voice);
             }
             for(int i=0;i<SlotCount;i++)voices.Add(Voice(0f));
+            // Last lane is always a reference beat, even in practice or at risk zero.
+            grid=Voice(0f);
+            grid.clip=generated[GridName];
+            voices.Add(grid);
+            pickup=Voice(PickupGain);
             loops = voices.ToArray();
             foreach (var part in loops) part.loop = true;
             giftCues = new AudioClip[GiftCount];
@@ -123,6 +128,7 @@ namespace GreedChamber
             emit("Core",Call(.25f, .9f, 57, 58, 61, 64, 69));
             emit("Sunrise",Call(.375f, .65f, 50, 57, 62, 65, 69, 74));
             emit("Sealed",Call(.5f, .05f, 50, 49, 45));
+            ComposeGroove(emit);
             ComposeBand(emit,roots,includeGiftLoops);
         }
 
@@ -152,10 +158,11 @@ namespace GreedChamber
                 Phrase.CheckAttack(cue,0);
                 Phrase.CheckAttack(cue,.5f);
             }
-            if(lengths.Count!=7+GiftCount+Parts.Length || lengths["Low strings"]!=Phrase.Rate*8 ||
+            if(lengths.Count!=9+GiftCount+Parts.Length || lengths["Low strings"]!=Phrase.Rate*8 ||
                 lengths["Frame drum"]!=Phrase.Rate*4 || lengths["Escape"]!=Phrase.Rate*Trial.Passage)
                 throw new InvalidOperationException("Instrument timing");
             CheckBand(folder,audio);
+            CheckGroove(folder,audio);
             return audio.Count;
         }
 
@@ -190,7 +197,18 @@ namespace GreedChamber
                 int sample = (int)((double)clock * loop.frequency % loop.samples);
                 int delta = Mathf.Abs(part.timeSamples - sample);
                 if (Mathf.Min(delta, loop.samples - delta) > .085f * loop.frequency)
+                {
                     part.timeSamples = sample;
+                    // Realign an upcoming scheduled cue when a stall has moved
+                    // game time away from the audio clock. Do not replay old notes.
+                    if(part==grid && scheduled && target>clock)
+                    {
+                        stroke.Stop();
+                        if(warnedAt>clock){warning.Stop();pickup.Stop();}
+                        else {warning.clip=null;pickup.clip=null;}
+                        scheduled=false;
+                    }
+                }
             }
 
             Mix(risk);
@@ -211,16 +229,19 @@ namespace GreedChamber
                 else if(lead>=-.045f)voice.Play();
             }
             At(warning,CueLead(target-clock));
+            At(pickup,CueLead(target-clock));
             At(stroke,target-clock);
             scheduled=true;
         }
 
-        public void Warn(Key key, float secondsUntilCenter)
+        public void Warn(Key key, float secondsUntilCenter,bool offbeat)
         {
             if (!Live || key == Key.None || secondsUntilCenter<=0) return;
             // Key is the dodge direction. The sistrum comes from the incoming wall.
             warning.Stop();
             warning.clip = key == Key.Left ? right : key == Key.Right ? left : center;
+            pickup.Stop();
+            pickup.clip=offbeat?generated[PickupName]:null;
             stroke.Stop();
             target=clock+secondsUntilCenter;
             warnedAt=target-Trial.Beat;
@@ -235,6 +256,7 @@ namespace GreedChamber
             {
                 stroke.Stop();
                 warning.Stop();
+                pickup.Stop();
                 target=warnedAt=-1;
             }
             AudioClip cue = result == Result.Success ? exact : result == Result.Good ? good : hit;
@@ -284,13 +306,14 @@ namespace GreedChamber
             if (!paused) return;
             StopAccents();
             // Restore a pending cue against game time, not the elapsed pause.
-            if(warnedAt<=clock)warning.clip=null;
+            if(warnedAt<=clock){warning.clip=null;pickup.clip=null;}
             if (target <= clock) target = -1f;
         }
 
         void StopAccents()
         {
             warning.Stop();
+            pickup.Stop();
             stroke.Stop();
             effects.Stop();
             reward.Stop();
@@ -301,7 +324,7 @@ namespace GreedChamber
         {
             if (!music) return;
             foreach (var part in loops){part.Stop();part.volume=0;}
-            for(int i=LaneStart;i<loops.Length;i++)loops[i].clip=null;
+            for(int i=LaneStart;i<LaneStart+SlotCount;i++)loops[i].clip=null;
             foreach(var clip in phrases.Values)UnityEngine.Object.Destroy(clip);
             phrases.Clear();
             arrangement=null;

@@ -35,23 +35,52 @@ namespace GreedChamber
         public static int EscapePairs(int risk) => risk>=5 ? 3 : risk>=3 ? 2 : risk>=2 ? 1 : 0;
         public bool Leads(int gate) => gate+1<Gates.Length && Gates[gate+1].SecondStrike;
 
-        // Authored two-beat answers amid longer rests. Times are in half-second beats.
-        // Each marked pair ends before the next phrase. Ordinary calls retain .85s of lead.
-        static readonly float[] ShortRaid={2,4,8,12,14};
-        static readonly float[] RelicRaid={2,4,7.5f,9.5f,14};
-        static readonly float[] Judgment={3,5,9,11,14.5f,19,21};
-        static readonly float[] SunVault={1.5f,3.25f,5f,6.75f,8.5f,10.5f};
-        static readonly float[] FiveOne={3,5,10,16,21};
-        static readonly float[] SixOne={3,5,9,13,17,21};
-        static readonly float[] SevenOne={3,5,9,12,15,18,21};
-        static readonly float[] FiveTwo={3,5,11,19,21};
-        static readonly float[] SixTwo={3,5,9,14,19,21};
-        static readonly float[] SixThree={3,5,11,13,19,21};
-        static readonly float[] SevenTwo={3,5,9,12,15,19,21};
-        static readonly float[] SevenThree={3,5,9,12,14,19,21};
-        static readonly float[] EightTwo={2,4,7.5f,11,14,17.5f,21,23};
-        static readonly float[] EightThree={2,4,7.5f,11,13,17,21,23};
-        static readonly float[] EightFour={2,4,8,10,14,16,21,23};
+        // Four phrases for each pressure budget. Each number is a half beat
+        // (250ms). A gap of four is a double strike. Never shrink the input
+        // window or introduce a random offset after a phrase has been picked.
+        // The first forge door always teaches left/right at 13s then 14s.
+        static readonly byte[] Bank={
+            8,16,24,   8,18,26,   8,16,28,   8,20,28};
+        static readonly byte[] Tide={
+            6,13,21,28,   5,12,21,28,   6,13,20,27,   5,13,20,28};
+        static readonly byte[] Raid={
+            4,8,15,19,28,   4,8,16,23,27,   4,8,17,21,28,   4,8,18,25,29};
+        static readonly byte[] Siege={
+            6,10,17,21,28,   4,12,16,23,27,   5,9,16,20,28,   6,13,17,24,28};
+        static readonly byte[] Calm={
+            6,14,22,30,42,   6,18,26,34,42,   6,16,24,32,42,   6,14,24,34,42};
+        static readonly byte[] CalmSix={
+            6,12,18,26,34,42,   6,14,22,30,36,42,   6,12,20,28,36,42,   6,14,20,26,34,42};
+        static readonly byte[] SunVault={
+            6,13,20,27,35,42,   6,13,21,28,35,42,   5,13,20,28,35,42,   5,12,20,27,35,42};
+        static readonly byte[] FiveOne={
+            6,10,17,29,42,   6,19,31,38,42,   6,14,27,31,42,   6,17,21,34,42};
+        static readonly byte[] SixOne={
+            6,10,17,24,31,42,   6,17,24,31,38,42,   6,13,22,26,35,42,   6,14,18,25,33,42};
+        static readonly byte[] SixTwo={
+            6,10,17,21,32,42,   6,16,27,31,38,42,   6,16,20,27,31,42,   6,10,19,29,38,42};
+        static readonly byte[] SevenOne={
+            6,10,16,22,29,35,42,   6,13,19,26,32,38,42,   6,12,18,24,31,35,42,   6,12,19,23,30,36,42};
+        static readonly byte[] SevenTwo={
+            6,10,16,20,27,33,42,   6,15,21,28,32,38,42,   6,10,19,25,32,36,42,   6,12,16,23,29,38,42};
+        static readonly byte[] SevenThree={
+            6,10,17,21,28,32,42,   6,16,20,27,31,38,42,   6,10,18,25,29,38,42,   6,10,20,24,31,35,42};
+        static readonly byte[] EightTwo={
+            4,8,14,18,24,31,37,46,   4,13,19,26,32,36,42,46,   4,10,16,22,26,35,39,46,   4,8,15,21,30,34,40,46};
+        static readonly byte[] EightThree={
+            4,8,14,18,24,31,35,46,   4,15,19,26,32,36,42,46,   4,10,14,23,27,36,40,46,   4,8,14,20,31,35,42,46};
+        static readonly byte[] EightFour={
+            4,8,15,19,28,32,42,46,   4,8,18,22,31,35,42,46,   4,8,16,20,27,31,42,46,   4,8,17,21,30,34,42,46};
+
+        static byte[] Rhythm(int count,int pairs,int room,int path,bool brief) => (count,pairs) switch
+        {
+            (3,0)=>Bank, (4,0)=>Tide, (5,2) when brief=>room==1?Raid:Siege,
+            (5,0)=>Calm, (5,1)=>FiveOne,
+            (6,0)=>path==1?SunVault:CalmSix, (6,1)=>SixOne, (6,2)=>SixTwo,
+            (7,1)=>SevenOne, (7,2)=>SevenTwo, (7,3)=>SevenThree,
+            (8,2)=>EightTwo, (8,3)=>EightThree, (8,4)=>EightFour,
+            _=>throw new InvalidOperationException($"Unscored room {room}, {count} calls and {pairs} pairs")
+        };
 
         // At the density cap rotate the phrasing, not the world or the input window.
         // Every line has eight attacks, one syncopated pair, and a lateral finish.
@@ -100,31 +129,6 @@ namespace GreedChamber
             if(choices==0)throw new InvalidOperationException("Unplayable pursuit phrase");
         }
 
-        static float[] Raid(int count,int pairs,bool brief)
-        {
-            if(pairs==0)return null;
-            if(brief)return ShortRaid;
-            if(pairs==1)return count==5?FiveOne:count==6?SixOne:SevenOne;
-            if(count==5)return FiveTwo;
-            if(count==6)return pairs==2?SixTwo:SixThree;
-            if(count==7)return pairs==2?SevenTwo:SevenThree;
-            return pairs==2?EightTwo:pairs==3?EightThree:EightFour;
-        }
-
-        static float FirstRooms(int count, int i, int variant)
-        {
-            // Keep the opening on the beat. Teach the two sides and the centre once.
-            if (count == 3) return 2f + 2.5f * i;
-            if (count == 4)
-            {
-                if (i == 0) return 1.5f;
-                if (i == 1) return variant%2 == 0 ? 3.25f : 3.5f;
-                if (i == 2) return variant%2 == 1 ? 5.25f : 5f;
-                return 7f;
-            }
-            throw new ArgumentException("Greedy rooms require a paired phrase");
-        }
-
         public Course(GreedLastPatternModel[] sources, int seed, Expedition build, bool infinite,
             bool subtle, int first=0, bool lesson=false)
         {
@@ -167,24 +171,34 @@ namespace GreedChamber
                 int pairs=lesson ? 0 : infinite ? Math.Min(n/2,(int)RiskHall(risk)-1+(index>=5?1:0)+(index>=14?1:0))
                     : index==4 ? EscapePairs(risk) : RoutePairs(index-1,path);
                 Pairs[local]=pairs;
-                float[] raid=Raid(n,pairs,shortRoom);
-                // The second fork teaches two consecutive pairs. The pursuit recalls
-                // them at the door before a lone offbeat and a final reversal.
-                if(!infinite && index==2 && path==2)raid=RelicRaid;
-                if(!infinite && index==4 && risk>=5)raid=Judgment;
-                int phrase=rand.Next(4);
+                // Adjacent rooms draw from opposite halves, including when a
+                // chart page is rebuilt at the next fork or stream overlap.
+                int motif=((Mix(seed,97)^index)&1)+2*rand.Next(2);
                 int wall=rand.Next(2)==0?1:3;
                 int vertical=rand.Next(2)*2;
                 int chase=infinite && !lesson ? ChaseStage(index,risk) : 0;
+                bool opening=!lesson && !infinite && index==0;
+                byte[] sheet=lesson || opening || chase>0 ? null : Rhythm(n,pairs,index,path,shortRoom);
+                float[] pursuit=null;
                 int middle=-1,repeat=-1;
                 if(chase>0)
                 {
-                    // Alternate two pools by absolute room so even at a streaming
-                    // boundary adjacent rooms never repeat the same rhythm.
-                    raid=Pursuit[pairs-2][2*rand.Next(2)+(index&1)];
-                    MarkChase(raid,chase,rand,out middle,out repeat);
+                    pursuit=Pursuit[pairs-2][2*rand.Next(2)+(index&1)];
+                    MarkChase(pursuit,chase,rand,out middle,out repeat);
                 }
-                float drift=0;
+                // On paired routes a jump or duck can replace a call, never
+                // its reply. The second half always has a free lateral answer.
+                if(sheet!=null && pairs>0)
+                {
+                    int choices=0;
+                    for(int k=0;k<n-1;k++)
+                    {
+                        if(k==0 && sheet==Raid)continue;
+                        int at=n*motif+k;
+                        if(k>0 && sheet[at]-sheet[at-1]==4)continue;
+                        if(rand.Next(++choices)==0)middle=k;
+                    }
+                }
                 // Anchor the first two presses of the lesson to the same devices before
                 // and after the wall transition. Normal sections remain independently playable.
                 int repeated=0;
@@ -192,70 +206,57 @@ namespace GreedChamber
                 float prior=-3;
                 for(int i=0;i<n;i++)
                 {
-                    int device=lesson ? i : rand.Next(4);
+                    int device;
+                    int at=n*motif+i;
+                    bool follow=i>0 && (chase>0 ? pursuit[i]-pursuit[i-1]==2 :
+                        sheet!=null && sheet[at]-sheet[at-1]==4);
                     float beat;
-                    bool follow=raid!=null && i>0 && raid[i]-raid[i-1]==2;
-                    bool lead=raid!=null && i+1<n && raid[i+1]-raid[i]==2;
-                    if(lesson) beat=Trial.Centers[i];
+                    if(lesson)
+                    {
+                        beat=Trial.Centers[i];
+                        device=i;
+                    }
+                    else if(opening)
+                    {
+                        beat=2+2.5f*i;
+                        device=i==0?wall:i==1?vertical:4-wall;
+                    }
                     else if(chase>0)
                     {
-                        beat=raid[i]*Trial.Beat;
+                        beat=pursuit[i]*Trial.Beat;
                         int from=previous==Key.Left?3:previous==Key.Right?1:i==0?wall:1+2*rand.Next(2);
                         if(i==middle)from=vertical;
                         else if(i==repeat)from=4-from;
                         device=(from+(int)face)%4;
                     }
-                    else if(raid!=null)
-                    {
-                        // Swing whole pairs together, with a fixed first and last attack.
-                        if(!follow)
-                        {
-                            int last=lead?i+1:i;
-                            drift=i>0 && last<n-1 && raid[last+1]-raid[last]>=3.5f &&
-                                rand.Next(100)<Math.Min(85,30+pressure) ? .25f : 0;
-                        }
-                        beat=raid[i]*Trial.Beat+drift;
-                        if(lead)
-                        {
-                            // The opening volley is always a real left/right reversal.
-                            // Later volleys can open from above or below, then cut across.
-                            int from=i==0?wall:rand.Next(2)==0?1:3;
-                            if(previous==(from==1?Key.Left:Key.Right))from=4-from;
-                            if(i>0 && previous!=Key.Center && rand.Next(3)==0)from=2*rand.Next(2);
-                            if(i==2 && (raid==RelicRaid || raid==Judgment))from=vertical;
-                            device=(from+(int)face)%4;
-                        }
-                        else if(follow)
-                        {
-                            int from=previous==Key.Left?3:previous==Key.Right?1:1+2*rand.Next(2);
-                            device=(from+(int)face)%4;
-                        }
-                        else if(i==2)device=(vertical+(int)face)%4;
-                    }
-                    else if(shortRoom)
-                    {
-                        beat=FirstRooms(n,i,phrase);
-                        if(index==0)
-                        {
-                            int firstWall=(phrase&1)==0 ? 1 : 3;
-                            device=i==0?firstWall:i==1?2*(phrase/2):4-firstWall;
-                        }
-                    }
                     else
                     {
-                        float begin=1.5f;
-                        float end=10.5f;
-                        float target=Mathf.Lerp(begin,end,i/(n-1f));
-                        bool syncopate=rand.Next(100)<Math.Min(80,12+pressure*3) &&
-                            (infinite || Halls[local]!=Hall.Lotus);
-                        float step=syncopate?.25f:.5f;
-                        beat=Mathf.Clamp(Mathf.Round(target/step)*step,prior+1.5f,end-(n-1-i)*1.5f);
-                    }
-                    if(!lesson && !infinite && index>=1 && index<=3 && path==1)
-                    {
-                        // A syncopated low/high response bracketed by moving walls.
-                        if(!shortRoom)beat=SunVault[i];
-                        device=i==1?vertical:i==2?2-vertical:i==0?wall:i==n-1?4-wall:device;
+                        beat=sheet[at]*(Trial.Beat*.5f);
+                        int from;
+                        if(pairs>0)
+                        {
+                            // Counter a sweep, then let a new opener break the
+                            // alternation. Never ask for two identical fast taps.
+                            if(i==middle)from=vertical;
+                            else if(follow && previous!=Key.Center)from=previous==Key.Left?3:1;
+                            else from=i==0?wall:1+2*rand.Next(2);
+                        }
+                        else if(path==1)
+                        {
+                            // A rising floor and a falling lintel form the backbeat.
+                            int low=n==4 ? motif/2 : motif==3?2:motif/2;
+                            int high=n==4 ? 2 : 2+motif/2;
+                            from=i==low?vertical:i==high?2-vertical:
+                                i==0?wall:i==n-1?4-wall:1+2*rand.Next(2);
+                        }
+                        else
+                        {
+                            // The bank route uses only whole beats and single
+                            // calls. Alternate the low and high central attack.
+                            int pivot=n==3?motif%2:1+motif%3;
+                            from=i==pivot?vertical:i==0?wall:i==n-1?4-wall:rand.Next(4);
+                        }
+                        device=(from+(int)face)%4;
                     }
                     float center=local*Trial.Passage+beat;
                     Gate gate=new Gate(sources[device],face,center);
