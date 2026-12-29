@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)][string]$Game,[Parameter(Mandatory)][string]$Output,
       [ValidateRange(1,512)][int]$Seeds=256,
       [ValidateSet(0,1)][int]$Period,
-      [switch]$Finalists)
+      [switch]$Finalists,[switch]$Actions)
 $ErrorActionPreference='Stop'
 if($Finalists -and $PSBoundParameters.ContainsKey('Period')){throw 'Finalists covers all periods'}
 $folder=[IO.Path]::GetFullPath($Output)
@@ -36,6 +36,11 @@ $audit=$audit.Replace('/*DECK*/',($notes -join "`n"))
 $refs=@('netstandard','System.Collections','System.Runtime','System.Runtime.Extensions','System.Console','System.IO.FileSystem','System.Text.Encoding.Extensions',$core,$gameDll)
 Add-Type -TypeDefinition (($units -join "`n")+$audit) -ReferencedAssemblies $refs -CompilerOptions /optimize
 New-Item -ItemType Directory -Path $folder | Out-Null
+if($Actions){
+    if($Finalists -or $PSBoundParameters.ContainsKey('Period')){throw 'Actions uses the neutral comparison only'}
+    [GreedChamber.BalanceAudit]::Actions($folder,$Seeds)
+    return
+}
 if($Finalists){
     [GreedChamber.BalanceAudit]::Finalists($folder,$Seeds)
     return

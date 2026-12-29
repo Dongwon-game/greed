@@ -18,7 +18,7 @@ namespace GreedChamber
             Rect line=new Rect(Width/2-318,top-81,636,36);
             Plate(line,ink);
             string prefix=kind==run.Style?"유지":"합주";
-            Text(line,$"{prefix}   {Expedition.LinkName(kind)}   /   {Expedition.Challenge(kind)}   ·   {Expedition.Payoff(path,false)}",
+            Text(line,$"{Expedition.GiftFamily(gift)}   /   {prefix}  {Expedition.LinkName(kind)}   ·   {Expedition.Payoff(path,false)}",
                 16,notes[(int)kind],true);
         }
 

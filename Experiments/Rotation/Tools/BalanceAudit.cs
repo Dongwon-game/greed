@@ -268,6 +268,52 @@ namespace GreedChamber
             foreach(var kv in counts)log.WriteLine($"{kv.Key},{kv.Value}");
         }
 
+        // Paired 120s stress controls. The same three mandatory input streams
+        // are fed to each hand twice. The second run plays each legal follow-up
+        // perfectly. This measures the available effects, not human skill.
+        public static void Actions(string folder,int seeds)
+        {
+            using var data=new StreamWriter(Path.Combine(folder,"actions.csv"));
+            data.WriteLine("mode,risk,a,b,c,passive,active,blocks,echo,steals,chains");
+            for(int mode=0;mode<3;mode++)
+            for(int risk=0;risk<=6;risk++)
+            {
+                var charts=new Hit[seeds][];
+                for(int seed=0;seed<seeds;seed++)charts[seed]=Pattern(risk,seed,mode,true);
+                for(int a=0;a<22;a++)for(int b=a+1;b<23;b++)for(int c=b+1;c<24;c++)
+                {
+                    int[] gifts={a,b,c};
+                    if(Risk(gifts)!=risk)continue;
+                    int passive=0,active=0,blocks=0,echo=0,steals=0,chains=0;
+                    for(int seed=0;seed<seeds;seed++)
+                    for(int play=0;play<2;play++)
+                    {
+                        var e=Expedition.Infinite(seed,Paths(gifts),gifts);
+                        e.StartGift(1);e.GiveBonusGift(1);e.GiveRelic(1);
+                        var hits=charts[seed];
+                        for(int i=0;hits[i].time<120 && e.Hp>0;i++)
+                        {
+                            var h=hits[i];
+                            e.Resolve(h.result,h.tier,false,h.gate,h.delta);
+                            var next=hits[i+1];
+                            if(play==0 || h.result==Result.Miss || h.time+.635f>=120 ||
+                                next.gate.SecondStrike || next.time-h.time-(next.gate.Center-next.gate.Start)<=.755f)continue;
+                            int pick=e.CanPlay(0)?0:e.CanPlay(1) && (!e.CanPlay(2) || e.EchoPoints==0)?1:2;
+                            if(e.CanPlay(pick) && !e.UseArt(pick))throw new Exception("missed action");
+                        }
+                        if(play==0)passive+=e.Score;
+                        else
+                        {
+                            active+=e.Score;blocks+=e.Blocks;echo+=e.EchoTotal;
+                            steals+=e.Raids;chains+=e.Chains;
+                        }
+                    }
+                    data.WriteLine($"{mode},{risk},{a},{b},{c},{passive},{active},{blocks},{echo},{steals},{chains}");
+                }
+            }
+            File.WriteAllText(Path.Combine(folder,"seeds.txt"),seeds.ToString());
+        }
+
         public static void Run(string path,int seeds,int period)
         {
             System.Globalization.CultureInfo.CurrentCulture=System.Globalization.CultureInfo.InvariantCulture;

@@ -141,6 +141,101 @@ namespace GreedChamber
             File.WriteAllText(Path.Combine(check,"volley.txt"),report.ToString());
         }
 
+        // Test the notes that actually reach the runner. A palette swap, a
+        // different route label or a different score cannot change these keys.
+        void CheckRoutePhrases(StringBuilder report)
+        {
+            const int seeds=128;
+            for(int path=0;path<3;path++)
+            {
+                var rhythms=new HashSet<ulong>[4];
+                var moves=new HashSet<int>[4];
+                var keys=new HashSet<int>[4];
+                for(int j=0;j<4;j++)
+                {
+                    rhythms[j]=new HashSet<ulong>();
+                    moves[j]=new HashSet<int>();
+                    keys[j]=new HashSet<int>();
+                }
+                for(int roll=0;roll<seeds;roll++)
+                {
+                    var e=new Expedition(roll);
+                    for(int i=0;i<3;i++)e.Choose(i,path);
+                    var c=new Course(judge.Sources,roll,e,false,true);
+                    for(int j=0;j<4;j++)
+                    {
+                        float start=(j+1)*Trial.Passage;
+                        ulong mask=0;
+                        int devices=0,answers=0,off=0,calls=0;
+                        foreach(var g in c.Gates)
+                        {
+                            float t=g.Center-start;
+                            if(t<0 || t>=Trial.Passage)continue;
+                            Require(t*4==(int)(t*4),"off grid phrase");
+                            mask|=1UL<<(int)(t*4);
+                            devices=devices*4+(int)g.Side;
+                            answers=answers*4+(int)g.Answer;
+                            if(Expedition.Offbeat(g))off++;
+                            calls++;
+                            if(path==2 && j==0 && calls<=2)
+                                Require(t==calls && g.Answer!=Key.Center && g.SecondStrike==(calls==2),"forge opening");
+                        }
+                        Require(off==(path==0?0:path==1 && j==2?3:2),"offbeat budget");
+                        rhythms[j].Add(mask);
+                        moves[j].Add(devices);
+                        keys[j].Add(answers);
+                    }
+                }
+                for(int j=0;j<4;j++)
+                {
+                    Require(rhythms[j].Count==4 && moves[j].Count>=6 && keys[j].Count>=4,"route lacks variation");
+                    report.AppendLine($"route {path} room {j+1}, {seeds} seeds, {rhythms[j].Count} rhythms, {moves[j].Count} motions, {keys[j].Count} inputs");
+                }
+            }
+
+            int total=0;
+            for(int risk=0;risk<=6;risk++)
+            {
+                var e=new Expedition(83);
+                for(int j=0;j<3;j++)e.Choose(j,Mathf.Clamp(risk-2*j,0,2));
+                var openings=new HashSet<ulong>();
+                var replies=new HashSet<int>();
+                int goal=risk<2?11:risk<5?26:41;
+                for(int roll=0;roll<seeds;roll++)
+                {
+                    Key previous=Key.None,before=Key.None;
+                    float last=-3;
+                    int pairs=0,answers=0;
+                    ulong mask=0;
+                    for(int first=0;first<18;first+=6)
+                    {
+                        var c=new Course(judge.Sources,roll,e,true,true,first);
+                        for(int j=0;j<c.Gates.Length;j++)
+                        {
+                            var g=c.Gates[j];
+                            CheckSpacing(c,j);
+                            float at=c.Origin+g.Center;
+                            Require(g.Answer!=previous || g.Answer!=before,"triple across passage");
+                            Require(at-last>=(g.SecondStrike?1:1.5f),"rush across passage");
+                            if(at<Trial.Passage)
+                            {
+                                mask|=1UL<<(int)(at*4);
+                                answers=answers*4+(int)g.Answer;
+                            }
+                            if(at<180 && g.SecondStrike)pairs++;
+                            last=at;before=previous;previous=g.Answer;
+                            total++;
+                        }
+                    }
+                    Require(pairs==goal,"endless risk identity");
+                    openings.Add(mask);replies.Add(answers);
+                }
+                Require(openings.Count==4 && replies.Count>=8,"endless opening diversity");
+                report.AppendLine($"risk {risk}, {seeds} seeds, {goal} pairs before 180s, {openings.Count} opening rhythms, {replies.Count} opening inputs");
+            }
+            report.AppendLine($"endless from start to 216s, {total} events");
+        }
+
         void CheckLongPressure()
         {
             int checkedCount=0;
@@ -178,6 +273,7 @@ namespace GreedChamber
                 CheckPursuit(risk,e,report);
             }
             report.AppendLine($"checked {checkedCount} calls across seven risk levels");
+            CheckRoutePhrases(report);
             CheckPursuitPlay(report);
             File.WriteAllText(Path.Combine(check,"long-pressure.txt"),report.ToString());
         }

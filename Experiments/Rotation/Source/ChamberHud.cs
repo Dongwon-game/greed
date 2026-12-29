@@ -146,9 +146,9 @@ namespace GreedChamber
                     break;
                 case Page.Gift:
                     title="첫 기프트";
-                    detail="옆에서 오면 반대쪽으로, 위아래는 ↑ 또는 ↓\n회피하면 황금 +20, 3콤보마다 황금 +40";
+                    detail="옆은 반대로, 점프와 숙이기는 ↑ 또는 ↓\n낮은 북에 정박   ·   따닥이 들리면 북과 북 사이";
                     for(int i=0;i<3;i++)Row(i,keys[i]+"    "+Expedition.StarterName(i),colors[i]);
-                    Text(Button(3),"갈림길 기프트 24종   ·   고른 악기가 곡에 합류해요",17,gold);
+                    Text(Button(3),"갈림길에서 회피 뒤에 쓸 기술과 악기를 얻어요",17,gold);
                     break;
                 case Page.Slots:case Page.Save:
                     bool store=page==Page.Save;
@@ -241,6 +241,8 @@ namespace GreedChamber
             Text(new Rect(52,y-270,456,82),title,46,cream);
             Text(new Rect(54,y-183,451,90),detail,19,dim);
             if(page==Page.Prep || page==Page.Pause || page==Page.Details)Ensemble(y);
+            if(page==Page.Result && !writeFailed)ArtPanel(y);
+            if(page==Page.Pause)ArtTips(y);
             if(page==Page.Prep || !demo && (page==Page.Pause || page==Page.Details || page==Page.Result))
                 LinkPanel(y);
             if(page==Page.Home && !FirstSteps || page==Page.Slots || page==Page.Prep ||
@@ -371,7 +373,7 @@ namespace GreedChamber
             string sign=picked==0?"정박  ·  황금 확보":
                 picked==1?"엇박  ·  점프와 숙이기":$"연속 공격 {Course.RoutePairs(forks,2)}세트";
             int gift=run.OfferedGift(forks,picked);
-            sign=Expedition.GiftFamily(gift)+"   ·   "+ChamberAudio.OfferSound(gift)+" 합류   /   "+sign;
+            sign=sign+"   /   회피 후 "+techniques[picked]+"   ·   "+ChamberAudio.OfferSound(gift);
             Rect banner=new Rect(m-318,top-43,636,35);
             Plate(banner,ink);
             string lead=forks==0?(chosen==picked?"진행   "+routes[picked]:"이동 중   "+routes[picked]+" → "+routes[chosen]):
@@ -385,11 +387,11 @@ namespace GreedChamber
                 bool selected=i==picked;
                 Color primary=selected?ink:colors[i], normal=selected?ink:cream;
                 Plate(r,selected?colors[i]:ink);
-                string risk=forks==2?$"위험 +{i}   탈출 {Course.EscapeRoom(run.Risk+i)}개":$"위험 +{i}";
+                string risk=SkillOffer(i);
                 Text(new Rect(r.x+15,top+4,104,30),$"{keys[i]}   {routes[i]}",17,primary);
                 Text(new Rect(r.x+102,top+4,132,30),risk,15,primary,true);
                 string reward=i==0?$"{run.Gold:N0}점 확보":$"황금 +{Expedition.Loot(i)}";
-                Text(new Rect(r.x,top+32,r.width,32),$"함정 {Course.NextRoom(forks,i)}개   /   {reward}",19,normal,true);
+                Text(new Rect(r.x,top+32,r.width,32),$"위험 +{i}   ·   함정 {Course.NextRoom(forks,i)}   /   {reward}",16,normal,true);
                 Text(new Rect(r.x+9,top+64,r.width-18,27),run.Preview(forks,i),16,primary,true);
                 if(forks==1)Text(new Rect(r.x,top+90,r.width,26),Expedition.RelicName(i),15,normal,true);
                 if(selected)Box(new Rect(r.x+16,r.yMax-5,(r.width-16)*(Crossing-clock)/(Trial.Commit-Trial.ForkOpen),5),cream);
@@ -459,7 +461,7 @@ namespace GreedChamber
                 {
                     Rect tips=new Rect(m-209,H-89,418,48);
                     Plate(tips,ink);
-                    Text(tips,"금빛 선에서 두 표시가 만나면 화살표를 누르세요",17,cream,true);
+                    Text(tips,"낮은 북은 정박   ·   따닥이 들리면 북과 북 사이",17,cream,true);
                 }
                 return;
             }
@@ -491,6 +493,7 @@ namespace GreedChamber
                 }
             }
             if(!demo && run.Style!=Expedition.Link.None)LinkMeter();
+            if(!demo)ActionHud();
             if(next>=chart.Gates.Length)return;
             var g=chart.Gates[next];
             bool paired=chart.Leads(next);
@@ -501,12 +504,21 @@ namespace GreedChamber
             Plate(cue,ink);
             string action=g.Answer==Key.Center?"↑ ↓":g.Answer==Key.Left?"←":"→";
             float window=g.Pattern.GoodWindowSeconds;
-            string beat=Expedition.Offbeat(g)?"엇박":"정박";
+            string beat=Expedition.Offbeat(g)?"엇박  따닥":"정박  둥";
             Text(cue,action+"   "+Trial.Actions[(int)g.Side]+"   ·   "+beat+"   "+(d>window?"준비":d< -window?"늦음":"지금"),21,c,true);
             float span=122*Mathf.Clamp01(Mathf.Abs(d));
             Box(new Rect(m-2,149,4,11),cream);
             Box(new Rect(m-span-6,149,6,11),c);
             Box(new Rect(m+span,149,6,11),c);
+            if(!artOpen && SpaceForArt(next) && Local<g.Center)
+            {
+                Rect tip=new Rect(m-177,paired||g.SecondStrike?205:166,354,34);
+                string ward=run.ShieldAvailable?"   꾹 방패":"";
+                string echo=run.Level(1)>0?"    "+Arrow(g.Answer)+" 메아리":"";
+                string raid=run.Level(2)>0?"    "+Arrow(Grab(g.Answer,g.Side))+" 약탈":"";
+                Plate(tip,ink);
+                Text(tip,"회피 후"+ward+echo+raid,15,dim,true);
+            }
             if(paired || g.SecondStrike)
             {
                 Rect link=new Rect(m-88,168,176,32);
