@@ -180,7 +180,7 @@ namespace GreedChamber
         void Pause(bool pause)
         {
             page=pause ? Page.Pause : Page.Play;
-            if(pause){sound.Pause(true);holdingArt=false;}
+            if(pause)sound.Pause(true);
             else if(check!=null)sound.Pause(false);
             else ready=1.5f;
         }
@@ -222,7 +222,7 @@ namespace GreedChamber
                 return;
             }
             if(click)key=Fork || SteeringReady ? ForkTouch(CursorPoint) : Trial.Touch(CursorPoint.x/Width);
-            Tick(clock+Mathf.Min(.10f,Time.unscaledDeltaTime),key,HeldDodge());
+            Tick(clock+Mathf.Min(.10f,Time.unscaledDeltaTime),key);
             DrawWorld();
         }
 
@@ -235,7 +235,7 @@ namespace GreedChamber
             return Key.None;
         }
 
-        void Tick(float now,Key key,Key held=Key.None)
+        void Tick(float now,Key key)
         {
             if(!Playing)return;
             bool couldSteer=SteeringReady;
@@ -246,12 +246,11 @@ namespace GreedChamber
             // coordinate system before advancing. Keep a whole passage behind us.
             while(next<chart.Gates.Length && Local>chart.Gates[next].Deadline)
             {
-                if(FireAtDevice(chart.Gates[next],Key.None))continue;
+                if(ClearDevice(chart.Gates[next]))continue;
                 Resolve(chart.Gates[next],Key.None);
                 if(!Playing)return;
             }
             if(endless && Local>=48)LoadChart(chart.First+3);
-            if(Respond(key,held))key=Key.None;
             if(Heist && forks<3 && now>=Crossing)
             {
                 chosen=LaneChoice;
@@ -283,13 +282,14 @@ namespace GreedChamber
             if(next<chart.Gates.Length)
             {
                 var g=chart.Gates[next];
-                bool counter=run.CounterReady && !g.SecondStrike || run.FirePending && g.SecondStrike;
-                if(!counter && warned!=next && Local>=g.Warning-.38f)
+                bool automatic=run.WillBreak(g,chart.Leads(next));
+                if(!automatic && warned!=next && Local>=g.Warning-.38f)
                 {
                     warned=next;
                     sound.Warn(g.Answer,g.Center-Local,Expedition.Offbeat(g));
                 }
-                if(!FireAtDevice(g,key) && key!=Key.None && !counter)
+                if(automatic)ClearDevice(g);
+                else if(key!=Key.None)
                 {
                     if(Local>=g.Start) Resolve(g,key);
                     else Animate(key,Local>=g.Start-.55f?g.Pattern.AvoidanceType:Move.None,false);
@@ -324,17 +324,14 @@ namespace GreedChamber
                 }
             }
             next++;
-            artOpen=false;
             if(run.Parried)
             {
-                ArtFlash(0,run.CounterReady?"막아냈어요   ·   다음 함정 자동 반격":"방패로 막음   ·   체력 보전");
+                Hint(run.CounterReady?"방패 반격":"방패로 막음",.58f);
                 ResetImpact();
                 Animate(key,g.Pattern.AvoidanceType,false);
                 sound.Resonance();
                 return;
             }
-            if(r!=Result.Miss)OpenArt(g,key);
-            if(run.EchoPoints>0)ArtFlash(1,workshop?"잔상 회피":"잔상 회피   +"+run.EchoPoints+"점");
             sound.Judge(r);
             if(run.LinkFired)
             {
@@ -376,7 +373,7 @@ namespace GreedChamber
             if(Fork)hall.Preview(forks+1,LaneChoice,clock);
             hall.SetPressure(run.Risk,run.RecoveredCore);
             float t=Mathf.Clamp01((clock-moveAt)/.65f);
-            hall.Power(run,clock,clock-powerAt,stealSide,next);
+            hall.Power(run,clock,clock-powerAt,powerSide,next);
             hall.Draw(Local,true,t>=1?Move.None:pose,t,direction,t<1&&missed,lane,Recoil(),ReadCondition());
             DrawImpact();
             DrawTreasure(approach?mark:-1);
