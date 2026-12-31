@@ -156,7 +156,7 @@ namespace GreedChamber
         {
             if(!Playing)return;
             passed=win;
-            if(Heist)sound.EndRun(win);else sound.Stop();
+            if(Heist){run.Settle();sound.EndRun(win);}else sound.Stop();
             page=Page.Result;
             linkAt=-10;
             hall.Song(Expedition.Link.None,-1);
@@ -172,7 +172,6 @@ namespace GreedChamber
             }
             else if(!demo)
             {
-                run.Settle();
                 personalBest=run.Score>save.NormalBest;
                 writeFailed=!save.FinishNormal(run);
             }
@@ -187,6 +186,25 @@ namespace GreedChamber
         void OnApplicationFocus(bool active) {if(check==null && !active && Playing)Pause(true);}
         void OnDestroy() {sound?.Dispose();hall?.Dispose();}
 
+        static readonly Func<int,Touch> TouchAt=Input.GetTouch;
+        Vector2 pointerPixel;
+        // The previous thumb may still be down. Pick a single fresh contact
+        // for every consumer this frame and ignore the emulated mouse click.
+        static bool ReadPress(int count,Func<int,Touch> touchAt,bool mouseDown,Vector2 mouse,out Vector2 point)
+        {
+            point=mouse;
+            if(count==0)return mouseDown;
+            for(int i=0;i<count;i++)
+            {
+                Touch touch=touchAt(i);
+                if(i==0)point=touch.position;
+                if(touch.phase!=TouchPhase.Began)continue;
+                point=touch.position;
+                return true;
+            }
+            return false;
+        }
+
         void Update()
         {
             if(check!=null || hall==null)return;
@@ -194,8 +212,7 @@ namespace GreedChamber
             bool esc=Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(KeyCode.P);
             bool enter=Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter);
             Key key=ReadKey();
-            bool click=Input.GetMouseButtonDown(0);
-            if(Input.touchCount>0)click=Input.GetTouch(0).phase==TouchPhase.Began;
+            bool click=ReadPress(Input.touchCount,TouchAt,Input.GetMouseButtonDown(0),Input.mousePosition,out pointerPixel);
             if(!Playing)
             {
                 if(page==Page.Result && LastBlow && finalImpactAge<ImpactDuration)

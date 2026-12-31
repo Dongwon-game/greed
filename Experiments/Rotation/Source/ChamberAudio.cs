@@ -43,6 +43,10 @@ namespace GreedChamber
             stroke.clip = Load("TimingTap");
             reward = Voice(RewardGain);
             powerVoice = Voice(RewardGain);
+            // Preserve the clock and direction when the device has a low
+            // voice limit. A flourish can briefly involve several one-shots.
+            warning.priority=stroke.priority=48;
+            powerVoice.priority=160;
             left = Load("TrapLeft");
             right = Load("TrapRight");
             center = Load("TrapCenter");
@@ -77,6 +81,7 @@ namespace GreedChamber
             grid.clip=generated[GridName];
             voices.Add(grid);
             pickup=Voice(PickupGain);
+            grid.priority=pickup.priority=48;
             loops = voices.ToArray();
             foreach (var part in loops) part.loop = true;
             giftCues = new AudioClip[GiftCount];
@@ -177,6 +182,8 @@ namespace GreedChamber
             if (!music) return;
             Stop();
             arrangement=expedition;
+            heardBank=expedition.BankedStake;
+            heardLoss=expedition.LostStake;
             night=infinite;
             training=practice;
             // A saved ensemble enters on the very first beat. Finish rendering
@@ -194,7 +201,10 @@ namespace GreedChamber
         {
             if (!Live) return;
             clock = Mathf.Max(0f, time);
-            powerVoice.volume=PowerGain(clock,warnedAt,target);
+            int change=StakeSound(arrangement.BankedStake,arrangement.LostStake,ref heardBank,ref heardLoss);
+            if(change>=0)powerStack.Enter(clock,PowerFX.Gold,false);
+            MixAccents();
+            if(change>=0)powerVoice.PlayOneShot(powerSounds[change],.90f);
             PrepareOffer();
             foreach (var part in loops)
             {
@@ -252,7 +262,7 @@ namespace GreedChamber
             stroke.Stop();
             target=clock+secondsUntilCenter;
             warnedAt=target-Trial.Beat;
-            powerVoice.volume=PowerGain(clock,warnedAt,target);
+            MixAccents();
             Mix(arrangement.Risk);
             SchedulePair();
         }
@@ -265,7 +275,7 @@ namespace GreedChamber
             pickup.Stop();
             target=warnedAt=-1;
             scheduled=false;
-            powerVoice.volume=RewardGain;
+            MixAccents();
         }
 
         public void Judge(Result result)
@@ -306,8 +316,11 @@ namespace GreedChamber
         public void EndRun(bool won)
         {
             bool audible = Live;
+            int change=audible?StakeSound(arrangement.BankedStake,arrangement.LostStake,ref heardBank,ref heardLoss):-1;
             Stop();
-            if (audible) reward.PlayOneShot(won ? clear : fall, .82f);
+            if(!audible)return;
+            if(change>=0)powerVoice.PlayOneShot(powerSounds[change],.76f);
+            reward.PlayOneShot(won ? clear : fall, change>=0?.56f:.82f);
         }
 
         public void Pause(bool value)
@@ -331,6 +344,8 @@ namespace GreedChamber
             effects.Stop();
             reward.Stop();
             powerVoice.Stop();
+            powerStack=default;
+            reward.volume=powerVoice.volume=RewardGain;
             scheduled = false;
         }
 

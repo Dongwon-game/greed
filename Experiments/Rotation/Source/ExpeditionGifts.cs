@@ -16,7 +16,7 @@ namespace GreedChamber
             ("바늘귀","오차 60ms 안 +20"),("황금 박자","3콤보마다 +64"),
             ("리스크 업","정확 +5 · 위험당 +5"),("리커버리","실수·Good 직후 정확 +68"),
             ("브레이크스루","연타 2타 회피 +52"),("라스트 찬스","방 후반 또는 반피 이하 +22"),
-            ("한 끗","끝 0.1초 Good +100"),("벼랑 끝","회피 +12 · 위험 3부터 +24"),
+            ("한 끗","끝 0.1초 Good +100"),("벼랑 끝","판돈 축적 · 회피 +2 · 위험 3부터 +4"),
             ("비트 싱크","정박 정확 +14"),("리듬 플로우","엇박 다음 회피 +52"),
             ("모래 시계","중앙 정확과 다음 좌우 +62"),("에코 플로우","같은 박 연속 회피 +14"),
             ("오프비트","엇박 정확 +68"),("불의 메아리","연타 둘 다 정확 +60")
@@ -91,13 +91,14 @@ namespace GreedChamber
                     14 when gate.SecondStrike => 52,
                     15 when lateRoom || Hp<=MaxHp/2 => 22,
                     16 when !exact && offset>=gate.Pattern.GoodWindowSeconds-.1f => 100,
-                    17 => Risk>=3 ? 24 : 12,
+                    // Most of the payout now stays at risk until cashed.
+                    17 => Risk>=3 ? 4 : 2,
                     18 when exact && !off => 14,
                     19 when previousOffbeat==true => 52,
                     20 when (center ? exact : previousExact && previousAnswer==Key.Center) => 62,
                     21 when previousOffbeat==off => 14,
                     22 when exact && off => 68,
-                    23 when exact && gate.SecondStrike && previousExact => 60,
+                    23 when exact && gate.SecondStrike && previousExact && !brokenOpener => 60,
                     _ => 0
                 };
                 if(award>0 || id==1 && Hp<MaxHp || id==2 || id==3 || exact && (id==4 || id==5))
@@ -108,6 +109,7 @@ namespace GreedChamber
             }
             if(count>1)Trigger+=" 외 "+(count-1);
             previousOffbeat=off;
+            brokenOpener=false;
             previousExact=exact;
             previousAnswer=gate.Answer;
             return mask;
@@ -116,6 +118,7 @@ namespace GreedChamber
         void BreakGiftChain()
         {
             previousOffbeat=null;
+            brokenOpener=false;
             previousExact=false;
             previousAnswer=Key.None;
         }

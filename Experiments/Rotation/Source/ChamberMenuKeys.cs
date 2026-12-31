@@ -88,10 +88,10 @@ namespace GreedChamber
             Plate(new Rect(x,top,w,204),ink);
             void Line(int i,string value,Color color,int size=17)=>
                 Text(new Rect(x+20,top+9+i*36,w-40,39),value,size,color);
-            Line(0,"첫 달리기",gold,21);
-            Line(1,"옆 함정은 반대쪽으로    ←    →",cream);
-            Line(2,"바닥과 천장은    ↑  또는  ↓  한 번",cream);
-            Line(3,"갈림길은 원하는 쪽으로    ←    ↓    →",mint);
+            Line(0,"한 번 터치해 회피",gold,21);
+            Line(1,"옆 함정은 반대쪽, 바닥과 천장은 가운데",cream);
+            Line(2,"갈림길에서 원하는 쪽을 터치하세요",cream);
+            Line(3,"키보드는  ←  ↓  →    ·    기프트는 자동 발동",mint,16);
             Box(new Rect(x+20,top+156,w-40,1),plum);
             Line(4,"탈출한 조합을 저장하면 무한 도전 2회",gold,16);
         }
@@ -102,7 +102,7 @@ namespace GreedChamber
             if(!SteeringReady)
                 Text(line,"앞에 갈림길   ·   마지막 함정을 먼저 피하세요",17,cream,true);
             else
-                Text(line,"←  ↓  →     미리 고르기    /    현재   "+routes[chosen],18,colors[chosen],true);
+                Text(line,"갈 길을 터치하세요    /    현재   "+routes[chosen],18,colors[chosen],true);
         }
 
         // Exercise the same navigation and steering code as Update without

@@ -164,7 +164,9 @@ namespace GreedChamber
                 Tick(11.49f,Key.Right);
                 Tick(11.51f,Key.None);
                 Require(run.Paths[0]==0,"last frame steering");
-                Begin(false,2);
+                // Fix the gift roll so a charged fire pair cannot carry full HP
+                // through the last seven devices with only five actual misses.
+                Begin(false,2,false,7);
                 Auto(47.65f,2);
                 Require(run.RecoveredCore && Playing && !save.Pending,"pickup is not victory");
                 int atRisk=run.Gold, earned=run.Score;
@@ -188,7 +190,7 @@ namespace GreedChamber
                 Require(run.Paths[0]==0 && run.Secured==100,"bank the opening");
                 Auto(27,2);
                 Auto(59.90f,1);
-                int carried=run.Gold;
+                int carried=run.Gold+run.Stake;
                 Require(run.Paths[1]==2&&run.Paths[2]==1&&run.Risk==3&&run.Relic==2&&carried>340,"mixed");
                 Auto(60.05f,1);
                 Require(passed && run.EscapeAward==carried*2 && save.Pending,"mixed clear");
@@ -248,7 +250,7 @@ namespace GreedChamber
                 int oldGift=run.BonusGift,oldRelic=run.Relic;
                 Pause(true);Tick(1,Key.Left);Require(clock==0,"pause");Pause(false);
                 Auto(180,2);
-                Require(Playing && run.Miss==0 && run.Exact>70 && run.Risk==6,"endless "+run.Miss+" "+run.Exact);
+                Require(Playing && run.Miss==0 && run.Exact+run.Shatters>70 && run.Exact>50 && run.Risk==6,"endless "+run.Miss+" "+run.Exact);
                 yield return null;
                 Capture("endless");
                 Finish(false);
@@ -266,7 +268,7 @@ namespace GreedChamber
                 Begin(false,0,true);Auto(24.02f,0);
                 Require(passed && run.Exact==8,"demo");
                 Home();
-                File.WriteAllText(Path.Combine(check,"passed.txt"),$"{Screen.width}x{Screen.height} {normalGates} normal gates, 27 paths x 100 seeds, 27 steering replays, 4 banking runs, 3 landscapes, 4 reply tests, 6 cadence runs, 7 endless tiers, mixed, loss, escape, matched {tested} infinite gates, isolated save/reload, three slots, two uses, 180s infinite, pause, death, lesson, {instruments} offline instruments, muted");
+                File.WriteAllText(Path.Combine(check,"passed.txt"),$"{Screen.width}x{Screen.height} {normalGates} normal gates, 27 paths x 100 seeds, 27 steering replays, 4 banking runs, 3 landscapes, 4 reply tests, 12 cadence runs, 7 endless tiers, mixed, loss, escape, matched {tested} infinite gates, isolated save/reload, three slots, two uses, 180s infinite, pause, death, lesson, {instruments} offline instruments, muted");
                 Application.Quit(0);
             }
         }
@@ -301,7 +303,8 @@ namespace GreedChamber
                 int expected=3+Course.EscapeRoom(run.Risk);
                 for(int j=0;j<3;j++)expected+=Course.NextRoom(j,order[j]);
                 foreach(var amount in run.ChapterPoints)scored+=amount;
-                Require(run.Exact==expected && passed && run.Miss==0 && save.Pending && scored==run.Score &&
+                Require(run.Exact+run.Shatters==expected && run.Exact*3>=expected*2 &&
+                    passed && run.Miss==0 && save.Pending && scored==run.Score &&
                     run.Relic==order[1] && run.Settled,"accounted heist");
                 if(code==0)safe=run.Score;
                 if(code==13)typical=run.Score;
@@ -367,7 +370,7 @@ namespace GreedChamber
             Require(!Expedition.Offbeat(straight) && Expedition.Offbeat(off),"on/off beat");
             float edge=straight.Pattern.GoodWindowSeconds-.05f;
             Require(judge.Decide(straight,straight.Answer,edge)==Result.Good,"edge judgement");
-            int[] expected={10,0,30,0,16,36,12,20,42,18,20,64,5,68,52,22,100,12,14,52,62,14,68,60};
+            int[] expected={10,0,30,0,16,36,12,20,42,18,20,64,5,68,52,22,100,2,14,52,62,14,68,60};
             for(int id=0;id<Expedition.GiftCount;id++)
             {
                 int path=Expedition.GiftPath(id);
@@ -410,7 +413,8 @@ namespace GreedChamber
             Require(Array.TrueForAll(counts,x=>x==8),"unbalanced catalogue");
             var stack=Expedition.Infinite(77,new[]{0,1,2},new[]{6,7,11});
             for(int i=0;i<3;i++)stack.Resolve(Result.Success,1,false,straight);
-            Require(stack.GiftBonus==96 && stack.LastAward==202 && stack.Combo==3,"three gift stack");
+            Require(stack.GiftBonus==96 && stack.LastAward==202+32+26 && stack.SkillAward==32 &&
+                stack.EchoPoints==26 && stack.Combo==3,"three gift stack");
             var breath=Expedition.Infinite(77,new[]{0,0,1},new[]{0,1,3});
             breath.Resolve(Result.Good,1,false,straight,-.2f);
             Require(breath.GiftBonus==10,"full health bonus once");
@@ -422,17 +426,17 @@ namespace GreedChamber
             Require(breath.GiftBonus==0 && breath.LastAward>goodAward,"exact still beats Good");
             var low=Expedition.Infinite(77,new[]{0,0,2},new[]{1,15,17});
             low.Resolve(Result.Success,1,false,straight);
-            Require(low.Risk==2 && low.GiftBonus==12,"safe safe greedy floor");
+            Require(low.Risk==2 && low.GiftBonus==2 && low.Stake==24,"safe safe greedy floor");
             var pair=Expedition.Infinite(77,new[]{1,2,2},new[]{3,17,23});
             pair.Resolve(Result.Good,1,false,off,-.2f);
             pair.Resolve(Result.Success,1,false,reply);
-            Require(pair.GiftBonus==24,"Good cannot open exact pair");
+            Require(pair.GiftBonus==4,"Good cannot open exact pair");
             pair.Resolve(Result.Success,1,false,off);
             pair.Resolve(Result.Success,1,false,reply);
-            Require(pair.GiftBonus==84,"exact pair at high risk");
+            Require(pair.GiftBonus==64,"exact pair at high risk");
             pair.Resolve(Result.Miss,1,false,off);
             pair.Resolve(Result.Success,1,false,reply);
-            Require(pair.GiftBonus==24,"miss must break exact pair");
+            Require(pair.GiftBonus==4,"miss must break exact pair");
             File.WriteAllText(Path.Combine(check,"gift-play.txt"),report.ToString());
         }
 

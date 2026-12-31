@@ -118,11 +118,14 @@ namespace GreedChamber
         void CheckCadence()
         {
             var report=new StringBuilder();
+            // 7 rolls gold, sight and stake on the forge. All ten pairs
+            // require real dodges. 72 adds sight + flame to the same pressure.
+            foreach(int roll in new[]{7,72})
             foreach(int cooldown in new[]{1200,1490})
             for(int path=0;path<3;path++)
             {
                 // A deliberately rate-limited player, not a human difficulty estimate.
-                Begin(false,1,false,72);
+                Begin(false,1,false,roll);
                 float last=-2;
                 while(Playing && clock<61)
                 {
@@ -134,8 +137,17 @@ namespace GreedChamber
                 }
                 Require(!Playing && run.Settled && !writeFailed,"cadence settlement");
                 if(path==0)Require(passed && run.Miss==0,"safe pace");
-                if(path==2)Require(cooldown==1200 ? passed && run.Good>=10 : !passed && run.LostGold>0,"volley impact");
-                report.AppendLine($"{cooldown}ms cooldown, route {path}, escaped {passed}, HP {run.Hp}, exact {run.Exact}, good {run.Good}, miss {run.Miss}, score {run.Score}, lost {run.LostGold}");
+                if(path==2)
+                {
+                    if(cooldown==1200)
+                    {
+                        Require(passed && run.Miss==0 && run.Good+run.BrokenOpeners==10,
+                            $"volley accounting {roll} good={run.Good} cleared={run.BrokenOpeners}");
+                        Require(roll==7 ? run.Shatters==0 : run.BrokenOpeners>0 && run.Good>0,"volley loadout");
+                    }
+                    else Require(!passed && run.LostGold>0,"volley impact "+roll);
+                }
+                report.AppendLine($"seed {roll}, {cooldown}ms cooldown, route {path}, escaped {passed}, HP {run.Hp}, exact {run.Exact}, good {run.Good}, broken pairs {run.BrokenOpeners}, miss {run.Miss}, score {run.Score}, lost {run.LostGold}");
                 if(passed){Choose(0);Choose(3);Choose(0);}else Home();
             }
             File.WriteAllText(Path.Combine(check,"volley.txt"),report.ToString());
@@ -366,22 +378,30 @@ namespace GreedChamber
                 volleysSeen=volleysCleared=0;
                 LoadChart(0);
                 Auto(372,2);
-                Require(Playing && run.Miss==0 && run.Good==0 && volleysSeen==volleysCleared &&
-                    chart.First==30 && run.Exact==(path==0?218:235) && volleysSeen==(path==0?43:105),
+                int totalPairs=path==0?43:105;
+                Require(Playing && run.Miss==0 && run.Blocks==0 && run.Good==0 &&
+                    chart.First==30 && run.Exact+run.Shatters==(path==0?218:235) &&
+                    volleysSeen+run.FireChains==totalPairs && volleysCleared+run.BrokenOpeners==totalPairs,
                     "stream skipped or repeated an attack");
                 report.AppendLine($"risk {run.Risk}, 372s streamed: {run.Exact} exact, {volleysCleared} volleys");
                 int opening=next;
-                while(opening<chart.Gates.Length && !(chart.Leads(opening) && Expedition.Offbeat(chart.Gates[opening])))
-                    opening++;
+                while(opening<chart.Gates.Length)
+                {
+                    if(chart.Leads(opening) && Expedition.Offbeat(chart.Gates[opening]) &&
+                        !run.WillBreak(chart.Gates[opening],true))break;
+                    Auto(chart.Origin+chart.Gates[opening].Center+.06f,2);
+                    opening=next;
+                }
                 Require(opening+1<chart.Gates.Length,"missing late syncopated volley");
                 var a=chart.Gates[opening];
                 float response=chart.Origin+chart.Gates[opening+1].Center;
                 Auto(chart.Origin+a.Center-.12f,2);
                 int landed=run.Exact;
                 while(Playing && clock<chart.Origin+a.Deadline+.01f)Tick(clock+.05f,Key.None);
-                Require(Playing && run.Miss==1 && next==opening+1,"miss crossed into second strike");
+                Require(Playing && run.Miss+run.Blocks==1 && next==opening+1,"miss crossed into second strike");
                 Auto(response+.08f,2);
-                Require(Playing && run.Exact==landed+1 && run.Miss==1 && volleysSeen==volleysCleared+1,
+                Require(Playing && run.Exact==landed+1 && run.Miss+run.Blocks==1 &&
+                    volleysSeen+run.FireChains==volleysCleared+run.BrokenOpeners+1,
                     "late recovery failed");
                 report.AppendLine($"risk {run.Risk}, missed opening, recovered at {response}s");
                 Home();
@@ -420,7 +440,8 @@ namespace GreedChamber
                             }
                             chapter=room;
                         }
-                        live.Resolve(Result.Success,c.Difficulty[i],true,c.Gates[i]);
+                        if(!live.TryBreak(c.Gates[i],c.Gates[i].Center,c.Leads(i)))
+                            live.Resolve(Result.Success,c.Difficulty[i],true,c.Gates[i]);
                     }
                     live.Settle();
                     Require(live.Settled && live.LostGold==0 && live.Hp>0,"settlement");

@@ -6,6 +6,7 @@ param([Parameter(Mandatory)][string]$Game,[Parameter(Mandatory)][string]$Output,
       [switch]$Finalists,[switch]$Actions)
 $ErrorActionPreference='Stop'
 if($Finalists -and $PSBoundParameters.ContainsKey('Period')){throw 'Finalists covers all periods'}
+if($Finalists -and $Actions){throw 'Choose either Finalists or Actions'}
 $folder=[IO.Path]::GetFullPath($Output)
 if([IO.Path]::GetPathRoot($folder) -ine 'C:\' -or (Test-Path -LiteralPath $folder)){throw 'Use a fresh C: output folder'}
 $src=Join-Path $PSScriptRoot '../Source'
@@ -33,18 +34,29 @@ $notes=@($raw | Where-Object {$_ -match '^\s*new GreedLastPatternModel\("'} |Sel
 if($LASTEXITCODE -or $notes.Count -ne 4){throw 'Missing pinned deck'}
 $audit=Get-Content -LiteralPath "$PSScriptRoot/BalanceAudit.cs" -Encoding UTF8 -Raw
 $audit=$audit.Replace('/*DECK*/',($notes -join "`n"))
+if($Actions){
+    # The fixed 5e9407 build receives only the original dodge inputs. Use
+    # the same Gate and Trial definitions and exactly the same input stream.
+    $baseline='9e39ebdaa5bf6a988a0403f1a5bf4ad5d402a26b'
+    $reference=foreach($name in 'Expedition','ExpeditionGifts','ExpeditionLinks','ExpeditionArts','ChamberSeason'){
+        $old=git -C $PSScriptRoot show "${baseline}:Experiments/Rotation/Source/$name.cs"
+        if($LASTEXITCODE -or !$old){throw "Missing passive reference $name from $baseline"}
+        "namespace GreedChamber.Passive {`n"+(($old -join "`n") -replace 'namespace GreedChamber\s*\{','')
+    }
+    $units=@("#define ACTIONS_AUDIT")+$units+$reference
+}
 $refs=@('netstandard','System.Collections','System.Runtime','System.Runtime.Extensions','System.Console','System.IO.FileSystem','System.Text.Encoding.Extensions',$core,$gameDll)
 Add-Type -TypeDefinition (($units -join "`n")+$audit) -ReferencedAssemblies $refs -CompilerOptions /optimize
 New-Item -ItemType Directory -Path $folder | Out-Null
+$phase=if($PSBoundParameters.ContainsKey('Period')){$Period}else{-1}
 if($Actions){
-    if($Finalists -or $PSBoundParameters.ContainsKey('Period')){throw 'Actions uses the neutral comparison only'}
-    [GreedChamber.BalanceAudit]::Actions($folder,$Seeds)
+    [GreedChamber.BalanceAudit]::Actions($folder,$Seeds,$phase)
+    Get-Content -LiteralPath "$folder/actions-summary.txt" -Encoding UTF8
     return
 }
 if($Finalists){
     [GreedChamber.BalanceAudit]::Finalists($folder,$Seeds)
     return
 }
-$phase=if($PSBoundParameters.ContainsKey('Period')){$Period}else{-1}
 [GreedChamber.BalanceAudit]::Run($folder,$Seeds,$phase)
 Get-Content -LiteralPath "$folder/seed72.txt"

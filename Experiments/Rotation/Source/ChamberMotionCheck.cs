@@ -76,7 +76,7 @@ namespace GreedChamber
                 yield return null;
                 Capture(Path.Combine("run",i.ToString("D4")),true);
             }
-            Require(run.Paths[0]==2 && run.Miss==0 && volleysCleared==2 && !run.Settled,"film route");
+            Require(run.Paths[0]==2 && run.Miss==0 && volleysCleared+run.BrokenOpeners==2 && !run.Settled,"film route");
             Home();
         }
 

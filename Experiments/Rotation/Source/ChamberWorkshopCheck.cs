@@ -55,7 +55,7 @@ namespace GreedChamber
                 string path=Path.Combine(dir,"greed-chamber-v1.json");
                 string originalBytes=File.ReadAllText(path);
                 SelectRow(2);
-                // Same miss, same offbeat pair, same side gesture, same shot.
+                // Same miss and same two taps, no other input.
                 // Only the last slot changes. The injury also tests recovery.
                 for(int i=0;i<5;i++)
                 {
@@ -66,8 +66,8 @@ namespace GreedChamber
                     Tick(gates[0].Deadline+.02f,Key.None);
                     Tick(gates[1].Center,gates[1].Answer);
                     Tick(gates[2].Center,gates[2].Answer);
-                    Tick(gates[2].Center+Trial.Beat,grabKey);
-                    Require(run.Casts==1 && run.Miss==1 && run.Exact==2 && run.Marked && (run.FX&PowerFX.Dash)!=0 &&
+
+                    Require(run.Casts>=1 && run.Miss==1 && run.Exact==2 && (run.FX&PowerFX.Dash)!=0 &&
                         ((run.FX&PowerFX.Flame)!=0)==(i==0) && (run.Beads>0 || run.Barrier)==(i==1) &&
                         (run.Stake>0)==(i==2) && (run.Amplified>0)==(i==3) && (run.HitsRecovered>0)==(i==4),
                         "same dash different third gift "+i);
@@ -81,14 +81,14 @@ namespace GreedChamber
                         Tick(clock+.52f,Key.None);DrawWorld();
                         yield return null;Capture("fire-follow");
                     }
-                    Tick(gates[3].Warning,Grab(gates[3].Answer,gates[3].Side));
-                    Require(next==4 && run.BrokenByHand==1 && run.Exact==2 && run.Miss==1,"aimed shot "+i);
-                    Require(run.Marked==(i==3),"only an offbeat battery reloads the shot");
+                    Tick(gates[3].Center,gates[3].Answer);
+                    Require(next==4 && run.Exact==3,"single dodge");
                     Pause(true);
                     SelectRow(1);
                 }
                 Course baseline=null;
-                int gestureMask=0;
+                var workload=new System.Collections.Generic.HashSet<int>();
+
                 for(int i=0;i<Trials.Length;i++)
                 {
                     SelectRow(10+i);
@@ -111,21 +111,20 @@ namespace GreedChamber
                         if(Expedition.Offbeat(g))off++;
                     }
                     Require(devices==15 && pairs>=3 && off>0,"mixed sample "+devices+" "+pairs+" "+off);
-                    var first=chart.Gates[0];
-                    int hand=Expedition.Gesture(Trials[i].c);
-                    gestureMask|=1<<hand;
-                    Tick(first.Center,first.Answer,first.Answer);
-                    Require(artOpen,"first call opens a skill");
-                    Key tap=hand==1?first.Answer:hand==2?grabKey:Key.None;
-                    Tick(first.Center+Trial.Beat,tap,hand==0?first.Answer:Key.None);
-                    Require(run.Casts==1 && (run.FiredGifts&(1<<Trials[i].c))!=0,"third gift fired "+i);
-                    log.AppendLine($"{i+1} {WorkshopName}: risk {run.Risk}, calls {calls}, pairs {pairs}, offbeat {off}, gesture {hand}, effect {run.FX}");
-                    Tick(clock+.11f,Key.None);
+                    Auto(chart.Gates[2].Center+.13f,0);
+                    Require(run.Casts>0 && run.Exact==3,"automatic opener");
                     DrawWorld();
                     yield return null;
                     if(i==0 || i==5 || i==6 || i==7)Capture("workshop-"+(i+1));
                     Auto(WorkshopSeconds+.1f,0);
-                    Require(page==Page.Result && workshop && passed && next==calls && run.Miss==0,"sample completion "+i);
+                    Require(page==Page.Result && workshop && passed && next==calls && run.Miss==0 &&
+                        run.Exact+run.Shatters==calls && run.Casts<=run.Exact,"sample completion "+i);
+                    log.AppendLine($"{i+1} {WorkshopName} hits={run.Exact} broken={run.Shatters} flame={run.FireChains} bank={run.BankedStake} echo={run.EchoTotal}");
+                    if(i==0)Require(run.FireChains>0,"fire combo");
+                    if(i==5)Require(run.Shatters>0 && run.Barrier,"full health counter");
+                    if(i==6)Require(run.EchoTotal>0 && run.FireChains==0,"rhythm echo");
+                    if(i==7)Require(run.BankedStake>0 && run.Shatters==0,"automatic bank without attack");
+                    if(i==0 || i>=5)workload.Add(run.Exact);
                     if(i==0)
                     {
                         Capture("workshop-result");
@@ -141,8 +140,9 @@ namespace GreedChamber
                     Require(page==Page.Workshop && save.Pending && save.Uses(1)==2 && !save.HasResult &&
                         File.ReadAllText(path)==originalBytes,"sample must not touch the save");
                 }
-                Require(gestureMask==7,"hold repeat and cross available");
-                log.AppendLine("PASS 24 selectable, 8 presets, fixed chart, custom start, retry, pause exit, loss, clear, pending and slot unchanged");
+
+                Require(workload.Count>=3,"different input load on fixed road");
+                log.AppendLine("PASS 24 selectable, 8 presets, fixed chart, different input counts, custom start, retry, pause exit, loss, clear, pending and slot unchanged");
                 File.WriteAllText(Path.Combine(check,"workshop.txt"),log.ToString());
             }
             finally

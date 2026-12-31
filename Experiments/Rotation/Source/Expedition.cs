@@ -126,9 +126,11 @@ namespace GreedChamber
             if (infinite || Settled || Hp == 0 || (uint)chapterIndex >= 3 || (uint)path >= 3
                 || Paths[chapterIndex] != -1 || (chapterIndex > 0 && Paths[chapterIndex - 1] < 0)) return;
             ApplyGift(chapterIndex, offers[chapterIndex, path]);
+            LastBank=LastLost=0;
             if(chapterIndex<2)Deal(chapterIndex+1);
             if (path == 0)
             {
+                Gold+=SecureStake();
                 AtFork[chapterIndex] = Gold;
                 Score += Gold;
                 Secured += Gold;
@@ -159,9 +161,11 @@ namespace GreedChamber
         {
             if (Settled || infinite || (Hp > 0 && !RecoveredCore)) return;
             Settled = true;
+            LastBank=LastLost=0;
             if (Hp == 0) LostGold = Gold;
             else
             {
+                Gold+=SecureStake();
                 EscapeAward = Gold * 2;
                 Score += EscapeAward;
                 ChapterPoints[3] += EscapeAward;
@@ -196,8 +200,8 @@ namespace GreedChamber
         public void Resolve(Result result, int difficulty, bool heist = false, Gate? gate=null, float offset=0)
         {
             LastGold = 0;
-            mayPlay=Parried=false;
-            EchoPoints=RaidAward=0;
+            Parried=false;
+            BeginEvent();
             LinkFired=false;
             LinkBonus=ExtraGold=0;
             LastAward = 0;
@@ -213,7 +217,7 @@ namespace GreedChamber
                 else Miss++;
                 SeasonMiss();
                 if(!Parried && !ShieldedHit)Hp--;
-                DropArt();
+                LostRhythm();
                 Combo = 0;
                 afterMiss=true;
                 InterruptLink();
@@ -247,16 +251,16 @@ namespace GreedChamber
 
             if(gate.HasValue)
             {
-                ChargeArts(result==Result.Success,gate.Value,offset);
+                AutoGifts(result==Result.Success,gate.Value,offset);
                 int active=AwardGifts(result==Result.Success,gate.Value,offset);
                 PlayLink(result==Result.Success,gate.Value,active,heist);
                 if(EchoPoints>0)
                 {
-                    int extra=Math.Min(36,GiftBonus)+(LinkFired?16:0);
+                    int extra=Math.Min(12,GiftBonus)+(LinkFired?8:0);
                     EchoPoints+=extra;
                     EchoTotal+=extra;
                 }
-                points+=GiftBonus+LinkBonus+EchoPoints;
+                points+=GiftBonus+LinkBonus+EchoPoints+SkillAward;
             }
             else {BreakGiftChain();InterruptLink();}
             points+=ApplySeason(result);

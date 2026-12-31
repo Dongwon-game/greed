@@ -13,7 +13,8 @@ namespace GreedChamber
         Face smashFace;
         float powerNow,gestureSide=1,lastAccent=-10,dashAt=-10,burstAt=-10,flameAt=-10,
             guardAt=-10,counterAt=-10,echoAt=-10,goldAt=-10,sightAt=-10,waveAt=-10,healAt=-10;
-        bool ward,primed,marked,bakePose;
+        bool ward,primed,bakePose;
+        internal int MarkedGate { get; private set; }=-1;
         int vision,stake,focusGate;
         Mesh strokes,poseInk;
         Transform brush;
@@ -55,7 +56,8 @@ namespace GreedChamber
             foreach(var t in twins)if(t && t.gameObject.activeSelf)t.gameObject.SetActive(false);
             powerNow=0;
             smashAt=lastAccent=dashAt=burstAt=flameAt=guardAt=counterAt=echoAt=goldAt=sightAt=waveAt=healAt=-10;
-            ward=primed=marked=bakePose=false;
+            ward=primed=bakePose=false;
+            MarkedGate=-1;
             vision=stake=0;
             brokenBeats.Clear();
         }
@@ -67,7 +69,8 @@ namespace GreedChamber
             powerNow=now;
             ward=run.Barrier;
             primed=run.EchoArmed;
-            marked=run.Marked;
+            // A full charge can wait for a pair. Only mark an actual clear.
+            MarkedGate=(uint)next<chart.Length && run.WillBreak(chart[next],route.Leads(next))?next:-1;
             focusGate=next;
             vision=run.Vision;
             stake=run.Stake;
@@ -151,7 +154,7 @@ namespace GreedChamber
             if(powerNow-goldAt<.66f || stake>0)WagerTrail(body,powerNow-goldAt);
             if(powerNow-waveAt<.69f)BeatWaves(floor,powerNow-waveAt);
             if(powerNow-healAt<.74f)LifeSigns(body,powerNow-healAt);
-            if(marked || vision>0 || powerNow-sightAt<.46f)Sight(local,body,powerNow-sightAt);
+            if(MarkedGate>=0 || vision>0 || powerNow-sightAt<.46f)Sight(local,body,powerNow-sightAt);
             if(powerNow-smashAt<.51f)BrokenTeeth(powerNow-smashAt);
             bool visible=vertices.Count!=0;
             if(PowerVisible!=visible)brush.gameObject.SetActive(visible);

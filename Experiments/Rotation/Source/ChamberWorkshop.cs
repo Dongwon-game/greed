@@ -26,7 +26,7 @@ namespace GreedChamber
             ("폭발 돌진",14,5,23), ("방패 돌진",14,5,0),
             ("황금 돌진",14,5,17), ("엇박 돌진",14,5,22),
             ("회복 돌진",14,5,13), ("방패 반격",0,1,13),
-            ("엇박 공명",22,19,23), ("황금 도박",17,11,4)
+            ("엇박 공명",22,19,21), ("황금 도박",17,11,20)
         };
         static readonly int[] TrialRows={0,1,2,3,10,11,12,13,14,15,16,17,9};
         static readonly int[] GridRows={10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,9};
@@ -83,7 +83,7 @@ namespace GreedChamber
         {
             var sample=Expedition.Showcase(WorkshopSeed,workshopGifts,WorkshopRoad.Risk);
             Launch(sample,WorkshopSeed,true,0,false,true);
-            Hint("기프트 비교   ·   회피 뒤 표시된 동작을 해보세요",1.15f);
+            Hint("함정을 피하면 기프트가 반응해요",1.05f);
         }
 
         void WorkshopChoice(int row)
@@ -203,9 +203,9 @@ namespace GreedChamber
                 bool peek=swap && i==swapSlot && preview>=0;
                 WorkshopGift(WorkshopButton(i+1),i,peek?preview:workshopGifts[i],!swap && focused==i+1,peek,swap);
             }
-            Text(new Rect(split,y+469,RightSpan,25),"옆은 반대로 회피   ·   점프와 숙이기는 ↑ 또는 ↓",16,cream);
-            Text(new Rect(split,y+496,RightSpan,25),"회피 키를 꾹 누르거나 한 박 뒤 표시된 키를 눌러요",16,gold);
-            Text(new Rect(split,y+523,RightSpan,25),"장전되면 충돌 한 박 전에 파괴 화살표를 눌러요",15,dim);
+            Text(new Rect(split,y+469,RightSpan,25),"왼쪽  ·  가운데  ·  오른쪽     한 번 터치로 회피",17,cream);
+            Text(new Rect(split,y+496,RightSpan,25),"옆 함정은 반대쪽, 바닥과 천장은 가운데",16,dim);
+            Text(new Rect(split,y+523,RightSpan,25),"키보드  ←  ↓  →     /     기프트는 자동 발동",16,gold);
             Rect back=WorkshopButton(9);
             Text(back,swap?"교체 취소   ·   ESC":"입구로 돌아가기   ·   ESC",18,WorkshopPlate(back,focused==9,false,true,dim),true);
             Rect play=WorkshopButton(0);
@@ -218,10 +218,11 @@ namespace GreedChamber
         {
             float w=Mathf.Min(425,Width-554),x=Width-w-20,y=H/2-180;
             Plate(new Rect(x-10,y-52,w+20,454),ink);
-            Text(new Rect(x+12,y-45,w-24,35),"기프트 동작과 악기",19,mint);
+            Text(new Rect(x+12,y-45,w-24,35),"자동으로 발동하는 기프트",19,mint);
             for(int i=0;i<3;i++)WorkshopGift(new Rect(x,y+109*i,w,99),i,run.Gifts[i],false,false,true);
-            Text(new Rect(x+12,y+325,w-24,31),$"기술 {run.Casts}회     연계 {run.Chains}회     함정 파괴 {run.Shatters}회",17,gold);
-            Text(new Rect(x+12,y+356,w-24,31),$"방어 {run.Blocks}회     회복 {run.HitsRecovered}회",17,mint);
+            Text(new Rect(x+12,y+325,w-24,31),$"연계 {run.Chains}회    파괴 {run.Shatters}회    방어 {run.Blocks}회    회복 {run.HitsRecovered}회",17,gold);
+            Text(new Rect(x+12,y+356,w-24,31),run.Owns(17)?StakeSummary():
+                $"자동 발동 {run.Casts}회    ·    연속 파괴 {run.FireChains}회",17,mint);
         }
     }
 }

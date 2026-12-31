@@ -239,12 +239,11 @@ namespace GreedChamber
             // Open brackets hug the actual face of the next device. The target
             // is never drawn as a direction arrow or over the middle of a blade.
             int left=vision;
-            bool aiming=marked;
-            for(int i=focusGate;i<chart.Length && (left>0 || aiming);i++)
+            for(int i=focusGate;i<chart.Length && (left>0 || i==MarkedGate);i++)
             {
                 Gate g=chart[i];
                 if(broken[i] || g.Center<local)continue;
-                bool target=aiming && !g.SecondStrike;
+                bool target=i==MarkedGate;
                 if(!target && left<=0)continue;
                 float z=(g.Center+ContactDelay)*Trial.Speed;
                 if(z-Distance>25f)break;
@@ -261,7 +260,6 @@ namespace GreedChamber
                     var edge=new Vector3(-d.y,d.x,0)*(.11f*sign);
                     Diamond(tip+edge,.029f,.029f,Pearl);
                 }
-                if(target)aiming=false;
                 left--;
             }
         }

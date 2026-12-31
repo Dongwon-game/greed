@@ -29,26 +29,20 @@ namespace GreedChamber
             bool lit=age>=0 && age<1.08f && linkStyle==kind;
             Color tint=notes[(int)kind];
             float t=lit?Mathf.Clamp01(1-age/.55f):0;
-            Rect panel=new Rect(21,219,230,97);
+            Rect panel=new Rect(21,211,230,42);
             Plate(panel,Color.Lerp(ink,tint,.18f*t));
-            Box(new Rect(21,225,4,81),tint);
             string label=Expedition.LinkName(kind);
             string amount=lit?("+"+linkPayout):run.Charge+" / "+run.Need;
-            Text(new Rect(36,223,142,32),label,18,tint);
-            Text(new Rect(176,222,64,32),amount,lit?21:16,cream,true);
+            Text(new Rect(36,212,142,30),label,16,tint);
+            Text(new Rect(176,212,64,30),amount,lit?18:15,cream,true);
             int count=run.Need;
             float segment=204f/count;
             for(int i=0;i<count;i++)
             {
                 bool active=kind==Expedition.Link.Prism ? (run.Directions&(1<<i))!=0:i<run.Charge;
-                Rect cell=new Rect(36+segment*i,259,segment-4,kind==Expedition.Link.Prism?20:9);
+                Rect cell=new Rect(36+segment*i,244,segment-4,4);
                 Box(cell,active?tint:Color.Lerp(plum,tint,t*.70f));
-                if(kind==Expedition.Link.Prism)Text(cell,i==0?"←":i==1?"↑ ↓":"→",14,active?ink:cream,true);
             }
-            string hint=run.Wager?"다음 정확 +64점":run.Repeat?"다음 회피 +44점":
-                run.Guard?"Good 콤보 보호 중":lit?ChamberAudio.OfferSound(run.LeadGift)+" 독주":
-                kind==Expedition.Link.Furnace && run.Charge==3?"지금 정확을 노리세요":Expedition.Challenge(kind);
-            Text(new Rect(35,281,205,27),hint,15,cream);
         }
 
         void LinkPanel(float y)

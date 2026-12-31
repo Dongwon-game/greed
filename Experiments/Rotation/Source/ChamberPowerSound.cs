@@ -19,13 +19,60 @@ namespace GreedChamber
             60,65,62,57,67,60, 62,67,72,62,72,60
         };
         readonly AudioSource powerVoice;
-        readonly AudioClip[] powerSounds=new AudioClip[GiftCount+Sounds.Length];
-        readonly float[] powerMix=new float[GiftCount+Sounds.Length];
+        static readonly int ReplySlot=GiftCount+Sounds.Length;
+        static readonly int BankSlot=ReplySlot+1,LossSlot=ReplySlot+2;
+        readonly AudioClip[] powerSounds=new AudioClip[LossSlot+1];
+        readonly float[] powerMix=new float[ReplySlot+1];
+        int heardBank,heardLoss;
+        PowerStack powerStack;
+
+        // A disappearing stake has two meanings. Read the settled totals
+        // once per tick, including a road choice that has no judgement.
+        static int StakeSound(int bank,int loss,ref int heardBank,ref int heardLoss)
+        {
+            int cue=bank>heardBank?BankSlot:loss>heardLoss?LossSlot:-1;
+            heardBank=bank;
+            heardLoss=loss;
+            return cue;
+        }
+
+        // A hit, the breaking of the next trap and the delayed flame can
+        // coincide. Keep one bus budget while these short clips overlap.
+        struct PowerStack
+        {
+            float latest,second,third;
+            public void Enter(float time,PowerFX fx,bool reply)
+            {
+                third=second;
+                second=latest;
+                latest=time+((fx&PowerFX.Flame)!=0?1.65f:reply?1f:.65f)*Trial.Beat;
+            }
+
+            public float Gain(float time)
+            {
+                float Weight(float end)=>Mathf.Clamp01((end-time+.035f)/.035f)*(end>0?1:0);
+                return 1/Mathf.Max(1,Weight(latest)+Weight(second)+Weight(third));
+            }
+        }
+
+        void MixAccents()
+        {
+            float gain=PowerGain(clock,warnedAt,target);
+            powerVoice.volume=gain*powerStack.Gain(clock);
+            // The separate solo voice can also overlap an earned accent.
+            reward.volume=Mathf.Lerp(.42f*RewardGain,RewardGain,gain/RewardGain);
+        }
+
+        static bool EarnedReply(Expedition run)=>run.LastOffbeat &&
+            (run.FiredGifts&(1<<22))!=0 && run.Owns(19) && run.Owns(23);
 
         public void Power(Expedition run)
         {
             if(!Live || run.FX==PowerFX.None)return;
-            PowerLevels(run.FX,run.FiredGifts,run.ArtGift,powerMix);
+            bool reply=EarnedReply(run);
+            PowerLevels(run.FX,run.FiredGifts,run.ArtGift,powerMix,reply);
+            powerStack.Enter(clock,run.FX,reply);
+            MixAccents();
             for(int i=0;i<powerMix.Length;i++)
                 if(powerMix[i]>0)powerVoice.PlayOneShot(powerSounds[i],powerMix[i]);
         }
@@ -38,12 +85,14 @@ namespace GreedChamber
             if(warning>=0 && time>=warning-.075f)
                 level=Mathf.Min(level,warning>time?(warning-time)/.075f:
                     Mathf.InverseLerp(.14f,.24f,time-warning));
-            return RewardGain*Mathf.Lerp(.30f,1,level);
+            float gridDistance=Mathf.Abs(time-Trial.Beat*Mathf.Round(time/Trial.Beat));
+            level=Mathf.Min(level,Mathf.InverseLerp(.04f,.105f,gridDistance));
+            return RewardGain*Mathf.Lerp(.22f,1,level);
         }
 
-        // The whole gesture shares one loudness budget. The flame tail cannot
+        // Each automatic proc shares one loudness budget. The flame tail cannot
         // overlap its own initial hit, so it has a separate, softer budget.
-        static void PowerLevels(PowerFX fx,int fired,int lead,float[] mix)
+        static void PowerLevels(PowerFX fx,int fired,int lead,float[] mix,bool reply=false)
         {
             Array.Clear(mix,0,mix.Length);
             if(fx==PowerFX.None)return;
@@ -68,6 +117,13 @@ namespace GreedChamber
                 for(int i=0;i<Sounds.Length;i++)
                     if((fx&Sounds[i])!=0 && Sounds[i]!=PowerFX.Flame)
                         mix[GiftCount+i]=(colors==0?.85f:.55f)/hits;
+            if(reply)
+            {
+                // Reserve space for the trio's answer before the flame.
+                for(int i=0;i<ReplySlot;i++)
+                    if(i<GiftCount || Sounds[i-GiftCount]!=PowerFX.Flame)mix[i]*=.54f;
+                mix[ReplySlot]=.46f;
+            }
         }
 
         static void ComposePowers(Action<int,Phrase> emit)
@@ -142,6 +198,25 @@ namespace GreedChamber
                 }
                 Send(GiftCount+i,hit);
             }
+
+            // An earned response, pitched and placed between the low drum
+            // attacks. It never imitates the pair of woodblock warning taps.
+            var answer=new Phrase(1);
+            answer.GiftNote(22,.25f,62,.88f,.75f);
+            answer.GiftNote(19,.25f,81,.65f,.68f);
+            answer.GiftNote(23,.75f,50,.56f,.25f);
+            answer.GiftNote(22,.75f,69,.52f,.25f);
+            Send(ReplySlot,answer);
+
+            var bank=new Phrase(.65f);
+            bank.GiftNote(17,0,74,.7f,.5f);
+            bank.Ring(.25f,81,.76f);
+            bank.Ring(.46f,86,.64f);
+            Send(BankSlot,bank);
+            var lost=new Phrase(.65f);
+            lost.Rush(0,330,48,.64f);
+            lost.GiftNote(17,.125f,62,.70f,.5f);
+            Send(LossSlot,lost);
         }
 
         sealed partial class Phrase

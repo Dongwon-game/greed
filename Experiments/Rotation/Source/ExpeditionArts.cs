@@ -1,5 +1,5 @@
 using System;
-using Key = GreedLast.GreedLastRunChannel;
+using Key=GreedLast.GreedLastRunChannel;
 
 namespace GreedChamber
 {
@@ -11,320 +11,298 @@ namespace GreedChamber
 
     internal sealed partial class Expedition
     {
-        // The save ID, never the road index, owns the gesture. Gifts on the
-        // same gesture play together. A catalyst may listen to other gestures.
-        const int Hold=0, RepeatTap=1, Cross=2;
-        static readonly (int gesture,string verb,string hint)[] Skills={
-            (Hold,"숨결","방패 충전 · 돌진도 충전"),
-            (Hold,"반격","방패 파손 시 다음 함정 반격"),
-            (RepeatTap,"잔상","다음 회피 복제 · 실수 1회 보호"),
-            (Hold,"쌍울림","다음 두 회피에 잔상"),
-            (Cross,"조준","약점 노출 · 정확이면 장전"),
-            (RepeatTap,"태양","정확과 돌진으로 태양탄 충전"),
-            (RepeatTap,"유영","정확 뒤 방패와 잔상 충전"),
-            (RepeatTap,"연쇄","연속 재입력으로 장전"),
-            (Hold,"처형","방 후반 즉시 장전"),
-            (Cross,"측돌","측면 회피 뒤 돌진과 정찰"),
-            (Hold,"관통","60ms 안이면 즉시 장전"),
-            (RepeatTap,"채굴","세 번 채굴해 황금 회수"),
-            (Cross,"과열","위험 돌진 · 연속 시 장전"),
-            (Hold,"회복","부상 후 정확이면 체력 회복"),
-            (Cross,"돌파","돌진 충전 · 연타 뒤 즉시 장전"),
-            (Hold,"구원","반피 이하 즉시 방패"),
-            (RepeatTap,"반전","Good 뒤 방패와 잔상"),
-            (Cross,"베팅","판돈 누적 · 꾹 눌러 회수"),
-            (Hold,"정박","정박이면 방패와 박자 저장"),
-            (RepeatTap,"물결","박자가 바뀌면 잔상 두 번"),
-            (Hold,"예지","중앙 뒤 세 함정까지 예고"),
-            (Cross,"반향","다음 기술을 한 번 더 증폭"),
-            (RepeatTap,"엇박","엇박 증폭 · 사격 후 한 발 재장전"),
-            (RepeatTap,"불꽃","연타 첫 함정 사격 시 둘 다 파괴")
+        // Stable IDs are shared with saved loadouts, the band and season rules.
+        static readonly string[] Skills={
+            "회피로 방패 충전 · 돌진 시 두 배","방패가 깨지거나 넘치면 반격",
+            "회피 뒤 잔상 · Good은 방패도","서로 다른 방향을 피하면 잔상 두 번",
+            "정확 회피로 약점과 다음 길 예고","정확 회피와 돌진으로 태양 폭발",
+            "연속 정확 회피로 방패와 잔상","정확 세 번마다 잔상과 관통",
+            "방 후반에 파괴력 두 배","옆 함정을 피하면 측면 돌진",
+            "60ms 안에 피하면 관통 충전","정확 세 번마다 황금 수확",
+            "위험이 높을수록 돌진이 강해짐","부상 후 정확 회피·돌진으로 회복",
+            "연타 끝이나 세 번째 회피에 돌파","체력이 낮아지면 긴급 방패",
+            "Good은 방패 · 정확 세 번은 잔상","회피로 판돈 축적 · 피격 시 손실",
+            "정박으로 방패와 다음 기술 강화","박자가 바뀌면 두 번 공명",
+            "중앙 회피로 다음 세 함정 예지","같은 박자 연속 회피로 잔상 증폭",
+            "엇박 회피로 다음 기술 강화","불꽃 폭발로 연속 함정까지 파괴"
         };
-        static readonly string[] Inputs={"꾹","같은 키","옆 키"};
-        public static string SkillHint(int id)=>(uint)id<GiftCount?Inputs[Skills[id].gesture]+" · "+Skills[id].hint:"";
-        public static int Gesture(int id)=>Skills[id].gesture;
-        public static string SkillLabel(int id)=>Inputs[Gesture(id)]+" "+Skills[id].verb;
-        public bool Owns(int id)=>(owned&(1<<id))!=0;
-        int owned,actions,shieldLimit;
+        public static string SkillHint(int id)=>(uint)id<GiftCount?Skills[id]:"";
+        int owned,shieldLimit,guardSource,echoSource,boostSource,attackSource;
+        int guard,echoes,power,boost,cleanDodges,sinceBreak,ore,salvage;
+        bool loaded,brokenOpener;
+        float lastBroken=float.NegativeInfinity;
+        public bool Owns(int id)=>(uint)id<GiftCount && (owned&(1<<id))!=0;
         void EquipSkill(int id)
         {
             if(Owns(id))return;
             owned|=1<<id;
-            actions|=1<<Gesture(id);
-            if(id==0 || id==1 || id==2 || id==6 || id==15 || id==16 || id==18)
+            if(id==0||id==1||id==2||id==6||id==15||id==16||id==18)
                 shieldLimit=Math.Min(3,shieldLimit+1);
         }
 
-        bool mayPlay,perfect,onSide,syncopated,switched,paired,late,needle;
-        int guardBeads,echoes,repeatChain,heat,ore,power,boost,clutch;
-        int lastHand=-1,bullet,echoSource;
         public int ArtGift {get;private set;}=-1;
         public int FiredGifts {get;private set;}
         public PowerFX FX {get;private set;}
+        public int SkillSerial {get;private set;}
+        public string ActionName {get;private set;}="";
+        public bool LastOffbeat {get;private set;}
         public int Blocks {get;private set;}
-        public int Beads=>guardBeads;
+        public int Beads=>guard;
         public bool Barrier {get;private set;}
         public bool Parried {get;private set;}
         public bool EchoArmed=>echoes>0;
         public int EchoPoints {get;private set;}
         public int EchoTotal {get;private set;}
-        public int Raids {get;private set;}
         public int RaidTotal {get;private set;}
-        public int RaidAward {get;private set;}
+        public int SkillAward {get;private set;}
         public int Chains {get;private set;}
         public int Casts {get;private set;}
         public int Shatters {get;private set;}
+        public int BrokenOpeners {get;private set;}
         public int HitsRecovered {get;internal set;}
         public int Stake {get;private set;}
+        public int LastBank {get;private set;}
+        public int LastLost {get;private set;}
+        public int BankedStake {get;private set;}
+        public int LostStake {get;private set;}
+        public int BankCount {get;private set;}
         public int Vision {get;private set;}
         public int Power=>power;
         public int Amplified=>boost;
-        public bool Marked=>bullet!=0;
+        public bool Marked=>loaded || CounterReady;
         public bool CounterReady {get;private set;}
-        public int BrokenByHand {get;private set;}
         public int FireChains {get;private set;}
         public bool FirePending {get;private set;}
-        public int SkillSerial {get;private set;}
-        public string ActionName {get;private set;}="";
-        public bool Offers(int hand)=>(uint)hand<3 && ((actions&(1<<hand))!=0 || hand==Hold && Stake>0);
-        public bool CanPlay(int hand)=>mayPlay && Offers(hand) && !Settled && Hp>0;
-        public string ActionLabel(int hand)
-        {
-            if(hand==Hold && Stake>0)return "회수";
-            string name="";
-            for(int i=0;i<3;i++)
-            {
-                int id=Gifts[i];
-                if(id<0 || Gesture(id)!=hand)continue;
-                name+=(name==""?"":"+")+Skills[id].verb;
-            }
-            return name;
-        }
 
-        void DropArt()
-        {
-            mayPlay=false;
-            guardBeads=echoes=boost=Stake=heat=ore=repeatChain=Vision=0;
-            lastHand=-1;
-            power=bullet=0;
-            CounterReady=false;
-            if(!Parried)return;
-            CounterReady=Owns(1);
-            if(CounterReady)bullet=2;
-            Signal(CounterReady?1:clutch,PowerFX.Ward|(CounterReady?PowerFX.Counter:PowerFX.None),
-                CounterReady?"방패 반격":"방패 방어");
-        }
-
-        void ChargeArts(bool exact,Gate gate,float offset)
-        {
-            mayPlay=true;
-            perfect=exact;
-            needle=exact && Math.Abs(offset)<=.06001f;
-            paired=gate.SecondStrike;
-            syncopated=Offbeat(gate);
-            switched=previousOffbeat.HasValue && previousOffbeat.Value!=syncopated;
-            onSide=gate.Answer!=Key.Center;
-            late=gate.Center%Trial.Passage>=Trial.Passage/2;
-            if(Vision>0)Vision--;
-            if(!EchoArmed)return;
-            echoes--;
-            EchoPoints=18;
-            EchoTotal+=EchoPoints;
-            Signal(echoSource,PowerFX.Echo,"잔상 회피");
-        }
-
-        void Signal(int id,PowerFX flags,string name)
-        {
-            SkillSerial++;
-            ArtGift=id;
-            FiredGifts=1<<id;
-            FX=flags;
-            ActionName=name;
-        }
         void Join(int id,PowerFX flags)
         {
+            if(FiredGifts==0)ArtGift=id;
             FiredGifts|=1<<id;
             FX|=flags;
         }
-        void Pay(int value)
+        void BeginEvent()
         {
-            if(value<=0)return;
-            RaidAward=infinite?Math.Min(int.MaxValue-Score,value*2):value;
-            if(infinite)Score+=RaidAward;
-            else Gold+=RaidAward;
-            RaidTotal+=RaidAward;
+            LastBank=LastLost=SkillAward=EchoPoints=0;
+            FiredGifts=0;
+            LastOffbeat=false;
+            FX=PowerFX.None;
+            ActionName="";
         }
 
-        // Gate packets are consumed once. A shatter never calls Resolve, never
-        // fabricates a perfect, and cannot itself feed another attack or link.
-        float lastBroken=float.NegativeInfinity;
-        public bool BreakDevice(Gate gate,bool shot,float absoluteBeat,bool pairedTarget=false)
+        int SecureStake()
         {
-            if(!Marked || gate.SecondStrike || shot==CounterReady || Settled || Hp==0 ||
-                absoluteBeat<=lastBroken || FirePending)return false;
-            lastBroken=absoluteBeat;
-            int id=bullet-1;
-            Shatters++;
-            bullet=0;
-            CounterReady=mayPlay=false;
-            RaidAward=0;
-            Signal(id,shot?PowerFX.Sun|PowerFX.Dash:PowerFX.Ward|PowerFX.Counter,shot?"파괴 사격":"방패 반격");
-            if(shot)
+            if(Stake==0)return 0;
+            LastBank=Stake;
+            BankedStake+=Stake;
+            BankCount++;
+            Stake=0;
+            return LastBank;
+        }
+
+        void LostRhythm()
+        {
+            guard=echoes=power=cleanDodges=ore=boost=salvage=0;
+            loaded=CounterReady=FirePending=false;
+            Vision=0;
+            if(!Parried)
             {
-                BrokenByHand++;
-                if(Owns(23))
-                {
-                    Join(23,PowerFX.Flame);
-                    FirePending=pairedTarget;
-                }
-                // A single deliberate shot replaces a dodge, including its
-                // forgone combo/loot income. Never pay a second time on fire.
-                if(Owns(22) && boost>0)
-                {
-                    Join(22,PowerFX.Pulse);
-                    boost=0;
-                    bullet=23;
-                    ActionName+=" 재장전";
-                }
-                Pay((infinite?123+2*Risk:172+6*Risk)+(FirePending?(infinite?109:147):0));
+                LastLost=Stake;
+                LostStake+=Stake;
+                Stake=0;
+                return;
             }
+            CounterReady=Owns(1);
+            Join(guardSource,PowerFX.Ward);
+            if(CounterReady)Join(1,PowerFX.Counter);
+            ActionName=CounterReady?"방패 반격":"방패 방어";
+            SkillSerial++;
+        }
+
+        // The call and its telegraph read the very same predicate. A charged
+        // flame waits briefly for a volley, never replacing its second hit alone.
+        public bool WillBreak(Gate gate,bool pairedTarget)
+        {
+            if(Settled || Hp<=0)return false;
+            if(gate.SecondStrike)return FirePending;
+            if(CounterReady)return true;
+            return loaded && (!Owns(23) || pairedTarget || sinceBreak>=6);
+        }
+
+        public bool TryBreak(Gate gate,float absoluteTime,bool pairedTarget)
+        {
+            if(!WillBreak(gate,pairedTarget) || absoluteTime<=lastBroken)return false;
+            lastBroken=absoluteTime;
+            brokenOpener=pairedTarget;
+            Shatters++;
+            if(pairedTarget)BrokenOpeners++;
+            bool tail=FirePending;
+            bool counter=CounterReady;
+            loaded=CounterReady=false;
+            sinceBreak=power=0;
+            FirePending=!counter && !tail && Owns(23) && pairedTarget;
+            // Debris is collectible only by the next *real* dodge. A missed
+            // attempt loses it. No points, synthetic grades or combo on clears.
+            if(!counter || Barrier)
+            {
+                if(counter)attackSource=1;
+                salvage=Math.Min(2,salvage+1);
+            }
+            if(tail){FireChains++;return true;}
+            BeginEvent();
+            if(counter)Join(1,PowerFX.Counter|PowerFX.Ward);
+            else
+            {
+                Join(attackSource,PowerFX.Sun);
+                if(Owns(23))Join(23,PowerFX.Flame);
+            }
+            ActionName=counter?"반격":FirePending?"연속 파괴":"함정 파괴";
+            SkillSerial++;
             return true;
         }
 
-        public bool FinishFire(Gate gate)
+        void AutoGifts(bool exact,Gate gate,float offset)
         {
-            if(!FirePending || !gate.SecondStrike || Settled || Hp==0)return false;
-            FirePending=false;
-            FireChains++;
-            Shatters++;
-            return true;
-        }
-
-        // Build one bounded packet from the hand, then apply catalysts once.
-        // The masks, caps and sums are independent of the order of the slots.
-        public bool UseArt(int hand)
-        {
-            if(!CanPlay(hand))return false;
-            mayPlay=false;
-            Casts++;
-            RaidAward=0;
-            int mask=0;
-            for(int i=0;i<3;i++)
-            {
-                int id=Gifts[i];
-                if(id>=0 && Gesture(id)==hand)mask|=1<<id;
-            }
-            bool Held(int id)=>(mask&(1<<id))!=0;
-            bool cash=hand==Hold && Stake>0;
-            int lead=0;
-            if(mask==0)lead=17;
-            else while(!Held(lead))lead++;
-            Signal(lead,PowerFX.None,ActionLabel(hand));
-            FiredGifts=mask;
-            bool dash=Held(14)||Held(12)||Held(9);
-            bool attack=dash||Held(4)||Held(5)||Held(8)||Held(10)||Held(23);
-            int gain=boost;
+            if(owned==0)return;
+            cleanDodges++;sinceBreak++;
+            LastOffbeat=Offbeat(gate);
+            bool off=LastOffbeat,side=gate.Answer!=Key.Center;
+            bool change=previousOffbeat.HasValue && off!=previousOffbeat.Value;
+            bool late=gate.Center%Trial.Passage>=Trial.Passage/2;
+            bool dash=Owns(14) && (gate.SecondStrike || cleanDodges%3==0) ||
+                      Owns(9) && side || Owns(12) && cleanDodges%2==0;
+            int shield=0,blast=0,echo=0,preview=0,gain=boost;
             boost=0;
-            int ward=0,fire=0,loot=0,ghost=0,sight=0;
-            repeatChain=hand==RepeatTap?repeatChain+1:0;
-            heat=hand==Cross?Math.Min(3,heat+1):0;
-            if(hand==Cross)Raids++;
-            if(dash)FX|=PowerFX.Dash;
-            if(Owns(0) && (hand==Hold || dash)){Join(0,PowerFX.Ward);ward++;}
-            if(Held(1)){ward++;FX|=PowerFX.Counter;}
-            if(Held(2)){ghost=1;ward++;}
-            if(Held(3))ghost=2;
-            if(Held(4)){sight=2;fire+=perfect?4:1;}
-            if(Owns(5) && (hand==RepeatTap || dash))
+            if(Vision>0)Vision--;
+            if(salvage>0)
             {
-                Join(5,PowerFX.Sun);
-                fire+=perfect?2:1;
+                SkillAward=salvage*(exact?(infinite?199+8*Risk:225+15*Risk):87+7*Risk);
+                salvage=0;
+                Join(attackSource,PowerFX.Gold);
             }
-            if(Held(6)){FX|=PowerFX.Pulse;if(perfect){ward++;ghost=Math.Max(1,ghost);}}
-            if(Held(7)){ghost=Math.Max(1,ghost);fire+=repeatChain>=2?3:1;}
-            if(Held(8)){fire+=late?4:1;sight=Math.Max(sight,1);}
-            if(Held(9)){sight=Math.Max(sight,onSide?2:1);fire+=onSide?2:1;}
-            if(Held(10)){fire+=needle?4:1;FX|=PowerFX.Sight;}
-            if(Held(11))
+            if(echoes>0)
+            {
+                echoes--;
+                EchoPoints=exact?14:10;
+                EchoTotal+=EchoPoints;
+                Join(echoSource,PowerFX.Echo);
+            }
+            if(gain>0)Join(boostSource,PowerFX.Pulse);
+            // Pass 1: independent responses. No slot iteration, nested calls,
+            // repeat judgements or feedback into this same event.
+            void Ward(int id,int amount)
+            {
+                if(shield==0)guardSource=id;
+                shield+=amount;
+                Join(id,PowerFX.Ward);
+            }
+            void Echo(int id,int length)
+            {
+                if(length>echo){echo=length;echoSource=id;}
+                Join(id,PowerFX.Echo);
+            }
+            void Strike(int id,int strength,PowerFX type)
+            {
+                if(blast==0 && !loaded)attackSource=id;
+                blast+=strength;
+                Join(id,type);
+            }
+            void Empower(int id){boost=1;boostSource=id;Join(id,PowerFX.Pulse);}
+
+            if(Owns(0))Ward(0,dash?2:1);
+            if(Owns(1) && (exact || Barrier || cleanDodges%2==0))Ward(1,1);
+            if(Owns(2)){Echo(2,1);if(!exact)Ward(2,1);}
+            if(Owns(3) && previousAnswer!=Key.None && previousAnswer!=gate.Answer)Echo(3,2);
+            if(Owns(4) && exact){preview=2;Strike(4,side?2:1,PowerFX.Sight);}
+            if(Owns(5) && (exact||dash))Strike(5,dash?2:1,PowerFX.Sun);
+            if(Owns(6) && exact && previousExact){Ward(6,1);Echo(6,1);}
+            if(Owns(7) && exact && Combo%3==0){Echo(7,2);Strike(7,2,PowerFX.Pulse);}
+            if(Owns(8) && late)Strike(8,2,PowerFX.Sun);
+            if(Owns(9) && side){Strike(9,1,PowerFX.Dash);preview=Math.Max(preview,1);}
+            if(Owns(10) && exact && Math.Abs(offset)<=.06001f)Strike(10,2,PowerFX.Sight);
+            if(Owns(11) && exact)
             {
                 ore++;
-                FX|=PowerFX.Gold;
-                if(ore==3){ore=0;loot+=64;gain++;}
-                else ActionName+=" "+ore+"/3";
-            }
-            if(Held(12)){fire+=heat;loot+=Math.Min(12,Risk*2)*heat;FX|=PowerFX.Gold;}
-            if(Owns(13) && (hand==Hold || dash))
-            {
-                Join(13,PowerFX.Heal);
-                if(perfect && Hp<MaxHp && HitsRecovered<2)
+                if(ore==3)
                 {
-                    Hp++;HitsRecovered++;ActionName+=" 체력 +1";
+                    ore=0;
+                    Join(11,PowerFX.Gold);
+                    SkillAward+=32;
                 }
-                else sight=Math.Max(1,sight);
             }
-            if(Held(14))fire+=paired?4:2;
-            if(Held(15)){ward+=2*Hp<=MaxHp?2:1;sight=Math.Max(1,sight);}
-            if(Held(16)){ghost=Math.Max(1,ghost);ward+=perfect?0:2;}
-            if(cash)
+            if(Owns(12) && cleanDodges%2==0)
+            {
+                Strike(12,Risk>=3?2:1,PowerFX.Dash|PowerFX.Gold);
+                SkillAward+=3*Risk;
+            }
+            if(Owns(13) && (dash || exact && (!Owns(14) || cleanDodges>=3)))
+            {
+                if(Hp<MaxHp && HitsRecovered<2 && exact)
+                {
+                    Hp++;HitsRecovered++;
+                    Join(13,PowerFX.Heal);
+                }
+                else
+                {
+                    preview=Math.Max(1,preview);
+                    Join(13,PowerFX.Sight);
+                }
+            }
+            if(Owns(14) && (gate.SecondStrike || cleanDodges%3==0))Strike(14,2,PowerFX.Dash);
+            if(Owns(15) && (Hp*2<=MaxHp || late))Ward(15,Hp*2<=MaxHp?2:1);
+            if(Owns(16) && !exact){Ward(16,2);Echo(16,1);}
+            else if(Owns(16) && Combo%3==0)Echo(16,1);
+            if(Owns(17))
             {
                 Join(17,PowerFX.Gold);
-                loot+=Stake;Stake=0;
+                int stake=(exact?24:12)+(dash?6:0)+(Stake>=48?6:0);
+                Stake=Math.Min(144,Stake+stake);
+                if(infinite && Stake>=96)SkillAward+=SecureStake();
             }
-            else if(Owns(17) && (hand==Cross || attack))
+            if(Owns(18) && !off){Ward(18,1);Empower(18);}
+            if(Owns(19) && change){Echo(19,2);Join(19,PowerFX.Pulse);}
+            if(Owns(20) && !side){preview=3;Join(20,PowerFX.Sight);}
+            if(Owns(21) && previousOffbeat==off){Echo(21,1);Empower(21);}
+            if(Owns(22) && off){Empower(22);Strike(22,1,PowerFX.Pulse);}
+            if(Owns(23) && (blast>0 || gate.SecondStrike || change))
+                Strike(23,1,PowerFX.Flame);
+
+            // Pass 2: shared resources. A shield is finite; keeping it intact
+            // can instead drive a riposte. Power always costs real dodges.
+            if(shield>0)
             {
-                Join(17,PowerFX.Gold);
-                Stake=Math.Min(144,Stake+24+Math.Min(24,Stake/2));
-                ActionName+=" 베팅";
-            }
-            if(Held(18)){ward++;FX|=PowerFX.Pulse;if(!syncopated)boost=1;}
-            if(Held(19)){ghost=switched?2:Math.Max(1,ghost);FX|=PowerFX.Pulse;if(switched)gain++;}
-            if(Held(20))sight=onSide?Math.Max(1,sight):3;
-            if(Held(21)){boost=2;FX|=PowerFX.Echo;}
-            if(Owns(22) && (hand==RepeatTap || syncopated))
-            {
-                Join(22,PowerFX.Pulse);
-                if(syncopated){fire+=2;boost=Math.Max(boost,1);}
-                else ghost=Math.Max(1,ghost);
-            }
-            if(Owns(23) && attack)
-            {
-                Join(23,PowerFX.Flame);
-                fire+=hand==RepeatTap?2:1;
-                loot+=8;
-            }
-            if(ward>0)
-            {
-                FX|=PowerFX.Ward;
-                if(!Barrier && Blocks<shieldLimit)
+                // An intact shield counters more slowly than an offensive build.
+                // Breaking a shield still prepares the immediate counter.
+                if(Barrier && Owns(1) && exact && sinceBreak>=6 && !CounterReady)
                 {
-                    guardBeads+=ward+(EchoPoints>0?1:0)+gain;
-                    if(guardBeads>=2){guardBeads=0;Barrier=true;clutch=lead;}
+                    CounterReady=true;
+                    Join(1,PowerFX.Counter);
                 }
-                else sight=Math.Max(1,sight);
-            }
-            if(ghost>0)
-            {
-                echoes=Math.Min(2,Math.Max(echoes,ghost+gain));
-                echoSource=lead;
-                FX|=PowerFX.Echo;
-            }
-            if(sight>0){Vision=Math.Max(Vision,Math.Min(3,sight+gain));FX|=PowerFX.Sight;}
-            if(fire>0)
-            {
-                FX|=PowerFX.Sun;
-                if(!Marked && (power=Math.Min(4,power+fire+gain))>=4)
+                else if(!Barrier && Blocks<shieldLimit)
                 {
-                    bullet=lead+1;
-                    power=0;
-                    ActionName+=" 장전";
+                    guard+=shield+gain;
+                    if(guard>=3){Barrier=true;guard=0;}
                 }
+                else if(exact && cleanDodges%3==0)preview=Math.Max(preview,1);
             }
-            bool linked=(FiredGifts&(FiredGifts-1))!=0 || gain>0 || (EchoPoints>0 && lastHand!=hand);
-            if(linked)Chains++;
-            lastHand=hand;
-            int baseLoot=hand==Cross?12:8;
-            Pay(Math.Min(224,baseLoot+loot+(linked?6:0)+gain*5));
-            return true;
+            if(echo>0)echoes=Math.Max(echoes,Math.Min(2,echo+gain));
+            if(gain>0 && dash)preview=Math.Max(1,preview);
+            if(preview>0)Vision=Math.Max(Vision,Math.Min(3,preview+gain));
+            if(blast>0 && !loaded)
+            {
+                power=Math.Min(4,power+blast+gain);
+                if(power>=4 && sinceBreak>=4){loaded=true;power=0;}
+                else power=Math.Min(power,3);
+            }
+            if(FiredGifts==0)return;
+            if((FiredGifts&(FiredGifts-1))!=0)Chains++;
+            Casts++;SkillSerial++;
+            RaidTotal+=SkillAward;
+            ActionName=LastBank>0?"황금 회수":(FX&PowerFX.Heal)!=0?"체력 +1":
+                CounterReady?"반격 준비":dash?(Owns(23)?"불꽃 돌진":"돌진"):
+                (FX&PowerFX.Pulse)!=0 && off?"엇박 공명":
+                Barrier && shield>0?"방패":(FX&PowerFX.Flame)!=0?"불의 메아리":
+                echo>0?"잔상":preview>0?"예지":(FX&PowerFX.Gold)!=0?"황금":
+                shield>0?"보호":(FX&PowerFX.Sun)!=0?"태양":"공명";
         }
     }
 }

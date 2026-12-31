@@ -13,6 +13,16 @@ namespace GreedChamber
         internal void Force(int slot,int id) => offers[slot,GiftPath(id)]=id;
     }
 
+#if ACTIONS_AUDIT
+    namespace Passive
+    {
+        internal sealed partial class Expedition
+        {
+            internal void Force(int slot,int id) => offers[slot,GiftPath(id)]=id;
+        }
+    }
+#endif
+
     public static class BalanceAudit
     {
         static readonly GreedLastPatternModel[] Deck=new GreedLastPatternModel[]{/*DECK*/};
@@ -68,10 +78,11 @@ namespace GreedChamber
 
         static int[] Paths(int[] ids)=>Array.ConvertAll(ids,Expedition.GiftPath);
         static int Risk(int[] ids)=>Expedition.GiftPath(ids[0])+Expedition.GiftPath(ids[1])+Expedition.GiftPath(ids[2]);
-        static Expedition Normal(Hit[] hits,int seed,int route,int[] force=null,bool skills=false)
+        static Expedition Normal(Hit[] hits,int seed,int route,int[] force=null)
         {
             var e=new Expedition(seed);
             e.StartGift(1);
+            var trace=new Trace();
             int prev=0;
             for(int index=0;index<hits.Length;index++)
             {
@@ -89,7 +100,7 @@ namespace GreedChamber
                     }
                     prev=room;
                 }
-                PlayGate(e,hits,index,true,skills);
+                trace.Play(e,hits,index,true);
                 if(e.Hp==0)break;
             }
             e.Settle();
@@ -145,9 +156,11 @@ namespace GreedChamber
                 if(period>=0)e.EnterPeriod(period);
                 int early=0,mid=0;
                 float life=600;
-                foreach(var h in hits)
+                var trace=new Trace();
+                for(int i=0;i<hits.Length;i++)
                 {
-                    e.Resolve(h.result,h.tier,false,h.gate,h.delta);
+                    var h=hits[i];
+                    trace.Play(e,hits,i,false);
                     if(h.time<120)early=e.Score;
                     if(h.time<180)mid=e.Score;
                     if(e.Hp==0){life=h.time;break;}
@@ -269,94 +282,233 @@ namespace GreedChamber
             foreach(var kv in counts)log.WriteLine($"{kv.Key},{kv.Value}");
         }
 
-        // Legal gestures only. Rotate the three actions, bank a large stake.
-        // The shot policy always fires when loaded; it never reads future misses.
-        static void PlayGate(Expedition e,Hit[] hits,int i,bool normal,bool skills)
+        // Same rules as the player. At most one normal judgement per device.
+        // An automatic destruction is not a judgement and cannot pay again.
+        struct Trace
         {
-            var h=hits[i];
-            if(skills && (e.FinishFire(h.gate) || e.Marked && e.BreakDevice(h.gate,!e.CounterReady,h.time,
-                i+1<hits.Length && hits[i+1].gate.SecondStrike)))return;
-            e.Resolve(h.result,h.tier,normal,h.gate,h.delta);
-            if(!skills || h.result==Result.Miss || i+1>=hits.Length)return;
-            var next=hits[i+1];
-            float end=h.time+.635f;
-            if(next.gate.SecondStrike || next.time-h.time-(next.gate.Center-next.gate.Start)<=.755f ||
-                end>=(normal?60:120))return;
-            if(normal && (h.time<47.55f && end>=47.55f ||
-                h.time<36 && (next.time>12*(int)(h.time/12)+Trial.Commit || end%12>=Trial.ForkOpen)))return;
-            int pick=e.Stake>=60?0:e.Casts%3;
-            for(int j=0;j<3;j++)
+            public int devices,broken,maxChain,mask;
+            int chain;
+            public void Play(Expedition e,Hit[] hits,int i,bool normal)
             {
-                int hand=(pick+j)%3;
-                if(!e.CanPlay(hand))continue;
-                if(!e.UseArt(hand))throw new Exception("missed action");
-                return;
+                var h=hits[i];
+                devices++;
+                int serial=e.SkillSerial;
+                int score=e.Score,gold=e.Gold,combo=e.Combo,casts=e.Casts;
+                int grades=e.Exact+e.Good+e.Miss;
+                if(e.TryBreak(h.gate,h.time,i+1<hits.Length && hits[i+1].gate.SecondStrike))
+                {
+                    broken++;
+                    maxChain=Math.Max(maxChain,++chain);
+                    if(chain>2 || e.Score!=score || e.Gold!=gold || e.Casts!=casts || e.Combo!=combo ||
+                        e.Exact+e.Good+e.Miss!=grades)
+                        throw new Exception($"Destruction created a follow-up or reward: {string.Join("/",e.Gifts)} at {h.time}");
+                }
+                else
+                {
+                    chain=0;
+                    e.Resolve(h.result,h.tier,normal,h.gate,h.delta);
+                }
+                if(e.SkillSerial!=serial)mask|=e.FiredGifts;
             }
         }
 
-        // Pair the same seeds, mandatory input stream and loadout with and
-        // without skills. Run all six orders on normal and all sets on endless.
-        public static void Actions(string folder,int seeds)
+#if ACTIONS_AUDIT
+        // Compare the current build against a second assembly namespace from
+        // 5e9407. Neither receives any inputs beyond the shared dodge stream.
+        // Run each until its own death, retaining the common timeline.
+        struct Pair
         {
-            using var normal=new StreamWriter(Path.Combine(folder,"hands.csv"));
-            normal.WriteLine("mode,route,a,b,c,passive,active,alive0,alive1,casts,breaks");
-            for(int mode=0;mode<3;mode++)
-            for(int route=0;route<27;route++)
+            public long passive,active,banked,lost,echo;
+            public int alive0,alive1,devices,casts,breaks,blocks,healed,chains,fire,maxChain,mask;
+            public void Run(Hit[] hits,int seed,int[] ids,int[] paths,bool normal,int period)
             {
-                var rooms=new Hit[seeds][];
-                for(int s=0;s<seeds;s++)rooms[s]=Pattern(0,s,mode,false,route);
-                for(int a=0;a<24;a++)for(int b=0;b<24;b++)for(int c=0;c<24;c++)
+                var old=normal?new Passive.Expedition(seed):Passive.Expedition.Infinite(seed,paths,ids);
+                var e=normal?new Expedition(seed):Expedition.Infinite(seed,paths,ids);
+                old.StartGift(1);e.StartGift(1);
+                if(!normal)
                 {
-                    if(a==b || b==c || a==c || Expedition.GiftPath(a)+3*Expedition.GiftPath(b)+9*Expedition.GiftPath(c)!=route)continue;
-                    int[] gifts={a,b,c};
-                    int low=0,high=0,alive0=0,alive1=0,casts=0,broken=0;
-                    for(int s=0;s<seeds;s++)
-                    {
-                        var x=Normal(rooms[s],s,route,gifts);
-                        var y=Normal(rooms[s],s,route,gifts,true);
-                        if(x.Hp>0)alive0++;
-                        if(y.Hp>0)alive1++;
-                        low+=x.Score;high+=y.Score;casts+=y.Casts;broken+=y.Shatters;
-                        if(!y.Settled || y.Blocks>3 || y.HitsRecovered>2)throw new Exception("unsettled or unbounded");
-                    }
-                    normal.WriteLine($"{mode},{route},{a},{b},{c},{low},{high},{alive0},{alive1},{casts},{broken}");
+                    old.GiveBonusGift(1);old.GiveRelic(1);
+                    e.GiveBonusGift(1);e.GiveRelic(1);
+                    if(period>=0){old.EnterPeriod(period);e.EnterPeriod(period);}
                 }
-            }
-            using var data=new StreamWriter(Path.Combine(folder,"actions.csv"));
-            data.WriteLine("mode,risk,a,b,c,passive,active,blocks,echo,steals,chains,casts,breaks,healed,alive0,alive1");
-            for(int mode=0;mode<3;mode++)
-            for(int risk=0;risk<=6;risk++)
-            {
-                var charts=new Hit[seeds][];
-                for(int seed=0;seed<seeds;seed++)charts[seed]=Pattern(risk,seed,mode,true);
-                for(int a=0;a<22;a++)for(int b=a+1;b<23;b++)for(int c=b+1;c<24;c++)
+                int prev=0;
+                var trace=new Trace();
+                for(int i=0;i<hits.Length && hits[i].time<120 && (old.Hp>0 || e.Hp>0);i++)
                 {
-                    int[] gifts={a,b,c};
-                    if(Risk(gifts)!=risk)continue;
-                    int passive=0,active=0,blocks=0,echo=0,steals=0,chains=0;
-                    int casts=0,broken=0,healed=0,alive0=0,alive1=0;
-                    for(int seed=0;seed<seeds;seed++)
-                    for(int play=0;play<2;play++)
+                    var h=hits[i];
+                    int room=(int)(h.time/Trial.Passage);
+                    if(normal && room!=prev)
                     {
-                        var e=Expedition.Infinite(seed,Paths(gifts),gifts);
-                        e.StartGift(1);e.GiveBonusGift(1);e.GiveRelic(1);
-                        var hits=charts[seed];
-                        for(int i=0;hits[i].time<120 && e.Hp>0;i++)
-                            PlayGate(e,hits,i,false,play==1);
-                        if(play==0){passive+=e.Score;if(e.Hp>0)alive0++;}
+                        if(room==4){old.RecoverCore();e.RecoverCore();}
                         else
                         {
-                            if(e.Hp>0)alive1++;
-                            casts+=e.Casts;broken+=e.Shatters;healed+=e.HitsRecovered;
-                            active+=e.Score;blocks+=e.Blocks;echo+=e.EchoTotal;
-                            steals+=e.Raids;chains+=e.Chains;
+                            int slot=room-1,path=paths[slot];
+                            old.Force(slot,ids[slot]);e.Force(slot,ids[slot]);
+                            old.Choose(slot,path);e.Choose(slot,path);
+                            if(room==2){old.GiveRelic(path);e.GiveRelic(path);}
                         }
+                        prev=room;
                     }
-                    data.WriteLine($"{mode},{risk},{a},{b},{c},{passive},{active},{blocks},{echo},{steals},{chains},{casts},{broken},{healed},{alive0},{alive1}");
+                    if(old.Hp>0)old.Resolve(h.result,h.tier,normal,h.gate,h.delta);
+                    if(e.Hp>0)trace.Play(e,hits,i,normal);
                 }
+                if(normal){old.Settle();e.Settle();}
+                if((normal && (!e.Settled || !old.Settled)) || e.Blocks>3 || e.HitsRecovered>2 ||
+                    e.Hp>e.MaxHp || trace.broken!=e.Shatters ||
+                    trace.devices!=e.Exact+e.Good+e.Miss+e.Blocks+trace.broken)
+                    throw new Exception($"Unbalanced device ledger: {string.Join("/",ids)} at seed {seed}");
+                passive+=old.Score;active+=e.Score;
+                if(old.Hp>0)alive0++;
+                if(e.Hp>0)alive1++;
+                devices+=trace.devices;breaks+=trace.broken;blocks+=e.Blocks;casts+=e.Casts;
+                healed+=e.HitsRecovered;fire+=e.FireChains;chains+=e.Chains;echo+=e.EchoTotal;
+                banked+=e.BankedStake;lost+=e.LostStake;
+                maxChain=Math.Max(maxChain,trace.maxChain);
+                mask|=trace.mask;
             }
+            public const string Columns="passive,active,alive0,alive1,casts,breaks,devices,blocks,healed,chains,fire,echo,banked,lost,maxChain,triggered";
+            public string Row()=>$"{passive},{active},{alive0},{alive1},{casts},{breaks},{devices},{blocks},{healed},{chains},{fire},{echo},{banked},{lost},{maxChain},{mask}";
+        }
+
+        // Highlight both tails and expose route/season differences, including
+        // score penalties in perfect play. Deltas weight each trio equally.
+        sealed class Summary
+        {
+            long alive0,alive1,devices,broken;
+            int rows,negative,silent,mask,maxChain;
+            double sum,low=double.MaxValue,high=double.MinValue,maxShare;
+            string weakest,strongest,mostBroken;
+            readonly long[] total=new long[7];
+            readonly int[] count=new int[7];
+            public void Record(Pair p,int a,int b,int c,int risk)
+            {
+                if(p.passive<=0 || p.devices==0 || (p.mask&~((1<<a)|(1<<b)|(1<<c)))!=0)
+                    throw new Exception($"Invalid row {a}/{b}/{c}");
+                double delta=100.0*(p.active-p.passive)/p.passive;
+                double share=100.0*p.breaks/p.devices;
+                if(delta<low){low=delta;weakest=$"{a}/{b}/{c}";}
+                if(delta>high){high=delta;strongest=$"{a}/{b}/{c}";}
+                if(share>maxShare){maxShare=share;mostBroken=$"{a}/{b}/{c}";}
+                if(delta<0)negative++;
+                if(p.casts==0)silent++;
+                sum+=delta;rows++;mask|=p.mask;
+                alive0+=p.alive0;alive1+=p.alive1;
+                devices+=p.devices;broken+=p.breaks;
+                maxChain=Math.Max(maxChain,p.maxChain);
+                total[risk]+=p.active;count[risk]++;
+            }
+            public void Write(StreamWriter report,int mode,int seeds,bool normal,int period)
+            {
+                if(rows!=(normal?12144:2024))throw new Exception("Incomplete matrix");
+                string name=normal?"normal":period<0?"endless":$"period {period}";
+                string grades=mode==0?"exact":mode==1?"occasional":"frequent";
+                report.WriteLine($"{name} {grades} ({rows} x {seeds}) mean {sum/rows:F2}% | min {low:F2}% [{weakest}] max {high:F2}% [{strongest}] | lower {negative} | alive {alive0} -> {alive1} / {rows*seeds}");
+                report.WriteLine($"  auto-break {100.0*broken/devices:F2}% peak {maxShare:F2}% [{mostBroken}] max consecutive {maxChain} | zero-cast sets {silent} | fired IDs {mask:X6}");
+                report.Write("  mean score across risk 0..6");
+                for(int i=0;i<=6;i++)report.Write($" {total[i]/(double)(count[i]*seeds):F0}");
+                report.WriteLine();
+            }
+        }
+
+        static void Matrix(string folder,StreamWriter report,int seeds,bool normal,int period)
+        {
+            string csv=normal?"hands":period<0?"actions":$"actions-p{period}";
+            using var data=new StreamWriter(Path.Combine(folder,csv+".csv"));
+            data.WriteLine("mode,"+(normal?"route":"risk")+",a,b,c,"+Pair.Columns);
+            for(int mode=0;mode<3;mode++)
+            {
+                var summary=new Summary();
+                for(int group=0;group<(normal?27:7);group++)
+                {
+                    var charts=new Hit[seeds][];
+                    for(int seed=0;seed<seeds;seed++)charts[seed]=Pattern(group,seed,mode,!normal,group);
+                    for(int a=0;a<24;a++)for(int b=normal?0:a+1;b<24;b++)for(int c=normal?0:b+1;c<24;c++)
+                    {
+                        if(a==b || b==c || a==c)continue;
+                        int x=Expedition.GiftPath(a),y=Expedition.GiftPath(b),z=Expedition.GiftPath(c);
+                        if((normal?x+3*y+9*z:x+y+z)!=group)continue;
+                        int[] ids={a,b,c},paths={x,y,z};
+                        var p=new Pair();
+                        for(int seed=0;seed<seeds;seed++)p.Run(charts[seed],seed,ids,paths,normal,period);
+                        data.WriteLine($"{mode},{group},{a},{b},{c},{p.Row()}");
+                        summary.Record(p,a,b,c,x+y+z);
+                    }
+                }
+                summary.Write(report,mode,seeds,normal,period);
+            }
+        }
+
+        // Compare outcomes independently of score and item names. Within each
+        // risk bucket the chart and all required dodges are identical. Keep a
+        // second count including visual role flags; neither proves human feel.
+        static void SameRoad(StreamWriter report)
+        {
+            int sets=0,longestIdle=0,mechanics=0,effects=0;
+            for(int risk=0;risk<=6;risk++)
+            {
+                var hits=Pattern(risk,4,0,true);
+                var idle=(Hit[])hits.Clone();
+                const int open=12;
+                for(int i=open;i<idle.Length;i++){idle[i].result=Result.Miss;idle[i].delta=.5f;}
+                var outcomes=new Dictionary<string,int>();
+                var visuals=new Dictionary<string,int>();
+                int rows=0;
+                for(int a=0;a<22;a++)for(int b=a+1;b<23;b++)for(int c=b+1;c<24;c++)
+                {
+                    int[] ids={a,b,c};
+                    if(Risk(ids)!=risk)continue;
+                    int[] paths=Paths(ids);
+                    rows++;
+                    var e=Expedition.Infinite(4,paths,ids);
+                    var trace=new Trace();
+                    var changes=new System.Text.StringBuilder();
+                    var roles=new System.Text.StringBuilder();
+                    for(int i=0;hits[i].time<120;i++)
+                    {
+                        int before=e.SkillSerial,broken=e.Shatters;
+                        trace.Play(e,hits,i,false);
+                        changes.Append(e.Shatters!=broken?'X':'-').Append(e.Barrier?'B':'-')
+                            .Append(e.EchoArmed?'E':'-').Append(e.Vision).Append('/').Append(e.Stake).Append(';');
+                        roles.Append(e.SkillSerial!=before?(int)e.FX:0).Append(';');
+                    }
+                    outcomes[changes.ToString()]=1;
+                    visuals[changes.Append('|').Append(roles.ToString()).ToString()]=1;
+
+                    // Start with maximum health bonuses and seasonal shield.
+                    // After the opening, intentionally miss every single call.
+                    var stop=Expedition.Infinite(4,paths,ids);
+                    stop.StartGift(0);stop.GiveBonusGift(0);stop.GiveRelic(0);stop.EnterPeriod(0);
+                    var stopped=new Trace();
+                    for(int i=0;i<idle.Length && stop.Hp>0;i++)stopped.Play(stop,idle,i,false);
+                    if(stop.Hp!=0 || stop.Exact>open || stop.Good!=0)
+                        throw new Exception($"Idle chain {a}/{b}/{c}");
+                    longestIdle=Math.Max(longestIdle,stopped.devices-open);
+                }
+                sets+=rows;mechanics+=outcomes.Count;effects+=visuals.Count;
+                report.WriteLine($"  risk {risk} sets {rows} distinct states {outcomes.Count} with role FX {visuals.Count}");
+            }
+            if(sets!=2024)throw new Exception("Same-road coverage");
+            report.WriteLine($"Seed 4 exact 120s: {mechanics} risk-local break/ward/echo/vision/stake traces, {effects} including role FX across {sets} sets. No scores, IDs or audio.");
+            report.WriteLine($"Period 0, max-health equipment: all {sets} sets died after input stopped at gate 12. At most {longestIdle} further gates including lethal hit.");
+        }
+
+        public static void Actions(string folder,int seeds,int period)
+        {
+            System.Globalization.CultureInfo.CurrentCulture=System.Globalization.CultureInfo.InvariantCulture;
+            using var report=new StreamWriter(Path.Combine(folder,"actions-summary.txt"));
+            report.WriteLine("Paired synthetic dodges vs 9e39ebd passive. Normal 60s ordered slots, endless 120s sorted sets. CSV values are sums over seeds.");
+            report.WriteLine("Same chart and grade draws. Season periods test shield/pulse, not bans. IDs are zero-based. No simulated follow-up inputs.");
+            if(period<0)
+            {
+                Matrix(folder,report,seeds,true,-1);
+                Matrix(folder,report,seeds,false,-1);
+                for(int phase=0;phase<2;phase++)Matrix(folder,report,Math.Min(seeds,8),false,phase);
+                SameRoad(report);
+            }
+            else Matrix(folder,report,seeds,false,period);
             File.WriteAllText(Path.Combine(folder,"seeds.txt"),seeds.ToString());
         }
+#endif
 
         public static void Run(string path,int seeds,int period)
         {
