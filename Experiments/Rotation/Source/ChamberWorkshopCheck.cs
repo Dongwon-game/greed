@@ -71,7 +71,8 @@ namespace GreedChamber
                         ((run.FX&PowerFX.Flame)!=0)==(i==0) && (run.Beads>0 || run.Barrier)==(i==1) &&
                         (run.Stake>0)==(i==2) && (run.Amplified>0)==(i==3) && (run.HitsRecovered>0)==(i==4),
                         "same dash different third gift "+i);
-                    log.AppendLine($"Same inputs {WorkshopName}: {run.FX}, guard {run.Beads}, stake {run.Stake}, boost {run.Amplified}, healed {run.HitsRecovered}");
+                    if(i==3)Require(run.Vision>=2,"amplified dash foresight");
+                    log.AppendLine($"Same inputs {WorkshopName}: {run.FX}, shield {run.Barrier}, charge {run.Beads}, stake {run.Stake}, vision {run.Vision}, boost {run.Amplified}, healed {run.HitsRecovered}");
                     Tick(clock+.14f,Key.None);
                     DrawWorld();
                     yield return null;
@@ -141,7 +142,7 @@ namespace GreedChamber
                         File.ReadAllText(path)==originalBytes,"sample must not touch the save");
                 }
 
-                Require(workload.Count>=3,"different input load on fixed road");
+                Require(workload.Count==4,"different input load on fixed road");
                 log.AppendLine("PASS 24 selectable, 8 presets, fixed chart, different input counts, custom start, retry, pause exit, loss, clear, pending and slot unchanged");
                 File.WriteAllText(Path.Combine(check,"workshop.txt"),log.ToString());
             }

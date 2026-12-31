@@ -14,6 +14,7 @@ namespace GreedChamber
         float powerNow,gestureSide=1,lastAccent=-10,dashAt=-10,burstAt=-10,flameAt=-10,
             guardAt=-10,counterAt=-10,echoAt=-10,goldAt=-10,sightAt=-10,waveAt=-10,healAt=-10;
         bool ward,primed,bakePose;
+        PowerFX dashStyle;
         internal int MarkedGate { get; private set; }=-1;
         int vision,stake,focusGate;
         Mesh strokes,poseInk;
@@ -78,8 +79,13 @@ namespace GreedChamber
             if(since<0 || since>.8f || Mathf.Abs(lastAccent-at)<.001f || run.FX==PowerFX.None)return;
             lastAccent=at;
             var fx=run.FX;
-            if((fx&PowerFX.Dash)!=0 && at-dashAt>.48f)dashAt=at;
-            if((fx&PowerFX.Sun)!=0)burstAt=at;
+            if((fx&PowerFX.Dash)!=0)
+            {
+                // Keep the activated gift readable through the whole stride.
+                // The wide sun ring belongs to a separate burst or shatter.
+                if(at-dashAt>.48f){dashAt=at;dashStyle=fx;}
+            }
+            else if((fx&PowerFX.Sun)!=0)burstAt=at;
             // The fire instrument also enters one full beat after the cast.
             if((fx&PowerFX.Flame)!=0)flameAt=at+Trial.Beat;
             if((fx&PowerFX.Ward)!=0)guardAt=at;

@@ -170,6 +170,13 @@ namespace GreedChamber
             Expect(rhythm.SkillSerial>before && EarnedReply(rhythm),"missing offbeat response");
             var reply=Wave(rhythm);
             Expect(levels[ReplySlot]>.4f,"response missing from bus");
+            int[] sampleIds={22,19,21};
+            var showcase=Expedition.Infinite(4,Array.ConvertAll(sampleIds,Expedition.GiftPath),sampleIds);
+            showcase.Resolve(GreedLastJudgementResult.Success,1,false,first);
+            Expect(!EarnedReply(showcase),"workshop reply before offbeat");
+            showcase.Resolve(GreedLastJudgementResult.Success,1,false,offbeat);
+            Wave(showcase);
+            Expect(EarnedReply(showcase) && levels[ReplySlot]>.4f && levels[tail]==0,"workshop echo");
             // More crowded than the real chart: two delayed flames, three
             // overlapping reward events and the offbeat warning together.
             var stack=new PowerStack();
@@ -197,7 +204,7 @@ namespace GreedChamber
                 $"PASS {GiftCount} accents, {Sounds.Length} actions, {trios} trios, max same-group correlation {correlation:F3}. "+
                 $"Flame +{beat} samples at {Phrase.Rate} Hz, 14/5 + 23/0/17/22/13 minimum waveform delta {minDelta:F3}. "+
                 $"Generated backing, 3 gifts, action, warning and grid peak {peak:F3}, escape and endless. "+
-                $"22/19/23 offbeat response +{beat/4}/{3*beat/4} samples. Three procs peak {maxBus:F3}, "+
+                $"22/19/23 and 22/19/21 offbeat response +{beat/4}/{3*beat/4} samples. Three procs peak {maxBus:F3}, "+
                 $"max reward at protected cues {maxCueBleed:F3}, with grid and pickup {triplePeak:F3}. "+
                 $"Bank/loss delta {stakeDelta:F3}, no duplicate settlement sound. No playback.");
         }

@@ -298,7 +298,9 @@ namespace GreedChamber
             Casts++;SkillSerial++;
             RaidTotal+=SkillAward;
             ActionName=LastBank>0?"황금 회수":(FX&PowerFX.Heal)!=0?"체력 +1":
-                CounterReady?"반격 준비":dash?(Owns(23)?"불꽃 돌진":"돌진"):
+                CounterReady?"반격 준비":dash?
+                    ((FX&PowerFX.Flame)!=0?"불꽃 돌진":(FX&PowerFX.Ward)!=0?"방패 돌진":
+                    (FX&PowerFX.Pulse)!=0?"공명 돌진":Owns(17)?"황금 돌진":"돌진"):
                 (FX&PowerFX.Pulse)!=0 && off?"엇박 공명":
                 Barrier && shield>0?"방패":(FX&PowerFX.Flame)!=0?"불의 메아리":
                 echo>0?"잔상":preview>0?"예지":(FX&PowerFX.Gold)!=0?"황금":

@@ -64,7 +64,7 @@ namespace GreedChamber
         }
 
         static bool EarnedReply(Expedition run)=>run.LastOffbeat &&
-            (run.FiredGifts&(1<<22))!=0 && run.Owns(19) && run.Owns(23);
+            (run.FiredGifts&(1<<22))!=0 && run.Owns(19) && (run.Owns(21) || run.Owns(23));
 
         public void Power(Expedition run)
         {

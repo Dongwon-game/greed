@@ -41,16 +41,30 @@ namespace GreedChamber
 
         void FalconRush(Vector3 body,float pulse)
         {
-            // Narrow feathers fan backwards from both shoulders. Each tip
-            // travels further than its neighbour during acceleration.
+            // The wings form a different silhouette around each companion.
+            // Leave the shield faces, hanging gold and life signs uncovered.
+            bool fire=(dashStyle&PowerFX.Flame)!=0;
+            bool heal=(dashStyle&PowerFX.Heal)!=0;
+            bool shield=(dashStyle&PowerFX.Ward)!=0;
+            bool rhythm=(dashStyle&PowerFX.Pulse)!=0;
+            bool coins=(dashStyle&PowerFX.Gold)!=0;
+            Color edge=heal?Leaf:shield?Mint:fire?Flame:rhythm?Azure:coins?Gold:Light;
+            Color shade=heal?Jade:shield?Nile:fire?Hot:rhythm?Lapis:coins?Ember:Flame;
+            int plumes=shield?2:fire?4:3;
             for(int s=-1;s<=1;s+=2)
-            for(int i=0;i<4;i++)
+            for(int i=0;i<plumes;i++)
             {
-                var start=body+new Vector3(s*(.21f+.036f*i),.36f-i*.084f,.12f);
-                var tail=new Vector3(s*(.84f-.086f*i),.14f-.186f*i,-.72f-.10f*i);
-                Quill(start,start+tail*pulse,.091f*pulse,i==0?Pearl:Flame,i==0?Gold:Hot);
-                var trace=start+new Vector3(s*(.31f+.11f*i),-.42f,-.15f);
-                Quill(trace,trace+new Vector3(s*.16f,-.14f,-1.15f)*pulse,.025f*pulse,Gold,Pearl);
+                var start=body+new Vector3(s*(.21f+.028f*i),.35f-i*.071f,.12f);
+                float length=shield?.32f:heal?.42f:coins?.48f:.68f;
+                float lift=heal?.47f:shield?.34f:rhythm?.24f:.13f;
+                if(rhythm && i==1)length*=.62f;
+                var tail=new Vector3(s*(length-.053f*i),lift-.135f*i,-.50f-.07f*i);
+                var tip=start+tail*pulse;
+                Quill(start,tip,(shield?.109f:.072f)*pulse,i==0?Pearl:edge,i==0?edge:shade);
+                if(coins || rhythm)Diamond(tip+Vector3.back*.025f,.034f*pulse,.066f*pulse,edge);
+                if(i==0 || shield || heal)continue;
+                var trace=start+new Vector3(s*(.24f+.09f*i),-.44f,-.13f);
+                Quill(trace,trace+new Vector3(s*.11f,-.14f,-.82f)*pulse,.020f*pulse,edge,Pearl);
             }
         }
 
