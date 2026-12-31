@@ -15,7 +15,7 @@ namespace GreedChamber
             ("엔드 포커스","방 후반 정확 +42"),("엣지 스텝","좌우 정확 +18"),
             ("바늘귀","오차 60ms 안 +20"),("황금 박자","3콤보마다 +64"),
             ("리스크 업","정확 +5 · 위험당 +5"),("리커버리","실수·Good 직후 정확 +68"),
-            ("브레이크스루","연타 2타 회피 +52"),("라스트 찬스","방 후반 또는 반피 이하 +22"),
+            ("브레이크스루","두 타 직접 회피 +20~52"),("라스트 찬스","방 후반 또는 반피 이하 +22"),
             ("한 끗","끝 0.1초 Good +100"),("벼랑 끝","판돈 축적 · 회피 +2 · 위험 3부터 +4"),
             ("비트 싱크","정박 정확 +14"),("리듬 플로우","엇박 다음 회피 +52"),
             ("모래 시계","중앙 정확과 다음 좌우 +62"),("에코 플로우","같은 박 연속 회피 +14"),
@@ -62,6 +62,10 @@ namespace GreedChamber
         public static bool Offbeat(Gate gate)=>
             Math.Abs(gate.Center/Trial.Beat-Math.Round(gate.Center/Trial.Beat))>.1;
 
+        // Only a real first dodge earns the second-strike benefit. A miss
+        // resets previousAnswer, and a shattered opener bypasses judgement.
+        bool CompletedPair(Gate gate)=>gate.SecondStrike && !brokenOpener && previousAnswer!=Key.None;
+
         int AwardGifts(bool exact,Gate gate,float offset)
         {
             bool off=Offbeat(gate);
@@ -88,7 +92,7 @@ namespace GreedChamber
                     11 when exact && Combo%3==0 => 64,
                     12 when exact => (1+Risk)*5,
                     13 when exact && (afterMiss || previousOffbeat.HasValue && !previousExact) => 68,
-                    14 when gate.SecondStrike => 52,
+                    14 when CompletedPair(gate) => !exact?20:previousExact?52:32,
                     15 when lateRoom || Hp<=MaxHp/2 => 22,
                     16 when !exact && offset>=gate.Pattern.GoodWindowSeconds-.1f => 100,
                     // Most of the payout now stays at risk until cashed.

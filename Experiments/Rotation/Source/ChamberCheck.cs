@@ -391,7 +391,8 @@ namespace GreedChamber
                     Require(e.Score==score+e.LastAward && e.Gold==Expedition.Loot(path),"gift accounting");
                     if(result==Result.Miss)Require(e.LastAward==0,"bonus on miss");
                     bool fired=Array.IndexOf(active,id)>=0;
-                    Require(e.GiftBonus==(fired?expected[id]:0) && e.Trigger==(fired?Expedition.GiftName(id):""),
+                    int bonus=id==14 && result==Result.Good?20:expected[id];
+                    Require(e.GiftBonus==(fired?bonus:0) && e.Trigger==(fired?Expedition.GiftName(id):""),
                         $"wrong gift payout {id} at {gate.Center} {result} HP {e.Hp} bonus {e.GiftBonus}");
                     if(fired)triggers++;
                 }

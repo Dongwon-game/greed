@@ -62,6 +62,32 @@ namespace GreedChamber
                     Require(active==(1<<id),"inactive "+id);
                     log.AppendLine($"{id} {Expedition.GiftName(id)} casts {e.Casts}");
                 }
+                var pivot=Pack(2,3,18);
+                var tempo=Pack(2,19,18);
+                foreach(var e in new[]{pivot,tempo})
+                {
+                    e.Resolve(Result.Success,2,false,beat);
+                    e.Resolve(Result.Success,2,false,off);
+                }
+                Require(pivot.Barrier && !tempo.Barrier && pivot.Vision==0 && tempo.Vision>=2,
+                    "same inputs, turn shield vs tempo preview");
+                log.AppendLine($"2/3/18 shield {pivot.Barrier} vs 2/19/18 vision {tempo.Vision}");
+                foreach(var first in new[]{Result.Success,Result.Good,Result.Miss})
+                foreach(var last in new[]{Result.Success,Result.Good})
+                {
+                    var test=Pack(14,1,3);
+                    test.Resolve(first,1,false,off);
+                    test.Resolve(last,1,false,pair);
+                    int earned=first==Result.Miss?0:last==Result.Good?20:first==Result.Good?32:52;
+                    Require(test.GiftBonus==earned && ((test.FX&PowerFX.Dash)!=0)==(earned>0),
+                        "breakthrough payout "+first+"/"+last);
+                    log.AppendLine($"pair {first}/{last} +{test.GiftBonus}");
+                }
+                var cut=Pack(14,1,3);
+                for(int i=0;i<6;i++)cut.Resolve(Result.Success,1,false,beat);
+                Require(cut.CounterReady && cut.TryBreak(off,off.Center,true),"counter before breakthrough");
+                cut.Resolve(Result.Success,1,false,pair);
+                Require(cut.GiftBonus==0 && (cut.FX&PowerFX.Dash)==0,"broken opener gave breakthrough");
                 var riposte=Pack(1,23,0);
                 for(int i=0;i<6;i++)riposte.Resolve(Result.Success,1,false,beat);
                 Require(riposte.CounterReady && riposte.TryBreak(off,off.Center,true) &&

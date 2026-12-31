@@ -14,15 +14,15 @@ namespace GreedChamber
         // Stable IDs are shared with saved loadouts, the band and season rules.
         static readonly string[] Skills={
             "회피로 방패 충전 · 돌진 시 두 배","방패가 깨지거나 넘치면 반격",
-            "회피 뒤 잔상 · Good은 방패도","서로 다른 방향을 피하면 잔상 두 번",
-            "정확 회피로 약점과 다음 길 예고","정확 회피와 돌진으로 태양 폭발",
+            "회피 뒤 잔상 · Good은 방패도","방향 전환 시 잔상 · 겹치면 방패 충전",
+            "정확 회피로 예지 · 좌우는 두 칸","정확 회피와 돌진으로 태양 폭발",
             "연속 정확 회피로 방패와 잔상","정확 세 번마다 잔상과 관통",
-            "방 후반에 파괴력 두 배","옆 함정을 피하면 측면 돌진",
-            "60ms 안에 피하면 관통 충전","정확 세 번마다 황금 수확",
+            "방 후반의 함정을 노려 파괴","옆 함정을 피하면 측면 돌진",
+            "정밀 회피로 충전 · 중앙 우선 파괴","정확 세 번에 황금과 다음 길 예고",
             "위험이 높을수록 돌진이 강해짐","부상 후 정확 회피·돌진으로 회복",
-            "연타 끝이나 세 번째 회피에 돌파","체력이 낮아지면 긴급 방패",
+            "두 타 직접 회피 또는 3연속 돌진","방 후반·반피에 방패와 예지",
             "Good은 방패 · 정확 세 번은 잔상","회피로 판돈 축적 · 피격 시 손실",
-            "정박으로 방패와 다음 기술 강화","박자가 바뀌면 두 번 공명",
+            "정박으로 방패와 다음 기술 강화","박자 전환 시 공명과 두 칸 예지",
             "중앙 회피로 다음 세 함정 예지","같은 박자 연속 회피로 잔상 증폭",
             "엇박 회피로 다음 기술 강화","불꽃 폭발로 연속 함정까지 파괴"
         };
@@ -125,7 +125,15 @@ namespace GreedChamber
             if(Settled || Hp<=0)return false;
             if(gate.SecondStrike)return FirePending;
             if(CounterReady)return true;
-            return loaded && (!Owns(23) || pairedTarget || sinceBreak>=6);
+            if(!loaded)return false;
+            if(sinceBreak>=6)return true;
+            // The mark and the actual strike share a target. Wait at most
+            // two further dodges. A flame takes priority for double devices.
+            if(Owns(23))return pairedTarget;
+            if(Owns(14) && pairedTarget)return false;
+            if(Owns(8) && gate.Center%Trial.Passage<Trial.Passage/2)return false;
+            if(Owns(10) && gate.Answer!=Key.Center)return false;
+            return true;
         }
 
         public bool TryBreak(Gate gate,float absoluteTime,bool pairedTarget)
@@ -168,7 +176,8 @@ namespace GreedChamber
             bool off=LastOffbeat,side=gate.Answer!=Key.Center;
             bool change=previousOffbeat.HasValue && off!=previousOffbeat.Value;
             bool late=gate.Center%Trial.Passage>=Trial.Passage/2;
-            bool dash=Owns(14) && (gate.SecondStrike || cleanDodges%3==0) ||
+            bool breakthrough=Owns(14) && (gate.SecondStrike?CompletedPair(gate):cleanDodges%3==0);
+            bool dash=breakthrough ||
                       Owns(9) && side || Owns(12) && cleanDodges%2==0;
             int shield=0,blast=0,echo=0,preview=0,gain=boost;
             boost=0;
@@ -179,7 +188,8 @@ namespace GreedChamber
                 salvage=0;
                 Join(attackSource,PowerFX.Gold);
             }
-            if(echoes>0)
+            bool returningEcho=echoes>0;
+            if(returningEcho)
             {
                 echoes--;
                 EchoPoints=exact?14:10;
@@ -211,8 +221,14 @@ namespace GreedChamber
             if(Owns(0))Ward(0,dash?2:1);
             if(Owns(1) && (exact || Barrier || cleanDodges%2==0))Ward(1,1);
             if(Owns(2)){Echo(2,1);if(!exact)Ward(2,1);}
-            if(Owns(3) && previousAnswer!=Key.None && previousAnswer!=gate.Answer)Echo(3,2);
-            if(Owns(4) && exact){preview=2;Strike(4,side?2:1,PowerFX.Sight);}
+            if(Owns(3) && previousAnswer!=Key.None && previousAnswer!=gate.Answer)
+            {
+                Echo(3,2);
+                // An echo consumed by a turn can charge one protective shell.
+                // Never feed a freshly emitted echo back into this dodge.
+                if(returningEcho)Ward(3,1);
+            }
+            if(Owns(4) && exact){preview=side?2:1;Strike(4,side?2:1,PowerFX.Sight);}
             if(Owns(5) && (exact||dash))Strike(5,dash?2:1,PowerFX.Sun);
             if(Owns(6) && exact && previousExact){Ward(6,1);Echo(6,1);}
             if(Owns(7) && exact && Combo%3==0){Echo(7,2);Strike(7,2,PowerFX.Pulse);}
@@ -225,7 +241,8 @@ namespace GreedChamber
                 if(ore==3)
                 {
                     ore=0;
-                    Join(11,PowerFX.Gold);
+                    preview=3;
+                    Join(11,PowerFX.Gold|PowerFX.Sight);
                     SkillAward+=32;
                 }
             }
@@ -243,12 +260,16 @@ namespace GreedChamber
                 }
                 else
                 {
-                    preview=Math.Max(1,preview);
+                    preview=Math.Min(3,preview+1);
                     Join(13,PowerFX.Sight);
                 }
             }
-            if(Owns(14) && (gate.SecondStrike || cleanDodges%3==0))Strike(14,2,PowerFX.Dash);
-            if(Owns(15) && (Hp*2<=MaxHp || late))Ward(15,Hp*2<=MaxHp?2:1);
+            if(breakthrough)Strike(14,2,PowerFX.Dash);
+            if(Owns(15) && (Hp*2<=MaxHp || late))
+            {
+                Ward(15,Hp*2<=MaxHp?2:1);
+                if(Barrier || Hp*2<=MaxHp){preview=Math.Max(preview,2);Join(15,PowerFX.Sight);}
+            }
             if(Owns(16) && !exact){Ward(16,2);Echo(16,1);}
             else if(Owns(16) && Combo%3==0)Echo(16,1);
             if(Owns(17))
@@ -259,7 +280,12 @@ namespace GreedChamber
                 if(infinite && Stake>=96)SkillAward+=SecureStake();
             }
             if(Owns(18) && !off){Ward(18,1);Empower(18);}
-            if(Owns(19) && change){Echo(19,2);Join(19,PowerFX.Pulse);}
+            if(Owns(19) && change)
+            {
+                Echo(19,2);
+                preview=Math.Max(preview,2);
+                Join(19,PowerFX.Pulse|PowerFX.Sight);
+            }
             if(Owns(20) && !side){preview=3;Join(20,PowerFX.Sight);}
             if(Owns(21) && previousOffbeat==off){Echo(21,1);Empower(21);}
             if(Owns(22) && off){Empower(22);Strike(22,1,PowerFX.Pulse);}
@@ -277,7 +303,7 @@ namespace GreedChamber
                     CounterReady=true;
                     Join(1,PowerFX.Counter);
                 }
-                else if(!Barrier && Blocks<shieldLimit)
+                else if(!Barrier && Blocks<(Owns(3)?Math.Max(1,shieldLimit):shieldLimit))
                 {
                     guard+=shield+gain;
                     if(guard>=3){Barrier=true;guard=0;}
