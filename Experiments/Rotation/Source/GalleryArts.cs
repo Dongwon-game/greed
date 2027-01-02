@@ -4,52 +4,41 @@ namespace GreedChamber
 {
     internal sealed partial class Gallery
     {
-        static readonly Color Lapis=Hex(0x386acb),Iris=Hex(0xbba1ff),Azure=Hex(0x80ecff),
-            Pearl=Hex(0xfffae3),Rose=Hex(0xff437c),Leaf=Hex(0x8dff87);
         static Vector3 Radial(float angle)=>new Vector3(Mathf.Cos(angle),Mathf.Sin(angle),0);
 
-        // Tapered, ink-backed facets retain their edge on the bright road
-        // and the dark walls. No screen-space flash, camera kick or tint.
-        void Quill(Vector3 a,Vector3 b,float width,Color fill,Color bevel)
-        {
-            var axis=b-a;
-            var edge=new Vector3(axis.y,-axis.x,0).normalized*width;
-            var joint=a+axis*.31f;
-            Quad(a-axis*.05f,joint-edge,b+axis*.05f,joint+edge,Ink);
-            var z=Vector3.back*.008f;
-            Tri(a+z,joint+z-edge*.76f,b+z,fill);
-            Tri(a+z,b+z,joint+z+edge*.76f,bevel);
-        }
-
-        // Horizontal expanding ellipses, split into dashes to keep the real
-        // straight take-off mark legible between every pair of pulses.
+        // Two dry, open strokes running along the ground. The gap follows
+        // the beat, leaving the take-off mark visible under both pulses.
         void Ripples(Vector3 origin,float radius,float width,float turn,Color dye)
         {
-            Vector3 P(int i,float size,float h=0)
+            for(int half=0;half<2;half++)
             {
-                float a=turn+i*(Mathf.PI/24);
-                return origin+new Vector3(Mathf.Cos(a)*size,h,Mathf.Sin(a)*size*.50f);
-            }
-            for(int i=0;i<48;i++)
-            {
-                if(i%6==0)continue;
-                Quad(P(i,radius),P(i+1,radius),P(i+1,radius+width),P(i,radius+width),Indigo);
-                float inner=radius+width*.18f,outer=radius+width*.83f;
-                Quad(P(i,inner,.007f),P(i+1,inner,.007f),P(i+1,outer,.007f),P(i,outer,.007f),dye);
+                Vector3 p=default,rim=default;
+                for(int i=0;i<=22;i++)
+                {
+                    float t=i/22f;
+                    var ray=Radial(turn+half*Mathf.PI+t*2.93f);
+                    var dir=new Vector3(ray.x,0,ray.y*.5f);
+                    var q=origin+dir*(radius+.075f*t);
+                    var edge=dir*(width*4*t*(1-t)*(1.32f-.71f*t));
+                    if(i>0)
+                    {
+                        Quad(p-rim,q-edge,q+edge,p+rim,Sumi);
+                        var h=Vector3.up*.007f;
+                        Quad(p+h-rim*.81f,q+h-edge*.81f,q+h+edge*.32f,p+h+rim*.32f,dye);
+                        if(i%7!=4)Quad(p+rim*1.15f,q+edge*1.15f,q+edge*1.42f,p+rim*1.42f,Gilt);
+                    }
+                    p=q;rim=edge;
+                }
             }
         }
 
         void FalconRush(Vector3 body,float pulse)
         {
-            // The wings form a different silhouette around each companion.
-            // Leave the shield faces, hanging gold and life signs uncovered.
             bool fire=(dashStyle&PowerFX.Flame)!=0;
             bool heal=(dashStyle&PowerFX.Heal)!=0;
             bool shield=(dashStyle&PowerFX.Ward)!=0;
             bool rhythm=(dashStyle&PowerFX.Pulse)!=0;
             bool coins=(dashStyle&PowerFX.Gold)!=0;
-            Color edge=heal?Leaf:shield?Mint:fire?Flame:rhythm?Azure:coins?Gold:Light;
-            Color shade=heal?Jade:shield?Nile:fire?Hot:rhythm?Lapis:coins?Ember:Flame;
             int plumes=shield?2:fire?4:3;
             for(int s=-1;s<=1;s+=2)
             for(int i=0;i<plumes;i++)
@@ -58,13 +47,12 @@ namespace GreedChamber
                 float length=shield?.32f:heal?.42f:coins?.48f:.68f;
                 float lift=heal?.47f:shield?.34f:rhythm?.24f:.13f;
                 if(rhythm && i==1)length*=.62f;
-                var tail=new Vector3(s*(length-.053f*i),lift-.135f*i,-.50f-.07f*i);
-                var tip=start+tail*pulse;
-                Quill(start,tip,(shield?.109f:.072f)*pulse,i==0?Pearl:edge,i==0?edge:shade);
-                if(coins || rhythm)Diamond(tip+Vector3.back*.025f,.034f*pulse,.066f*pulse,edge);
-                if(i==0 || shield || heal)continue;
-                var trace=start+new Vector3(s*(.24f+.09f*i),-.44f,-.13f);
-                Quill(trace,trace+new Vector3(s*.11f,-.14f,-.82f)*pulse,.020f*pulse,edge,Pearl);
+                Vector3 P(float x,float y,float z)=>start+new Vector3(s*x,y,z)*pulse;
+                var tip=P(length-.053f*i,lift-.135f*i,-.50f-.07f*i);
+                var dye=shield||heal?Verdigris:fire?Vermilion:coins?Gilt:Sumi;
+                Sweep(start,P(.22f,.16f,-.09f),P(.32f,.05f-.083f*i,-.27f),tip,
+                    (shield?.096f:.060f)*pulse,i==0?Gilt:dye,heal?Celadon:Foil,12);
+                if(coins || rhythm)Flake(tip,Radial(1.55f-s*.65f)*(.12f*pulse),.022f*pulse,Gilt);
             }
         }
 
@@ -72,24 +60,24 @@ namespace GreedChamber
         {
             float u=age/.58f,k=Envelope(age,.11f,.58f);
             var sun=foot+new Vector3(0,.68f,.67f+.78f*u);
-            // A split corona opens to either side, not over the next cue.
             for(int s=-1;s<=1;s+=2)
-            for(int i=-4;i<=4;i++)
+            for(int i=-3;i<=3;i++)
             {
-                var ray=Radial(i*.217f);
-                ray.x*=s;
-                float r=.45f+.97f*u;
-                float length=(i%2==0?.64f:.38f)*k;
-                Quill(sun+ray*r,sun+ray*(r+length),.093f*k,Gold,i%2==0?Pearl:Flame);
-                var flash=sun+ray*(r+length+.18f*u);
-                Diamond(flash,.042f*k,.071f*k,Pearl);
+                Vector3 Ray(float r,float offset)
+                {
+                    var d=Radial(i*.25f+offset);
+                    return sun+new Vector3(d.x*s,d.y,0)*(.43f+.94f*u+r*k);
+                }
+                float len=i%2==0?.69f:.39f;
+                Sweep(Ray(0,0),Ray(.16f,-.04f),Ray(len*.82f,.04f),Ray(len,.16f),
+                    .064f*k,i%2==0?Vermilion:Gilt,Foil);
+                Flake(Ray(len+.12f,.18f),Radial(1.2f*i+u)*(.13f*k),.02f*k,Gilt);
             }
         }
 
         void FireWake(Vector3 foot,float age)
         {
-            // A line of coals winds up first. The flame itself erupts on
-            // the delayed downstroke, a beat after the attack gesture.
+            // Wind up the coals; the flame still lands one full beat later.
             if(age<0)
             {
                 float charge=Mathf.SmoothStep(0,1,1+age/Trial.Beat);
@@ -97,27 +85,25 @@ namespace GreedChamber
                 for(int i=0;i<5;i++)
                 {
                     var p=foot+new Vector3(s*(.70f+.08f*i),.014f,i*.32f);
-                    var coal=p+new Vector3(s*.069f,.072f+.22f*charge,-.085f);
-                    Quill(p,coal,.094f,Hot,Flame);
-                    Diamond(coal+Vector3.up*(.06f+.16f*charge),.027f,.055f,Ember);
+                    Flake(p,new Vector3(s*.069f,.072f+.22f*charge,-.085f),.049f,Vermilion);
+                    Flake(p+Vector3.up*(.16f+.23f*charge),new Vector3(-s*.03f,.09f,0),.018f,Gilt);
                 }
                 return;
             }
-            // Kindle the near jets first. The wave moves up the avenue even
-            // when the player continues running past the cast position.
             for(int s=-1;s<=1;s+=2)
             for(int i=0;i<6;i++)
             {
                 float t=age-.047f*i;
                 float k=Envelope(t,.13f,.39f);
                 if(k<=0)continue;
-                var basePoint=foot+new Vector3(s*(.62f+.11f*i),0,.40f*i-t);
+                var origin=foot+new Vector3(s*(.62f+.11f*i),0,.40f*i-t);
                 float h=k*(i%2==0?.82f:1.15f);
-                var tip=basePoint+new Vector3(s*.19f,h,-.23f);
-                Quill(basePoint,tip,.164f*k,Ember,Hot);
-                var near=basePoint+Vector3.back*.068f;
-                Quill(near,near+new Vector3(-s*.026f,h*.73f,-.24f),.094f*k,Flame,Light);
-                Diamond(tip+Vector3.up*.15f,.035f*k,.069f*k,Gold);
+                Vector3 P(float x,float y,float z)=>origin+new Vector3(s*x*k,h*y,z);
+                var tip=P(.18f+.13f*Mathf.Sin(t*15+i),1,-.23f);
+                Sweep(origin,P(.44f,.21f,-.06f),P(-.11f,.58f,-.16f),tip,.13f*k,Vermilion,Gilt,15);
+                Sweep(P(.02f,0,-.08f),P(-.19f,.27f,-.14f),P(.22f,.52f,-.21f),P(-.08f,.68f,-.26f),
+                    .062f*k,Gilt,Foil);
+                Flake(tip+Vector3.up*.05f,new Vector3(.06f*s,.15f,0)*k,.021f*k,Gilt);
             }
         }
 
@@ -127,19 +113,13 @@ namespace GreedChamber
             float size=ward?.74f+.20f*pulse:pulse;
             for(int s=-1;s<=1;s+=2)
             {
-                var anchor=body+new Vector3(s*(.51f+.24f*pulse),.05f*Mathf.Sin(powerNow*4),.044f);
+                var anchor=body+new Vector3(s*(.49f+.23f*pulse),.05f*Mathf.Sin(powerNow*4),.044f);
                 Vector3 P(float x,float y,float z=0)=>anchor+new Vector3(s*x,y,z)*size;
-                var a=P(-.16f,.26f);var b=P(.02f,.44f);var c=P(.24f,.32f);
-                var d=P(.18f,-.20f);var e=P(-.06f,-.46f);
-                Quad(a,b,c,d,Ink);
-                Tri(a,d,e,Ink);
-                var seam=P(.008f,.09f,-.026f);
-                Tri(P(-.13f,.23f,-.014f),P(.02f,.385f,-.014f),seam,Ice);
-                Quad(P(.02f,.385f,-.014f),P(.20f,.29f,-.014f),P(.14f,-.17f,-.014f),seam,Mint);
-                Tri(seam,P(.14f,-.17f,-.014f),P(-.05f,-.39f,-.014f),Jade);
-                Tri(seam,P(-.05f,-.39f,-.014f),P(-.13f,.23f,-.014f),Nile);
-                Diamond(P(.018f,.04f,-.041f),.07f*size,.144f*size,Gold);
-                Diamond(P(.018f,.04f,-.052f),.036f*size,.099f*size,Pearl);
+                Sweep(P(-.13f,-.49f),P(.20f,-.31f),P(.39f,.31f),P(-.12f,.51f),
+                    .091f*size,Verdigris,Gilt,17);
+                for(int i=-1;i<2;i++)
+                    Sweep(P(-.016f,-.23f,-.02f),P(.013f,-.15f,-.02f),P(.105f*i,.10f,-.03f),
+                        P(.16f*i,i==0?.29f:.165f,-.04f),.052f*size,i==0?Gilt:Celadon,Foil);
             }
         }
 
@@ -147,12 +127,13 @@ namespace GreedChamber
         {
             float u=age/.57f,k=Envelope(age,.12f,.57f);
             float r=.36f+2.05f*(1-(1-u)*(1-u));
-            Ripples(foot,r,.17f*k,u,Mint);
-            for(int i=0;i<12;i++)
+            Ripples(foot,r,.14f*k,u,Verdigris);
+            for(int i=0;i<10;i++)
             {
-                var ray=Radial(i*(Mathf.PI/6));
+                var ray=Radial(i*(Mathf.PI/5));
                 var p=foot+new Vector3(ray.x*r,0,ray.y*r*.5f);
-                Quill(p,p+new Vector3(ray.x*.34f,k*(i%3==0?.71f:.43f),ray.y*.25f),k*.10f,Mint,Ice);
+                var tip=p+new Vector3(ray.x*.34f,k*(i%3==0?.71f:.43f),ray.y*.25f);
+                Sweep(p,p+Vector3.up*.21f*k,tip-Vector3.right*.22f*k,tip,.069f*k,Verdigris,Gilt);
             }
         }
 
@@ -160,13 +141,14 @@ namespace GreedChamber
         {
             float k=Envelope(age,.17f,.56f);
             float size=primed?.77f+.23f*k:k;
-            for(int i=0;i<6;i++)
+            for(int i=0;i<3;i++)
             {
-                var d=Radial(powerNow*4+i*Mathf.PI/3);
-                var p=body+new Vector3(d.x*(.55f+.40f*k),-.34f+.11f*d.y,.40f*d.y);
-                Diamond(p,.061f*size,.128f*size,Ink);
-                Diamond(p+Vector3.back*.006f,.047f*size,.091f*size,Azure);
-                Diamond(p+Vector3.back*.012f,.021f*size,.056f*size,Pearl);
+                Vector3 Orbit(float u)
+                {
+                    var d=Radial(powerNow*4+i*Mathf.PI*2/3+u);
+                    return body+new Vector3(d.x*(.52f+.39f*k),-.35f+.12f*d.y,.40f*d.y);
+                }
+                Sweep(Orbit(0),Orbit(.45f),Orbit(.92f),Orbit(1.29f),.035f*size,Verdigris,Foil);
             }
         }
 
@@ -174,14 +156,17 @@ namespace GreedChamber
         {
             if(stake>0)
             {
-                // A hanging, double-edged stake. The pendant stays in sight
-                // between the hand that stakes the gold and the one that banks it.
-                var p=body+new Vector3(-.61f,-.16f+.035f*Mathf.Sin(powerNow*6),-.1f);
-                Diamond(p,.141f,.24f,Ink);
-                Diamond(p+Vector3.back*.008f,.116f,.197f,Gold);
-                Diamond(p+Vector3.back*.014f,.083f,.15f,Ember);
-                Diamond(p+Vector3.back*.020f,.051f,.098f,Rose);
-                Diamond(p+new Vector3(.027f,.044f,-.026f),.019f,.041f,Pearl);
+                var p=body+new Vector3(-.62f,-.16f+.035f*Mathf.Sin(powerNow*6),-.1f);
+                var top=p+Vector3.up*.21f;
+                var bottom=p-Vector3.up*.18f;
+                Contour(top,p-Vector3.right*.16f,p-Vector3.right*.15f,bottom,
+                    p+Vector3.right*.16f,p+Vector3.right*.15f,Sumi);
+                for(int s=-1;s<=1;s+=2)
+                {
+                    var q=p+Vector3.right*.10f*s;
+                    Sweep(top,q,q,bottom,.036f,Gilt,Foil);
+                }
+                Flake(bottom+new Vector3(0,.062f,-.02f),Vector3.up*.20f,.05f,Vermilion);
             }
             if(age>=.66f)return;
             for(int i=0;i<8;i++)
@@ -190,10 +175,8 @@ namespace GreedChamber
                 if(t<=0 || t>=1)continue;
                 float k=Mathf.Sin(Mathf.PI*t);
                 var p=body+new Vector3(gestureSide*(1.80f-1.55f*t),-.56f+1.02f*k,1.44f-1.55f*t);
-                Disc(p,.136f*k,Ink,8);
-                Disc(p+Vector3.back*.007f,.115f*k,Gold,8);
-                Disc(p+Vector3.back*.014f,.080f*k,Flame,8);
-                Diamond(p+Vector3.back*.021f,.054f*k,.104f*k,Pearl);
+                var dir=Radial(i*1.29f+t*7f)*(.19f*k);
+                Flake(p-dir*.5f,dir,.069f*k,Gilt);
             }
         }
 
@@ -205,13 +188,13 @@ namespace GreedChamber
                 float k=Envelope(t,.08f,.51f);
                 if(k<=0)continue;
                 float r=.36f+t*3.19f;
-                Ripples(foot+Vector3.up*.02f*i,r,.19f*k,-t*2,i==0?Iris:Azure);
+                Ripples(foot+Vector3.up*.02f*i,r,.092f*k,-t*2,i==0?Gilt:Vermilion);
                 for(int j=0;j<12;j++)
                 {
                     var ray=Radial(j*(Mathf.PI/6)-t*2);
                     var p=foot+new Vector3(ray.x*r,0,ray.y*r*.5f);
-                    float h=k*(j%3==0?.44f:.18f);
-                    Block(p.x,p.y+h*.5f,p.z,.055f*k,h,.043f,j%3==0?Azure:Lapis);
+                    float h=k*(j%3==0?.36f:.14f);
+                    Flake(p,new Vector3(ray.x*.16f*k,h,0),.029f*k,j%3==0?Vermilion:Gilt);
                 }
             }
         }
@@ -224,15 +207,11 @@ namespace GreedChamber
                 float k=Envelope(t,.15f,.54f);
                 if(k<=0)continue;
                 var p=body+new Vector3((i%2==0?-1:1)*(.44f+.083f*i),-.54f+1.88f*t,.10f-.072f*i);
-                // Emerald ankhs rise up and peel away from the shoulders.
-                var loop=p+Vector3.up*(.11f*k);
-                Disc(loop,.104f*k,Nile,12);
-                Disc(loop+Vector3.back*.008f,.083f*k,Leaf,12);
-                Disc(loop+Vector3.back*.014f,.048f*k,Jade,12);
-                Block(p.x,p.y-.097f*k,p.z,.075f*k,.261f*k,.036f,Nile);
-                Block(p.x,p.y-.097f*k,p.z-.024f,.039f*k,.237f*k,.025f,Leaf);
-                Block(p.x,p.y,p.z-.044f,.26f*k,.079f*k,.022f,Nile);
-                Block(p.x,p.y,p.z-.063f,.23f*k,.040f*k,.012f,Leaf);
+                Vector3 P(float x,float y)=>p+new Vector3(x*k,y*k,0);
+                for(int s=-1;s<=1;s+=2)
+                    Sweep(P(0,-.02f),P(.13f*s,.07f),P(.10f*s,.23f),P(0,.21f),.038f*k,Verdigris,Celadon);
+                Sweep(P(0,-.26f),P(-.02f,-.17f),P(0,-.06f),P(0,.04f),.055f*k,Verdigris,Gilt);
+                Sweep(P(-.17f,.02f),P(-.03f,-.015f),P(.11f,.037f),P(.17f,.02f),.041f*k,Gilt,Foil);
             }
         }
 
@@ -244,14 +223,15 @@ namespace GreedChamber
                 for(int s=-1;s<=1;s+=2)
                 {
                     var p=body+new Vector3(s*(.62f+k*.29f),.27f,.29f);
-                    Diamond(p,k*.29f,k*.16f,Indigo);
-                    Diamond(p+Vector3.back*.009f,k*.225f,k*.106f,Ice);
-                    Disc(p+Vector3.back*.018f,k*.083f,Lapis,12);
-                    Diamond(p+Vector3.back*.027f,k*.038f,k*.063f,Pearl);
+                    Vector3 P(float x,float y)=>p+new Vector3(s*x*k,y*k,0);
+                    for(int j=-1;j<=1;j+=2)
+                        Sweep(P(-.29f,-.05f),P(-.09f,.18f*j),P(.15f,.12f*j),P(.28f,.045f),.041f*k,Gilt,Foil);
+                    Disc(p,.086f*k,Sumi,14);
+                    Disc(p+Vector3.back*.01f,.047f*k,Gilt,14);
+                    Sweep(P(0,-.09f),P(-.11f,-.27f),P(-.23f,-.17f),P(-.16f,-.14f),.025f*k,Sumi,Gilt);
                 }
             }
-            // Open brackets hug the actual face of the next device. The target
-            // is never drawn as a direction arrow or over the middle of a blade.
+            // Broken rings mark the selected mechanism, never the input lane.
             int left=vision;
             for(int i=focusGate;i<chart.Length && (left>0 || i==MarkedGate);i++)
             {
@@ -264,22 +244,17 @@ namespace GreedChamber
                 var normal=hazards[i].up;
                 var pivot=new Vector3(0,R,z-.44f)-normal*(Lateral(g.Side)?1.34f:g.Side==Face.Floor?1.89f:.76f);
                 if(Lateral(g.Side))pivot.y=1.35f;
-                float turn=powerNow*2f;
                 for(int j=0;j<4;j++)
                 {
-                    int sign=j%2==0?1:-1;
-                    var d=Radial(turn+Mathf.PI*.5f*j);
-                    var tip=pivot+.44f*d;
-                    Quill(pivot+.23f*d,tip,.070f,target?Flame:Lapis,target?Light:Azure);
-                    var edge=new Vector3(-d.y,d.x,0)*(.11f*sign);
-                    Diamond(tip+edge,.029f,.029f,Pearl);
+                    float angle=powerNow*2+Mathf.PI*.5f*j;
+                    Vector3 Rim(float t)=>pivot+.39f*Radial(angle+t);
+                    Sweep(Rim(0),Rim(.35f),Rim(.76f),Rim(1.12f),.070f,
+                        target?Vermilion:Verdigris,target?Gilt:Celadon);
                 }
                 left--;
             }
         }
 
-        // Cracks start in the socket of the destroyed device. Broken metal
-        // fans into two showers, leaving the centre clear for the second hit.
         void BrokenTeeth(float age)
         {
             float u=age/.51f,k=1-u*u;
@@ -287,6 +262,7 @@ namespace GreedChamber
             float y=smashFace==Face.Floor?.41f:smashFace==Face.Ceiling?1.98f:1.28f;
             float x=smashFace==Face.Left?-1f:smashFace==Face.Right?1f:0;
             var origin=new Vector3(x,y,z-.26f);
+            // Split from the destroyed socket, clearing the next hit.
             for(int i=0;i<22;i++)
             {
                 float s=i%2==0?-1:1;
@@ -296,7 +272,9 @@ namespace GreedChamber
                     -.052f*(i%5)-u*.20f*(i%6));
                 var dir=Radial(i*2.5f+u*8f*s);
                 float reach=k*(i%3==0?.47f:.244f);
-                Quill(p,p+dir*reach,k*(i%3==0?.106f:.06f),i%3==0?Ember:Light,i%3==0?Cinder:Gold);
+                if(i%3==0)
+                    Sweep(p,p+Vector3.up*.32f*k,p+dir*.27f*k,p+dir*reach,.065f*k,Vermilion,Gilt);
+                else Flake(p,dir*reach,.041f*k,Gilt);
             }
         }
     }

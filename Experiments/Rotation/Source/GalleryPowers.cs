@@ -14,6 +14,9 @@ namespace GreedChamber
         float powerNow,gestureSide=1,lastAccent=-10,dashAt=-10,burstAt=-10,flameAt=-10,
             guardAt=-10,counterAt=-10,echoAt=-10,goldAt=-10,sightAt=-10,waveAt=-10,healAt=-10;
         bool ward,primed,bakePose;
+        Divinity patron;
+        int giftStage;
+        float castSide;
         PowerFX dashStyle;
         internal int MarkedGate { get; private set; }=-1;
         int vision,stake,focusGate;
@@ -58,6 +61,8 @@ namespace GreedChamber
             powerNow=0;
             smashAt=lastAccent=dashAt=burstAt=flameAt=guardAt=counterAt=echoAt=goldAt=sightAt=waveAt=healAt=-10;
             ward=primed=bakePose=false;
+            patron=Divinity.None;
+            giftStage=0;
             MarkedGate=-1;
             vision=stake=0;
             brokenBeats.Clear();
@@ -78,6 +83,10 @@ namespace GreedChamber
             float at=now-since;
             if(since<0 || since>.8f || Mathf.Abs(lastAccent-at)<.001f || run.FX==PowerFX.None)return;
             lastAccent=at;
+            // Keep a cast's silhouette and facing through the end of its follow-through.
+            patron=run.God;
+            giftStage=run.GiftStage;
+            castSide=side<0?-1:1;
             var fx=run.FX;
             if((fx&PowerFX.Dash)!=0)
             {
@@ -119,7 +128,7 @@ namespace GreedChamber
                 runner.CaptureEcho(poseInk);
                 poseInk.GetVertices(vertices);
                 foreach(var p in vertices)
-                    colors.Add(p.y>1.38f?Ice:p.y>.94f?Mint:p.y>.71f?Nile:Jade);
+                    colors.Add(p.y>1.38f?Gilt:p.y>.94f?Verdigris:p.y>.71f?Vermilion:Sumi);
                 poseInk.SetColors(colors);
                 vertices.Clear();colors.Clear();
             }
@@ -162,6 +171,8 @@ namespace GreedChamber
             if(powerNow-healAt<.74f)LifeSigns(body,powerNow-healAt);
             if(MarkedGate>=0 || vision>0 || powerNow-sightAt<.46f)Sight(local,body,powerNow-sightAt);
             if(powerNow-smashAt<.51f)BrokenTeeth(powerNow-smashAt);
+            if(patron!=Divinity.None && giftStage>0 && powerNow-lastAccent<.65f)
+                Invocation(floor,body,powerNow-lastAccent);
             bool visible=vertices.Count!=0;
             if(PowerVisible!=visible)brush.gameObject.SetActive(visible);
             if(!visible)return;

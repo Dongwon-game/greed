@@ -154,7 +154,7 @@ namespace GreedChamber
             Text(new Rect(r.x+15,r.y+5,r.width-114,33),$"0{slotIndex+1}    "+Expedition.GiftName(gift),20,active?ink:accent);
             Text(new Rect(r.xMax-106,r.y+7,96,30),preview?"미리 보기":display?"":"교체",15,title,true);
             Text(new Rect(r.x+15,r.y+38,r.width-27,29),Expedition.SkillHint(gift),17,body);
-            Text(new Rect(r.x+15,r.y+66,r.width-27,25),ChamberAudio.OfferSound(gift),15,active?ink:dim);
+            Text(new Rect(r.x+15,r.y+66,r.width-27,25),Expedition.GodName(Expedition.Affinity(gift))+"   ·   "+ChamberAudio.OfferSound(gift),15,active?ink:dim);
         }
 
         void WorkshopMenu()
@@ -169,7 +169,8 @@ namespace GreedChamber
             Text(new Rect(split,y+49,RightSpan,33),"길과 함정은 매번 같고 점수는 가려집니다",16,dim);
             Box(new Rect(x,y+93,w,2),plum);
             Text(new Rect(x,y+99,LeftSpan,40),swap?"원하는 기프트 선택    ·    장착 중인 두 개 제외":"추천 조합    /    01–05는 세 번째 기프트만 달라요",17,gold);
-            Text(new Rect(split,y+99,RightSpan,40),WorkshopName+"    /    원하는 칸을 눌러 교체",17,mint);
+            var awakened=Expedition.PatronOf(workshopGifts[0],workshopGifts[1],workshopGifts[2]);
+            Text(new Rect(split,y+99,RightSpan,40),WorkshopName+"    /    "+Expedition.GodName(awakened)+" 각성",17,gold);
 
             int preview=-1;
             for(int i=0;i<(swap?GridGifts.Length:Trials.Length);i++)
@@ -204,7 +205,7 @@ namespace GreedChamber
                 WorkshopGift(WorkshopButton(i+1),i,peek?preview:workshopGifts[i],!swap && focused==i+1,peek,swap);
             }
             Text(new Rect(split,y+469,RightSpan,25),"왼쪽  ·  가운데  ·  오른쪽     한 번 터치로 회피",17,cream);
-            Text(new Rect(split,y+496,RightSpan,25),"옆 함정은 반대쪽, 바닥과 천장은 가운데",16,dim);
+            Text(new Rect(split,y+496,RightSpan,25),"같은 문장 둘이면 그 신, 셋이 다르면 남은 신으로 각성",16,dim);
             Text(new Rect(split,y+523,RightSpan,25),"키보드  ←  ↓  →     /     기프트는 자동 발동",16,gold);
             Rect back=WorkshopButton(9);
             Text(back,swap?"교체 취소   ·   ESC":"입구로 돌아가기   ·   ESC",18,WorkshopPlate(back,focused==9,false,true,dim),true);

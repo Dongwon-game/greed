@@ -11,6 +11,43 @@ namespace GreedLast
         const float Tau = 2f * Mathf.PI;
         static readonly int WearId=Shader.PropertyToID("_RunnerWear");
         internal void SetWear(float hurt)=>material.SetFloat(WearId,hurt);
+        static readonly int RobeId=Shader.PropertyToID("_RunnerRobe");
+        internal void SetRobe(bool dark)=>material.SetFloat(RobeId,dark?1:0);
+        internal Transform CrownMount=>head;
+        internal Transform CollarMount=>head.parent.parent.parent; // neck01, before head counterrotation
+
+        // The export leaves UV0 blank on its added cloth panels. Restore the
+        // bind coordinates there so the dye, seam and hem follow the skin.
+        internal void MarkCloth()
+        {
+            var uv=new System.Collections.Generic.List<Vector3>();
+            mesh.GetUVs(0,uv);
+            var points=mesh.vertices;
+            var dye=mesh.colors32;
+            for(int i=0;i<uv.Count;i++)
+            {
+                if(uv[i]!=Vector3.zero)continue;
+                var p=points[i];
+                var c=dye[i];
+                if(p.y>1.4f)continue; // hair
+                int panel=c.Equals(Violet)?4:c.Equals(VioletShadow)?5:
+                    c.Equals(Aubergine)?(p.y>.91f?3:2):1;
+                uv[i]=new Vector3(p.x,p.y,-panel);
+            }
+            mesh.SetUVs(0,uv);
+        }
+
+        internal void MountCuff(Transform cuff,bool left,bool greave)
+        {
+            if(greave)(left?leftLeg:rightLeg).Mount(cuff);
+            else (left?leftArm:rightArm).Mount(cuff);
+        }
+
+        static void FitBand(Transform cuff,Transform bone,Vector3 axis)
+        {
+            cuff.SetParent(bone,false);
+            cuff.SetLocalPositionAndRotation(axis,Quaternion.FromToRotation(Vector3.up,-axis));
+        }
         float lastRun = -1, lastLane, steering;
         internal Vector3 Support => leftLeg.Sole;
         internal Vector3 RightSupport => rightLeg.Sole;
@@ -104,6 +141,7 @@ namespace GreedLast
 
         private sealed partial class Arm
         {
+            internal void Mount(Transform cuff)=>FitBand(cuff,elbow,restForearm);
             internal Vector3 Hand => root.InverseTransformPoint(wrist.position);
             Vector3 palmAxis;
             internal void Drive(float theta,float lean,StrideSample sample,ActionSample action,Quaternion chest,float strain)
@@ -199,6 +237,7 @@ namespace GreedLast
 
         private sealed partial class Leg
         {
+            internal void Mount(Transform cuff)=>FitBand(cuff,shin,bindShin);
             internal void Footfall(float p,float steer,StrideSample sample,ActionSample action)
             {
                 float sign=Mathf.Sign(bindFoot.x);

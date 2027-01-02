@@ -12,8 +12,8 @@ namespace GreedChamber
     {
         const float R = 2.35f, LaneWidth = 1.26f;
         const float Length = Trial.Passage * Trial.Speed;
-        static readonly Color Ink = Hex(0x291331), Plum = Hex(0x552357), Violet = Hex(0x803866),
-            Gold = Hex(0xffc534), Light = Hex(0xffebb5), Hot = Hex(0xff4023), Ember = Hex(0xa31e44);
+        static readonly Color Ink = Hex(0x211714), Plum = Hex(0x492f24), Violet = Hex(0x9c5941),
+            Gold = Hex(0xefae48), Light = Hex(0xffe7c5), Hot = Hex(0xd6321e), Ember = Hex(0x921e12);
         public static readonly Color[] Colors = { Hex(0xffc56b), Hex(0x52d6c6), Hex(0xff7084), Hex(0xb59aff) };
         static readonly Color[] Routes = { Hex(0x50e2c0), Gold, Hex(0xff7764) };
         public static Color Hex(int rgb) => new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
@@ -55,11 +55,12 @@ namespace GreedChamber
             ink = new Material(Resources.Load<Shader>("ChamberInk"));
             View = new GameObject("Fixed horizon").AddComponent<Camera>();
             View.transform.SetParent(root,false);
+            PreparePress();
             View.fieldOfView = 56;
             View.nearClipPlane = .08f;
             View.farClipPlane = 60;
             View.clearFlags = CameraClearFlags.SolidColor;
-            View.backgroundColor = Hex(0xdf3f6e);
+            View.backgroundColor = Hex(0xf7d5a6);
             View.transform.localRotation = Quaternion.Euler(5.5f,0,0);
             if(!Application.isBatchMode)View.gameObject.AddComponent<AudioListener>();
             shadow = new Texture2D(64,64,TextureFormat.RGBA32,false);
@@ -73,7 +74,7 @@ namespace GreedChamber
             skyline = Item("Split sun",Sky());
             eclipse=Item("Eclipse",Eclipse());
             eclipse.SetParent(skyline,false);
-            eclipse.localPosition=Vector3.up*6.6f;
+            eclipse.localPosition=Vector3.up*15.5f;
             var stone=Jackal();
             Diamond(Vector3.zero,.99f,.39f,Gold);
             Diamond(Vector3.back*.02f,.68f,.29f,Light);
@@ -149,6 +150,7 @@ namespace GreedChamber
         {
             var mesh = new Mesh {name = name};
             mesh.SetVertices(vertices); mesh.SetColors(colors); mesh.SetTriangles(indices,0);
+            ApplyEtching(mesh);
             meshes.Add(mesh);
             vertices.Clear(); colors.Clear(); indices.Clear();
             return mesh;
@@ -226,34 +228,13 @@ namespace GreedChamber
 
         Mesh Sky()
         {
-            Disc(new Vector3(0,6.6f,53),8.4f,Gold,64);
-            Quad(new Vector3(-2,-2,52),new Vector3(1.4f,16,52),
-                new Vector3(2.05f,16,52),new Vector3(-1.35f,-2,52),Hex(0xd54857));
-            for (int side=-1;side<=1;side+=2)
-            {
-                for(int i=0;i<8;i++)
-                {
-                    float x=side*(6f+i*8f);
-                    // Stagger the pyramids in depth so their faces never fight for a pixel.
-                    var peak=new Vector3(x,2.3f+(i*7%5)*2f,46f-.26f*i);
-                    var a=new Vector3(x-8,-7,peak.z);
-                    var b=new Vector3(x+8,-7,peak.z);
-                    var center=new Vector3(x+2,-7,peak.z);
-                    Tri(a,peak,center,Violet);
-                    Tri(center,peak,b,Plum);
-                }
-            }
-            // Layer the valley below the causeway. No exposed sky under the pyramids.
-            for(int i=0;i<3;i++)
-            {
-                float z=42-i, y=-3.6f-i*3.6f;
-                Color tint=i==0?Hex(0x692d59):i==1?Hex(0x49214a):Hex(0x361b40);
-                Vector3 Edge(float x)=>new Vector3(x,y+Mathf.Sin(.19f*x+3*i)*1.24f,z);
-                for(int x=-72;x<72;x+=4)
-                    Quad(Edge(x),Edge(x+4),new Vector3(x+4,-60,z),new Vector3(x,-60,z),tint);
-            }
-            return Backdrop("Dawn");
+            // Only the unreachable horizon is a print. The walkable road,
+            // shadows, pylons and trap mechanisms all move in perspective.
+            Etch(new Vector3(-65,-36,53),new Vector3(-65,44,53),
+                new Vector3(65,44,53),new Vector3(65,-36,53),-1);
+            return Backdrop("Red sun over the valley");
         }
+
         Mesh Backdrop(string name)
         {
             // Alpha zero tags the moving backdrop as exempt from corridor haze.
@@ -266,22 +247,8 @@ namespace GreedChamber
 
         Mesh Eclipse()
         {
-            // Rays grow from behind the original sun. The shadow on its face keeps
-            // the same slant as the split in the gold disc.
-            for(int i=-4;i<=4;i++)
-            {
-                float a=i*.33f;
-                var ray=new Vector3(Mathf.Sin(a),Mathf.Cos(a),0);
-                var half=new Vector3(ray.y,-ray.x,0)*.38f;
-                var centre=Vector3.forward*54;
-                var foot=centre+ray*7.5f;
-                Tri(foot-half,foot+half,centre+ray*(i%2==0?11.65f:10.25f),Gold);
-            }
-            Disc(Vector3.forward*51.6f,7.64f,Hex(0xff8444),64);
-            Disc(Vector3.forward*51.5f,7.28f,Hex(0x52204f),64);
-            var cut=Vector3.forward*51.4f;
-            var edge=new Vector3(1.42f,7.5f,0);
-            Quad(cut-edge,cut+Vector3.left*.43f,cut+edge,cut+Vector3.right*.43f,Light);
+            Disc(Vector3.forward*51.6f,7.18f,Gold,80);
+            Disc(Vector3.forward*51.5f,6.98f,Ink,80);
             return Backdrop("Crown of the sun");
         }
 
@@ -290,7 +257,7 @@ namespace GreedChamber
             // One inward-facing profile, mirrored across the road. Its shoulders
             // remain behind the distant pyramids even at full height.
             Vector3 P(float x,float y,float z=0)=>new Vector3(x-18,y,z);
-            Color bronze=Hex(0xce633e), lapis=Hex(0x38204b);
+            Color bronze=Hex(0xce633e), lapis=Hex(0x4c2e22);
             Quad(P(16,10,.1f),P(21,14,.1f),P(29,0,.1f),P(13,0,.1f),lapis);
             Quad(P(19.5f,14,.06f),P(21,14,.06f),P(29,0,.06f),P(22,0,.06f),Ink);
             for(int i=0;i<3;i++)
@@ -373,54 +340,8 @@ namespace GreedChamber
 
         Mesh Road(Face face)
         {
-            Color hue=Colors[(int)face];
-            Color sand=Color.Lerp(hue,Light,.72f);
-            Block(0,-.15f,Length/2,2*R,.30f,Length,sand);
-            for(int side=-1;side<=1;side+=2)
-            {
-                Block(side*2.13f,.01f,Length/2,.44f,.05f,Length,Ink);
-                Block(side*1.96f,.047f,Length/2,.05f,.03f,Length,hue);
-                for(int i=0;i<24;i++)
-                {
-                    float z=(i+.5f)*Length/24f;
-                    Block(side*1.66f,.005f,z,.06f,.01f,.56f,Color.Lerp(Violet,sand,.36f));
-                    if(i%4!=1)continue;
-                    int j=i/4;
-                    float x=side*2.66f, h=2.5f+((j+side+1)%3)*.62f;
-                    Color stone=side<0?Plum:Ink;
-                    Block(x,.25f,z,1.02f,.5f,1.24f,stone);
-                    Block(x,.55f,z,1.14f,.11f,1.36f,hue);
-                    // Tapered obelisks alternate with three-petal capitals.
-                    var p=new Vector3(x,h,z-.37f);
-                    var left=Vector3.left; var up=Vector3.up;
-                    Quad(p+.25f*left,p-.25f*left,p-.43f*left-up*h,p+.43f*left-up*h,stone);
-                    var seam=p+side*.25f*left;
-                    Quad(seam,seam+Vector3.forward*.74f,seam+Vector3.forward*.74f-up*h+side*.18f*left,
-                        seam-up*h+side*.18f*left,side<0?Violet:Plum);
-                    Block(x,h,z,.62f,.10f,.82f,Gold);
-                    if ((j&1)==0)
-                    {
-                        Tri(p+.25f*left,p+up*.94f,p-.25f*left,stone);
-                        var cap=p+Vector3.back*.01f;
-                        Tri(cap+.10f*left+up*.61f,cap+up*.94f,cap-.10f*left+up*.61f,Gold);
-                        Diamond(p-up*.65f+Vector3.back*.01f,.12f,.39f,hue);
-                    }
-                    else
-                    {
-                        Diamond(p+up*.48f+Vector3.forward*.025f,.32f,.66f,hue);
-                        for(int d=-1;d<=1;d+=2)
-                            Tri(p,p+.57f*up,p+.76f*d*left+.78f*up,stone);
-                    }
-                    // Distant layered pylons behind the open sides.
-                    Block(side*(4.7f+j%3),-2.4f,z+1.8f,1.2f,h+8,2.5f,side<0?Violet:Plum);
-                    if(side<0)
-                    {
-                        Quad(new Vector3(-R,.012f,z-.4f),new Vector3(-R,.012f,z+.4f),
-                             new Vector3(.9f,.012f,z+1.86f),new Vector3(.9f,.012f,z+1.67f),
-                             Color.Lerp(sand,Plum,.34f));
-                    }
-                }
-            }
+            StoneRoad(Hall.Entrance);
+            Colonnade(Hall.Entrance,0);
             return Bake("Causeway");
         }
 
@@ -542,22 +463,8 @@ namespace GreedChamber
         }
         Mesh Socket(Face face)
         {
-            bool side=face==Face.Left||face==Face.Right;
-            float x=side?(face==Face.Left?1.35f:-1.35f):0;
-            float w=side?.88f:3.15f;
-            if(side)
-            {
-                Block(0,-R-.24f,0,2*R,.48f,.83f,Ink);
-                Block(x,-R+.035f,0,w+.31f,.08f,.78f,Gold);
-                Block(x,-R+.061f,-.4f,w+.18f,.048f,.10f,Clay);
-                for(int d=-1;d<=1;d+=2)
-                {
-                    var edge=new Vector3(x+d*.46f,-R+.025f,-.47f);
-                    Diamond(edge,.098f,.104f,Gold);
-                    Diamond(edge+Vector3.back*.015f,.046f,.055f,Ink);
-                }
-            }
-            else if(face==Face.Ceiling)
+            if(Lateral(face))return WallBearing(face);
+            if(face==Face.Ceiling)
             {
                 for(int d=-1;d<=1;d+=2)
                 {
@@ -567,69 +474,11 @@ namespace GreedChamber
                 Block(0,-R-.09f,0,2*R+.55f,.42f,.57f,Ink);
                 Block(0,-R+.07f,0,3.25f,.08f,.65f,Gold);
             }
-            Block(x,-R+.07f,0,w,.14f,.49f,Ink);
-            Block(x,-R+.145f,0,w*.9f,.02f,.33f,Ember);
+            Block(0,-R+.07f,0,3.15f,.14f,.49f,Ink);
+            Block(0,-R+.145f,0,2.835f,.02f,.33f,Ember);
             return Bake("Socket");
         }
-        Mesh Blade(Face face)
-        {
-            bool side=face==Face.Left||face==Face.Right;
-            if(side)
-            {
-                float x=face==Face.Left?1.35f:-1.35f;
-                // A curved, single-edged khopesh, mirrored without flipping the bevel.
-                // Leave the bright leading edge clear against the dark inner arch.
-                float up=face==Face.Left?-1:1;
-                Vector3 K(float t,float height,float z=-.14f)=>new Vector3(x+height*up,t,z);
-                Block(x,.13f,0,.29f,.26f,.24f,Ink);
-                Block(x,.17f,-.13f,.10f,.23f,.035f,Gold);
-                Vector3 top=default,ridge=default,bottom=default;
-                for(int i=0;i<=16;i++)
-                {
-                    float f=i/16f,t=.18f+.82f*f;
-                    float y=-.035f-.26f*f+.55f*f*f*f;
-                    float w=(.14f+.105f*Mathf.Sin(f*Mathf.PI))*Mathf.Clamp01((1-f)*3.4f);
-                    Vector3 a=K(t,y+w),b=K(t,y-.37f*w,-.22f);
-                    var c=K(t,y-w,-.16f);
-                    if(i!=0)
-                    {
-                        Quad(top,ridge,b,a,Hot);
-                        Quad(ridge,bottom,c,b,i<10?Saffron:Light);
-                        Quad(top,a,a+Vector3.forward*.21f,top+Vector3.forward*.21f,Ember);
-                        Quad(bottom,bottom+Vector3.forward*.21f,c+Vector3.forward*.21f,c,Clay);
-                    }
-                    top=a;ridge=b;bottom=c;
-                }
-                Block(x,.18f,0,.56f,.078f,.46f,Ember);
-                Diamond(K(.18f,0,-.25f),.225f,.094f,Gold);
-                Diamond(K(.18f,0,-.26f),.134f,.056f,Ink);
-                Diamond(K(.18f,0,-.27f),.063f,.035f,Hot);
-                for(int i=0;i<2;i++)
-                {
-                    float t=.41f+.13f*i;
-                    Tri(K(t,-.044f,-.235f),K(t-.067f,-.133f,-.235f),K(t-.067f,.046f,-.235f),Light);
-                }
-            }
-            else
-            {
-                bool floor=face==Face.Floor;
-                float width=floor?3.12f:2.44f;
-                Block(0,.25f,0,width,.48f,.36f,Ember);
-                Block(0,.33f,-.155f,width,.27f,.08f,Hot);
-                int count=floor?7:5;
-                float span=width/count;
-                for(int i=0;i<count;i++)
-                {
-                    var p=new Vector3((i-count/2)*span,1f,-.14f);
-                    var a=p+new Vector3(-span*.44f,-.58f,0);
-                    var b=p+new Vector3(span*.44f,-.58f,0);
-                    var c=p+new Vector3(0,-.58f,-.12f);
-                    Tri(a,c,p,Hot);Tri(c,b,p,Ember);
-                    Tri(p,p+.29f*(a-p),p+.29f*(b-p),Light);
-                }
-            }
-            return Bake("Seal");
-        }
+        Mesh Blade(Face face)=>Lateral(face)?Khopesh(face):BronzeTeeth(face);
 
         // Keep objects and shared meshes alive across every route choice and endless chunk.
         void Place(List<Transform> pool,int index,Mesh mesh,Vector3 pos,float angle=0)

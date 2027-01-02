@@ -11,9 +11,9 @@ namespace GreedChamber
         Canvas overlay;
         readonly List<Graphic> widgets=new List<Graphic>();
         int used;
-        static readonly Color ink=new Color(.085f,.042f,.137f,.94f), gold=Gallery.Hex(0xffcc69),
-            cream=Gallery.Hex(0xfff1d6), dim=Gallery.Hex(0xd1bad6), mint=Gallery.Hex(0x63eed7),
-            coral=Gallery.Hex(0xff866a), plum=Gallery.Hex(0x422041);
+        static readonly Color ink=new Color(.101f,.065f,.049f,.93f), gold=Gallery.Hex(0xffca76),
+            cream=Gallery.Hex(0xffefd6), dim=Gallery.Hex(0xe1c8ae), mint=Gallery.Hex(0x9ce2c6),
+            coral=Gallery.Hex(0xff8768), plum=Gallery.Hex(0x693529);
         static readonly Color[] colors={mint,gold,coral};
         static readonly string[] routes={"안정","변주","탐욕"};
         static readonly string[] keys={"←","↓","→"};
@@ -390,6 +390,8 @@ namespace GreedChamber
                 Plate(r,selected?colors[i]:ink);
                 int offer=run.OfferedGift(forks,i);
                 string risk=Expedition.GiftName(offer);
+                var god=forks==2?Expedition.PatronOf(run.Gifts[0],run.Gifts[1],offer):Expedition.Affinity(offer);
+                risk+=" · "+Expedition.GodName(god)+(forks==2?" 각성":"");
                 Text(new Rect(r.x+15,top+4,104,30),$"{keys[i]}   {routes[i]}",17,primary);
                 Text(new Rect(r.x+102,top+4,132,30),risk,15,primary,true);
                 string reward=i==0?$"{run.Gold+run.Stake:N0}점 확보":$"황금 +{Expedition.Loot(i)}";
@@ -450,6 +452,14 @@ namespace GreedChamber
                 Text(status,info,16,shield?mint:gold,true);
             }
             string name=RoomName();
+            if(!demo && !Fork && run.GiftStage>0)
+            {
+                string seal=run.GiftStage==3?Expedition.GodName(run.God)+" 각성":
+                    (run.God==Divinity.None?"혼합":Expedition.GodName(run.God))+" 문장   "+run.GiftStage+" / 3";
+                Rect badge=new Rect(21,213,170,33);
+                Plate(badge,ink);
+                Text(badge,seal,16,gold,true);
+            }
             Plate(new Rect(m-149,21,298,!demo&&!Fork?67:47),ink);
             Text(new Rect(m-149,21,298,47),run.RecoveredCore||workshop?name:name+"     "+(int)clock+"초",19,run.RecoveredCore?gold:cream,true);
             if(!demo&&!Fork)RhythmLine(m);

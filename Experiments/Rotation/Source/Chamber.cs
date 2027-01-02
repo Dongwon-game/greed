@@ -97,6 +97,7 @@ namespace GreedChamber
             ResetTreasure();
             ResetImpact();
             hall.Draw(0,false,Move.None,1,0,false,0);
+            hall.DressAvatar(Divinity.None,0);
         }
 
         void LoadChart(int first)
@@ -392,6 +393,7 @@ namespace GreedChamber
             float t=Mathf.Clamp01((clock-moveAt)/.65f);
             hall.Power(run,clock,clock-powerAt,powerSide,next);
             hall.Draw(Local,true,t>=1?Move.None:pose,t,direction,t<1&&missed,lane,Recoil(),ReadCondition());
+            hall.DressAvatar(run.God,run.GiftStage);
             DrawImpact();
             DrawTreasure(approach?mark:-1);
             hall.Song(linkStyle,clock-linkAt);

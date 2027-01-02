@@ -11,7 +11,7 @@ namespace GreedChamber
         Hall HallAt(Gate g)=>route.Halls[(int)(g.Center/Trial.Passage)];
         static bool Lateral(Face f)=>f==Face.Left || f==Face.Right;
         static float Hub(Face f)=>f==Face.Left?1.35f:f==Face.Right?-1.35f:0;
-        static readonly Color Obsidian=Hex(0x150d25),Cinder=Hex(0xff5b2e),
+        static readonly Color Obsidian=Hex(0x241915),Cinder=Hex(0xe24a23),
             Flame=Hex(0xffab39),Ice=Hex(0xc6fff3),Indigo=Hex(0x3d205e);
         readonly List<Transform> wheels=new List<Transform>(),jaws=new List<Transform>();
         readonly List<int> pressing=new List<int>();
@@ -75,15 +75,21 @@ namespace GreedChamber
         {
             bool side=Lateral(f);
             float x=Hub(f),width=side?.46f:2.42f;
-            Block(x,.38f,0,width,.76f,.29f,Indigo);
-            Block(x,.41f,-.15f,width*.76f,.65f,.033f,Clay);
+            Block(x,.38f,0,width,.76f,.29f,Etching);
+            Block(x,.41f,-.15f,width*.76f,.65f,.033f,Tarnish);
             for(int s=-1;s<=1;s+=2)
             {
                 Block(x+s*width*.37f,.42f,-.19f,width*.075f,.63f,.03f,Gold);
                 Vector3 E(float a,float h)=>new Vector3(x+s*width*a,h,-.19f);
-                Quad(E(.06f,.54f),E(.52f,.54f),E(.5f,.93f),E(.18f,.84f),Indigo);
-                Tri(E(.12f,.58f),E(.48f,.6f),E(.45f,.89f),Saffron);
-                Tri(E(.45f,.89f),E(.31f,.70f),E(.48f,.60f),Light);
+                Quad(E(.06f,.54f),E(.52f,.54f),E(.5f,.93f),E(.18f,.84f),Etching);
+                var lift=Vector3.back*.012f;
+                Tri(E(.12f,.58f)+lift,E(.48f,.6f)+lift,E(.45f,.89f)+lift,Brass);
+                Tri(E(.45f,.89f)+2*lift,E(.31f,.70f)+2*lift,E(.48f,.60f)+2*lift,Glint);
+                for(int j=0;j<3;j++)
+                {
+                    float t=.12f+j*.12f;
+                    Quad(E(.06f,t),E(.31f,t+.07f),E(.29f,t+.091f),E(.09f,t+.044f),Brass);
+                }
             }
             Block(x,.79f,-.02f,width*.32f,.36f,.24f,Saffron);
             return Bake("Sun axle");
@@ -93,16 +99,24 @@ namespace GreedChamber
         {
             Vector3 P(float f,float size,float z)=>
                 new Vector3(size*Mathf.Sin(f*Mathf.PI/6),size*Mathf.Cos(f*Mathf.PI/6),z);
-            Disc(Vector3.zero,.82f,Indigo,36);
+            Disc(Vector3.zero,.82f,Etching,48);
             for(int i=0;i<12;i++)
             {
-                Tri(P(i,.71f,-.02f),P(i+.72f,1,-.02f),P(i+1,.71f,-.02f),i%3==0?Light:Saffron);
-                Quad(P(i,.34f,-.04f),P(i,.73f,-.04f),P(i+.84f,.73f,-.04f),P(i+.58f,.34f,-.04f),
-                    i%3==0?Light:Gold);
+                var point=P(i+.72f,1,-.02f);
+                Tri(P(i,.71f,-.02f),point,P(i+1,.71f,-.02f),Etching);
+                Tri(P(i+.09f,.74f,-.024f),point,P(i+.91f,.74f,-.024f),Brass);
+                Tri(P(i+.09f,.74f,-.028f),point,P(i+.42f,.74f,-.028f),Glint);
+                Quad(P(i,.34f,-.04f),P(i,.73f,-.04f),P(i+.84f,.73f,-.04f),P(i+.58f,.34f,-.04f),Bronze);
+                Tri(P(i,.69f,-.05f),P(i+.71f,.69f,-.05f),P(i+.23f,.36f,-.05f),
+                    i%3==0?Glint:Brass);
+                Disc(P(i+.4f,.595f,-.058f),.047f,Etching,8);
             }
-            Disc(Vector3.back*.06f,.39f,Ember);
-            Disc(Vector3.back*.08f,.26f,Gold);
-            Diamond(Vector3.back*.10f,.15f,.21f,Light);
+            Disc(Vector3.back*.06f,.42f,Etching,32);
+            Disc(Vector3.back*.07f,.367f,Brass,32);
+            Disc(Vector3.back*.08f,.31f,Ember,32);
+            Disc(Vector3.back*.09f,.19f,Etching);
+            Disc(Vector3.back*.10f,.14f,Brass);
+            Disc(new Vector3(-.035f,.044f,-.11f),.064f,Glint);
             return Bake("Clockwork solar saw");
         }
 
@@ -112,7 +126,7 @@ namespace GreedChamber
         {
             bool side=Lateral(f),floor=f==Face.Floor;
             float x=Hub(f),w=side?.80f:floor?3.1f:2.57f;
-            Block(x,.31f,0,w*.65f,.62f,.39f,Steel);
+            Block(x,.31f,0,w*.65f,.62f,.39f,Tarnish);
             for(int j=-1;j<=1;j++)
                 Block(x+w*j*.22f,.33f,-.209f,w*.055f,.56f,.03f,j==0?Gold:Cinder);
             Block(x,.65f,0,w,.36f,.52f,Obsidian);
@@ -124,17 +138,20 @@ namespace GreedChamber
                 float centre=x+span*(j-count/2);
                 Vector3 P(float r,float t,float z=-.3f)=>new Vector3(centre+span*r,t,z);
                 var a=P(-.49f,.65f);var b=P(-.33f,1);var c=P(.33f,1);var d=P(.49f,.65f);
-                Quad(a,b,c,d,Cinder);
+                Quad(a,b,c,d,Etching);
+                Quad(P(-.45f,.665f,-.304f),P(-.30f,.98f,-.304f),
+                    P(.30f,.98f,-.304f),P(.45f,.665f,-.304f),Cinder);
                 Vector3 back=Vector3.forward*.59f;
                 Quad(b,c,c+back,b+back,Light);
                 Quad(a,b,b+back,a+back,Ember);
                 Quad(c,d,d+back,c+back,Clay);
-                Quad(P(-.36f,.93f,-.31f),P(-.33f,1,-.31f),P(.33f,1,-.31f),P(.36f,.93f,-.31f),Light);
+                Quad(P(-.34f,.93f,-.31f),P(-.31f,.98f,-.31f),P(.31f,.98f,-.31f),P(.34f,.93f,-.31f),Glint);
                 for(int s=-1;s<=1;s+=2)
                 {
                     Quad(P(.38f*s,.65f,-.31f),P(.38f*s,.73f,-.31f),
                         P(0,.9f,-.31f),P(0,.82f,-.31f),Obsidian);
-                    Tri(P(.26f*s,.65f,-.32f),P(0,.76f,-.32f),P(0,.65f,-.32f),Gold);
+                    Tri(P(.26f*s,.67f,-.32f),P(0,.76f,-.32f),P(0,.67f,-.32f),Brass);
+                    Disc(P(.325f*s,.70f,-.325f),.024f,Brass,10);
                 }
             }
             return Bake(floor?"Popping anvils":side?"Foundry ram":"Smelting press");
@@ -145,7 +162,7 @@ namespace GreedChamber
             // Left and right halves slide independently outside the player's
             // corridor. The inner edge is x=0 and the headroom is at least 3.65m.
             Block(.64f,1.03f,0,1.16f,4.62f,.88f,Obsidian);
-            Block(.36f,1.45f,-.49f,.28f,3.48f,.16f,Steel);
+            Block(.36f,1.45f,-.49f,.28f,3.48f,.16f,Tarnish);
             Block(.21f,1.58f,-.58f,.062f,3.67f,.045f,Cinder);
             Block(.57f,.38f,-.50f,1.14f,.39f,.14f,Clay);
             Block(.55f,.59f,-.52f,1.06f,.043f,.18f,Flame);
@@ -154,12 +171,23 @@ namespace GreedChamber
             Quad(a,b,c,d,Obsidian);
             Tri(a,d,P(1.22f,2.28f),Obsidian);
             var back=Vector3.forward*1.07f;
-            Quad(a,b,b+back,a+back,Steel);
+            Quad(a,b,b+back,a+back,Bronze);
             Quad(c,d,d+back,c+back,Clay);
             var rim=Vector3.back*.024f;
             Quad(a+rim,b+rim,b+rim+Vector3.up*.085f,a+rim+Vector3.up*.29f,Flame);
             for(int i=0;i<3;i++)
-                Diamond(P(.36f,1.02f+i*.45f),.09f,.15f,i==2?Light:Flame);
+            {
+                var p=P(.36f,1.02f+i*.45f);
+                Diamond(p,.116f,.176f,Etching);
+                Diamond(p+rim,.09f,.15f,i==2?Glint:Brass);
+                Disc(p+rim*2,.041f,Tarnish,12);
+            }
+            for(int i=0;i<7;i++)
+            {
+                var p=Vector3.Lerp(a,b,(i+.5f)/7)+rim;
+                Tri(p+Vector3.up*.32f,p+Vector3.up*.70f,p+new Vector3(.14f,.24f,0),Bronze);
+                Tri(p+Vector3.up*.32f+rim,p+Vector3.up*.62f+rim,p+new Vector3(.056f,.31f,0)+rim,Brass);
+            }
             return Bake("Forge sliding ribs");
         }
 

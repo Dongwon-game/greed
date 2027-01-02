@@ -12,8 +12,8 @@ namespace GreedChamber
         readonly Mesh[] decks = new Mesh[4];
         readonly Mesh[,] temples = new Mesh[4,4];
         static readonly Color Jade = Hex(0x126374), Nile = Hex(0x093750), Mint = Hex(0x54e7cb),
-            Clay = Hex(0xb04c38), Saffron = Hex(0xf89c39), Ash = Hex(0x281932), Steel = Hex(0x48305a);
-        static readonly Color[] Skies = { Hex(0xdf3f6e),Hex(0x79cdda),Hex(0xe97642),Hex(0x74284e) };
+            Clay = Hex(0xb04c38), Saffron = Hex(0xf89c39), Ash = Hex(0x271810), Steel = Hex(0x523328);
+        static readonly Color[] Skies = { Hex(0xf7d5a6),Hex(0xffecd2),Hex(0xf4bd80),Hex(0xe38f60) };
 
         int proposed=-1, previewRoom=-1;
         Hall shown;
@@ -101,83 +101,13 @@ namespace GreedChamber
 
         Mesh Causeway(Hall hall)
         {
-            bool oasis=hall==Hall.Lotus, forge=hall==Hall.Forge;
-            float half=oasis?2.95f:forge?1.89f:2.33f;
-            Color sand=oasis?Hex(0xffe8b3):forge?Hex(0x6a4863):Hex(0xffbd66);
-            Color edge=oasis?Jade:forge?Ash:Plum;
-            Color line=oasis?Mint:forge?Saffron:Gold;
-            float step=Length/12;
-            Block(0,-.38f,Length/2,half*2,.66f,Length,edge);
-            for(int i=0;i<12;i++)
-            {
-                float z=(i+.5f)*step;
-                Block(0,-.06f,z,2*half,.12f,step-.033f,i%2==0?sand:Color.Lerp(sand,edge,.09f));
-                if(forge)
-                {
-                    // Basalt slabs over a continuous channel of molten gold.
-                    Block(0,-.029f,z,2*half,.016f,step,Saffron);
-                    for(int side=-1;side<=1;side+=2)
-                    {
-                        float x=side*(half-.14f);
-                        Vector3 P(float across,float along)=>new Vector3(x-side*across,.01f,z+along);
-                        Tri(P(0,-1.22f),P(.57f,-.46f),P(0,.94f),Ash);
-                        Tri(P(0,-.96f),P(.41f,-.44f),P(0,-.28f),line);
-                        Tri(P(.39f,-.46f),P(.94f,.31f),P(.48f,-.52f),Ash);
-                    }
-                }
-                else
-                {
-                    for(int side=-1;side<=1;side+=2)
-                    {
-                        float x=side*(half-.40f);
-                        Tile(x,z,.21f,.78f,edge);
-                        Tile(x,z,.128f,.57f,line,.023f);
-                        Tile(x,z+1.3f,.066f,.23f,edge);
-                    }
-                }
-            }
-            for(int side=-1;side<=1;side+=2)
-            {
-                float x=side*(half-.095f);
-                Block(x,.011f,Length/2,.19f,.054f,Length,edge);
-                Block(x,.043f,Length/2,.068f,.015f,Length,line);
-                if(!forge)Block(x-side*.61f,.008f,Length/2,.036f,.014f,Length,edge);
-            }
+            StoneRoad(hall);
             return Bake(hall+" bridge");
         }
 
         Mesh BuildTemple(Hall hall,int depth)
         {
-            bool water=hall==Hall.Lotus, kiln=hall==Hall.Forge;
-            float floor=water?-.54f:kiln?-2.45f:-1.60f;
-            Color surface=water?Hex(0x117f93):kiln?Hex(0xe3502c):Hex(0xbd5261);
-            // A lower plane moving in true perspective supplies depth between pylons.
-            for(int j=0;j<6;j++)
-            {
-                float z=Length*j/6;
-                Vector3 p=new Vector3(-28,floor,z), f=Vector3.forward*(Length/6), w=Vector3.right*56;
-                Quad(p,p+f,p+f+w,p+w,surface);
-            }
-            for(int s=-1;s<=1;s+=2)
-            {
-                for(int i=0;i<34;i++)
-                {
-                    float x=s*(2.65f+(i*17%31)*.4f),z=(.5f+i)*Length/34;
-                    Tile(x,z,water?.97f:.27f,water?.08f:.66f,
-                        water?(i%3==0?Mint:Jade):kiln?(i%3==0?Gold:Clay):Violet,floor+.02f);
-                }
-                int count=water?4:kiln?5+depth:5;
-                for(int i=0;i<count;i++)
-                {
-                    float z=(i+.5f)*Length/count;
-                    if(depth==3 && kiln)JudgmentHall(s,z,i);
-                    else if(water)Garden(s,z,i,depth);
-                    else if(kiln)Foundry(s,z,i,depth);
-                    else Orrery(s,z,i,depth);
-                }
-                if(depth==3 && !kiln)
-                    for(int j=0;j<3;j++)Guardian(s,s*(water?4.0f:3.45f),Length*(j+.51f)/3,water?Jade:Plum);
-            }
+            Colonnade(hall,depth);
             return Bake(hall+" "+depth);
         }
 
@@ -223,41 +153,13 @@ namespace GreedChamber
             }
         }
 
-        void Orrery(int s,float z,int n,int depth)
-        {
-            // Alternating full and broken solar rings echo the staggered rhythm.
-            float h=2.68f+(n%2)*.69f;
-            float x=s*(4.9f+(n+depth)%2*.72f);
-            var o=new Vector3(x,h,z);
-            Block(x,.08f,z,1.13f,4.3f,1.22f,Plum);
-            Block(x,.52f,z,2.1f,.18f,1.39f,Gold);
-            Block(x,1.1f,z,1.7f,.6f,1.22f,Ink);
-            Disc(o,.84f,Ink,32);
-            Disc(o+Vector3.back*.02f,.70f,Saffron,32);
-            Disc(o+Vector3.back*.04f,.53f,Gold,32);
-            Disc(o+Vector3.back*.06f,.28f,Light,24);
-            for(int j=0;j<32;j++)
-            {
-                Vector3 Ray(int k)
-                {
-                    float theta=k*Mathf.PI/16;
-                    return new Vector3(Mathf.Cos(theta),Mathf.Sin(theta),0);
-                }
-                var a=Ray(j);var b=Ray(j+1);
-                Quad(o+a*1.73f,o+b*1.73f,o+b*1.96f,o+a*1.96f,Ink);
-                if((j+depth+n)%8<6)
-                    Quad(o+a*1.49f,o+b*1.49f,o+b*1.68f,o+a*1.68f,Gold);
-                if(j%2==0)Tri(o+a*.9f,o+b*.90f,o+(a+b)*(j%4==0?.71f:.58f),j%4==0?Ink:Gold);
-            }
-            Block(s*8f,1.7f,z+1,2,10+n%3,2.2f,Clay);
-            Block(s*8f,4.7f,z+1,2.27f,.31f,2.48f,Gold);
-        }
+
 
         // The vault opens into a procession of black stone sentinels over the
         // furnace. Heads and gold collars stay clear of every live blade.
         void JudgmentHall(int s,float z,int n)
         {
-            Color stone=Hex(0x171329),lapis=Hex(0x323665);
+            Color stone=Hex(0x211a15),lapis=Hex(0x503725);
             float x=3.86f*s;
             Block(6.40f*s,3.5f,z,1.87f,15,6.38f,lapis);
             Block(5.42f*s,3.9f,z,.12f,13,1.6f,stone);
