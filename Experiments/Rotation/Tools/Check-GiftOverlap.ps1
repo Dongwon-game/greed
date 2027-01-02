@@ -12,7 +12,7 @@ $core=Join-Path $managed 'UnityEngine.CoreModule.dll'
 $gameDll=Join-Path $managed 'Assembly-CSharp.dll'
 [void][System.Reflection.Assembly]::LoadFrom($core)
 [void][System.Reflection.Assembly]::LoadFrom($gameDll)
-$base='eeae71617f7f5c922b16bd576ad22d1550d52f35'
+$base='e3669cbd2f9e84e0d31f54f644af0cf3770f6129'
 $units=foreach($name in 'Expedition','ExpeditionGifts','ExpeditionLinks','ExpeditionArts','ChamberSeason','Course','Trial'){
     $code=Get-Content -LiteralPath "$src/$name.cs" -Encoding UTF8 -Raw
     $code=$code.Replace('p.AuthoredChannel','BalanceAudit.Authored(p)')

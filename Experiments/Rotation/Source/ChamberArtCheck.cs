@@ -41,6 +41,7 @@ namespace GreedChamber
                 save=new ChamberSave(dir,()=>rules);
                 Home();
                 TouchReview();
+                ContrastReview(log);
                 log.AppendLine("PASS fresh thumb, no hold, single simultaneous tap, release, mouse fallback");
                 Expedition Pack(params int[] ids)=>Expedition.Infinite(19,Array.ConvertAll(ids,Expedition.GiftPath),ids);
                 var beat=new Gate(judge.Sources[0],Face.Floor,2);
@@ -78,8 +79,9 @@ namespace GreedChamber
                     var test=Pack(14,1,3);
                     test.Resolve(first,1,false,off);
                     test.Resolve(last,1,false,pair);
-                    int earned=first==Result.Miss?0:last==Result.Good?20:first==Result.Good?32:52;
-                    Require(test.GiftBonus==earned && ((test.FX&PowerFX.Dash)!=0)==(earned>0),
+                    int earned=first==Result.Miss?0:last==Result.Good?24:first==Result.Good?40:64;
+                    Require(test.GiftBonus==earned && test.EchoArmed==(earned>0) &&
+                        ((test.FX&PowerFX.Dash)!=0)==(earned>0),
                         "breakthrough payout "+first+"/"+last);
                     log.AppendLine($"pair {first}/{last} +{test.GiftBonus}");
                 }
@@ -87,7 +89,8 @@ namespace GreedChamber
                 for(int i=0;i<6;i++)cut.Resolve(Result.Success,1,false,beat);
                 Require(cut.CounterReady && cut.TryBreak(off,off.Center,true),"counter before breakthrough");
                 cut.Resolve(Result.Success,1,false,pair);
-                Require(cut.GiftBonus==0 && (cut.FX&PowerFX.Dash)==0,"broken opener gave breakthrough");
+                Require(cut.GiftBonus==0 && (cut.FiredGifts&(1<<14))==0 && (cut.FX&PowerFX.Dash)==0,
+                    "broken opener gave breakthrough");
                 var riposte=Pack(1,23,0);
                 for(int i=0;i<6;i++)riposte.Resolve(Result.Success,1,false,beat);
                 Require(riposte.CounterReady && riposte.TryBreak(off,off.Center,true) &&

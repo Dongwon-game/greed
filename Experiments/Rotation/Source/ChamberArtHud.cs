@@ -71,7 +71,7 @@ namespace GreedChamber
                 bool lost=run.LastLost>0;
                 bool gained=run.LastBank>0;
                 string label=lost?$"판돈 {run.LastLost} 잃음":gained?$"판돈 {run.LastBank} 회수":
-                    Heist?$"판돈  {run.Stake}":$"판돈  {run.Stake}  /  96";
+                    $"판돈  {run.Stake}  /  {Expedition.StakeCap}";
                 Rect stake=new Rect(21,166,230,36);
                 Plate(stake,lost?coral:gained?gold:ink);
                 Text(stake,label,17,lost||gained?ink:gold,true);
