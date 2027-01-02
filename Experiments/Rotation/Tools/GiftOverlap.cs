@@ -88,7 +88,7 @@ namespace GreedChamber
 
         // Replay only the baseline's all-seed exact matches, one risk at a time.
         // Count a gate once even if multiple mechanics differ on it.
-        static void Depth(string path,StreamWriter log,int seeds,SortedSet<string> keys,
+        static void Depth(string path,StreamWriter log,int seeds,int firstSeed,SortedSet<string> keys,
             Dictionary<string,int> before,Dictionary<string,int> after)
         {
             using var csv=new StreamWriter(Path.Combine(path,"overlap-depth.csv"));
@@ -103,7 +103,7 @@ namespace GreedChamber
                 if(r!=risk)
                 {
                     risk=r;
-                    for(int j=0;j<seeds;j++)charts[j]=Pattern(risk,4+j,0,true);
+                    for(int j=0;j<seeds;j++)charts[j]=Pattern(risk,firstSeed+j,0,true);
                 }
                 int[] a=Array.ConvertAll(parts[1].Split('/'),int.Parse);
                 int[] b=Array.ConvertAll(parts[2].Split('/'),int.Parse);
@@ -111,8 +111,8 @@ namespace GreedChamber
                 for(int j=0;j<seeds;j++)
                 {
                     var hits=charts[j];
-                    var left=Expedition.Infinite(4+j,Paths(a),a);
-                    var right=Expedition.Infinite(4+j,Paths(b),b);
+                    var left=Expedition.Infinite(firstSeed+j,Paths(a),a);
+                    var right=Expedition.Infinite(firstSeed+j,Paths(b),b);
                     int diff=0;
                     for(int i=0;i<hits.Length && hits[i].time<120;i++)
                     {
@@ -136,14 +136,14 @@ namespace GreedChamber
             if(count>0)log.WriteLine($"Mode 0 baseline matches {count}, differ on every seed before 36s {earlyAll}, before 120s {all}, differing gates per pair per seed min {least}, mean {sum/(double)(count*seeds):F2}");
         }
 
-        public static void Overlap(string path,int seeds)
+        public static void Overlap(string path,int seeds,int firstSeed=4)
         {
             using var log=new StreamWriter(Path.Combine(path,"overlap.txt"));
             using var pairs=new StreamWriter(Path.Combine(path,"overlap-pairs.csv"));
             using var details=new StreamWriter(Path.Combine(path,"overlap-samples.csv"));
             pairs.WriteLine("mode,risk,first,second,equalBefore,equalAfter,seeds,equalBeforeWithFX,equalAfterWithFX");
             details.WriteLine("mode,seed,before,after,beforeWithFX,afterWithFX");
-            log.WriteLine($"e3669cb vs current, 120s, 2024 sorted trios, seeds 4..{seeds+3}. Same risk, paired synthetic dodges.");
+            log.WriteLine($"e3669cb vs current, 120s, 2024 sorted trios, seeds {firstSeed}..{firstSeed+seeds-1}. Same risk, paired synthetic dodges.");
             log.WriteLine("Break/shield/echo/vision/stake traces per gate. FX counted separately. Scores, names, sound excluded.");
             log.WriteLine("Modes: 0 exact, 1 occasional misses, 2 frequent misses. IDs start at zero. Not a test of human perception.");
             foreach(int mode in new[]{0,1,2})
@@ -153,7 +153,7 @@ namespace GreedChamber
                 var beforeFx=new Dictionary<string,int>();
                 var afterFx=new Dictionary<string,int>();
                 int prev=0,now=0,prevFx=0,nowFx=0;
-                for(int seed=4;seed<4+seeds;seed++)
+                for(int seed=firstSeed;seed<firstSeed+seeds;seed++)
                 {
                     int a=0,b=0,ax=0,bx=0,total=0;
                     for(int risk=0;risk<=6;risk++)
@@ -191,7 +191,7 @@ namespace GreedChamber
                     pairs.WriteLine($"{mode},{key},{x},{y},{seeds},{fx},{fy}");
                 }
                 log.WriteLine($"Mode {mode} mean over {seeds} seeds, states {prev/(double)seeds:F2} -> {now/(double)seeds:F2}, with FX {prevFx/(double)seeds:F2} -> {nowFx/(double)seeds:F2}, pairs equal in all seeds {oldAlways} -> {newAlways}, retained {retained}, added {newAlways-retained}, with FX {oldAlwaysFx} -> {newAlwaysFx}");
-                if(mode==0)Depth(path,log,seeds,keys,before,after);
+                if(mode==0)Depth(path,log,seeds,firstSeed,keys,before,after);
             }
         }
     }

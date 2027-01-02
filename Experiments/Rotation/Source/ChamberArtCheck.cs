@@ -80,7 +80,7 @@ namespace GreedChamber
                     test.Resolve(first,1,false,off);
                     test.Resolve(last,1,false,pair);
                     int earned=first==Result.Miss?0:last==Result.Good?24:first==Result.Good?40:64;
-                    Require(test.GiftBonus==earned && test.EchoArmed==(earned>0) &&
+                    Require(test.GiftBonus==earned && ((test.FiredGifts&(1<<14))!=0)==(earned>0) &&
                         ((test.FX&PowerFX.Dash)!=0)==(earned>0),
                         "breakthrough payout "+first+"/"+last);
                     log.AppendLine($"pair {first}/{last} +{test.GiftBonus}");

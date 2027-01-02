@@ -13,18 +13,18 @@ namespace GreedChamber
     {
         // Stable IDs are shared with saved loadouts, the band and season rules.
         static readonly string[] Skills={
-            "방패 충전 · 방패 중 중앙은 잔상과 예지","방패가 깨지거나 넘치면 반격",
+            "첫 충전 두 칸 · 방패 중 중앙 잔상","방패가 깨지거나 넘치면 반격",
             "회피 뒤 잔상 · Good은 방패도","방향 전환 시 잔상 · 겹치면 방패 충전",
             "정확 회피로 예지 · 좌우는 두 칸","정확 회피와 돌진으로 태양 폭발",
             "연속 정확 회피로 방패와 잔상","정확 세 번마다 잔상과 관통",
-            "후반 함정 파괴 · 후반 돌진에 잔상","측면 돌진 · 좌우 반전 시 세 칸 예지",
+            "후반 돌진·불꽃 파괴 뒤 회피에 잔상","측면 돌진 · 좌우 반전 시 세 칸 예지",
             "정밀 회피로 충전 · 중앙 우선 파괴","정확 세 번에 황금과 다음 길 예고",
             "위험 돌진 · 연타와 엇박 우선 파괴","부상 후 정확 회피·돌진으로 회복",
-            "두 타 직접 회피로 잔상 돌진","방 후반·반피에 방패와 예지",
+            "두 타 회피 시 돌진 · 예지 또는 잔상","방 후반·반피에 방패와 예지",
             "Good은 방패 · 3콤보에 잔상과 예지","회피로 판돈 축적 · 피격 시 손실",
             "정박으로 방패와 다음 기술 강화","박자 전환 시 공명과 두 칸 예지",
             "중앙 회피로 다음 세 함정 예지","같은 박자 연속 회피로 잔상 증폭",
-            "엇박에 기술 강화 · 잔상 중 예지","불꽃 폭발로 연속 함정까지 파괴"
+            "엇박에 기술 강화 · 잔상 중 예지 두 칸","불꽃 폭발로 연속 함정까지 파괴"
         };
         public static string SkillHint(int id)=>(uint)id<GiftCount?Skills[id]:"";
         int owned,shieldLimit,guardSource,echoSource,boostSource,attackSource;
@@ -138,7 +138,11 @@ namespace GreedChamber
                 return pairedTarget || Owns(8) && late || Owns(10) && gate.Answer==Key.Center;
             }
             if(Owns(14) && pairedTarget)return false;
-            if(Owns(12) && !pairedTarget && !Offbeat(gate))return false;
+            if(Owns(12))
+            {
+                if(pairedTarget || Offbeat(gate))return true;
+                if(!Owns(10) && !Owns(8) && !Owns(9))return false;
+            }
             if(Owns(8) && !late)return false;
             if(Owns(10) && gate.Answer!=Key.Center)return false;
             if(Owns(9) && !Owns(10) && gate.Answer==Key.Center)return false;
@@ -190,6 +194,9 @@ namespace GreedChamber
             bool dash=breakthrough ||
                       Owns(9) && side || Owns(12) && cleanDodges%2==0;
             int shield=0,blast=0,echo=0,preview=0,gain=boost;
+            // Read the source before consuming the debris. Only an actual
+            // dodge after a flame, never a counter or the auto-clear, qualifies.
+            bool afterFlame=salvage>0 && Owns(23) && attackSource!=1;
             boost=0;
             if(Vision>0)Vision--;
             if(salvage>0)
@@ -230,7 +237,7 @@ namespace GreedChamber
 
             if(Owns(0))
             {
-                Ward(0,dash?2:1);
+                Ward(0,dash || guard==0?2:1);
                 if(Barrier && !side){Echo(0,1);preview=2;Join(0,PowerFX.Sight);}
             }
             if(Owns(1) && (exact || Barrier || cleanDodges%2==0))Ward(1,1);
@@ -249,7 +256,7 @@ namespace GreedChamber
             if(Owns(8) && late)
             {
                 Strike(8,2,PowerFX.Sun);
-                if(dash)Echo(8,1);
+                if(dash || afterFlame)Echo(8,2);
             }
             if(Owns(9) && side)
             {
@@ -287,10 +294,17 @@ namespace GreedChamber
                     Join(13,PowerFX.Sight);
                 }
             }
+            // Link a real volley to a resource from a previous dodge.
+            // Otherwise extend the forecast at the end of this event.
+            bool scout=false;
             if(breakthrough)
             {
                 Strike(14,2,PowerFX.Dash);
-                if(gate.SecondStrike)Echo(14,1);
+                if(gate.SecondStrike)
+                {
+                    if(Barrier || guard>0 || gain>0 || returningEcho)Echo(14,2);
+                    else{scout=true;Join(14,PowerFX.Sight);}
+                }
             }
             if(Owns(15) && (Hp*2<=MaxHp || late))
             {
@@ -301,7 +315,7 @@ namespace GreedChamber
             else if(Owns(16) && Combo%3==0)
             {
                 Echo(16,1);
-                preview=Math.Max(preview,2);
+                preview=Math.Max(preview,returningEcho && side?3:2);
                 Join(16,PowerFX.Sight);
             }
             if(Owns(17))
@@ -325,7 +339,8 @@ namespace GreedChamber
             if(Owns(22) && off)
             {
                 Empower(22);Strike(22,1,PowerFX.Pulse);
-                if(returningEcho){preview=Math.Max(preview,1);Join(22,PowerFX.Sight);}
+                preview=Math.Max(preview,returningEcho?2:1);
+                Join(22,PowerFX.Sight);
             }
             if(Owns(23) && (blast>0 || gate.SecondStrike || change))
                 Strike(23,1,PowerFX.Flame);
@@ -350,6 +365,7 @@ namespace GreedChamber
             }
             if(echo>0)echoes=Math.Max(echoes,Math.Min(2,echo+gain));
             if(gain>0 && dash)preview=Math.Max(1,preview);
+            if(scout)preview+=2;
             if(preview>0)Vision=Math.Max(Vision,Math.Min(3,preview+gain));
             if(blast>0 && !loaded)
             {

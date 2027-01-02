@@ -2,7 +2,8 @@
 # rules in memory only. All comparisons use the same pinned device models.
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Game,[Parameter(Mandatory)][string]$Output,
-      [ValidateRange(1,128)][int]$Seeds=8)
+      [ValidateRange(1,128)][int]$Seeds=8,
+      [ValidateRange(0,100000)][int]$FirstSeed=4)
 $ErrorActionPreference='Stop'
 $folder=[IO.Path]::GetFullPath($Output)
 if([IO.Path]::GetPathRoot($folder) -ine 'C:\' -or (Test-Path -LiteralPath $folder)){throw 'Use a fresh C: output folder'}
@@ -34,5 +35,5 @@ $checks=Get-Content -LiteralPath "$PSScriptRoot/GiftOverlap.cs" -Encoding UTF8 -
 $refs=@('netstandard','System.Collections','System.Runtime','System.Runtime.Extensions','System.Console','System.IO.FileSystem','System.Text.Encoding.Extensions',$core,$gameDll)
 Add-Type -TypeDefinition (($units -join "`n")+$audit+$checks) -ReferencedAssemblies $refs -CompilerOptions /optimize
 New-Item -ItemType Directory -Path $folder | Out-Null
-[GreedChamber.BalanceAudit]::Overlap($folder,$Seeds)
+[GreedChamber.BalanceAudit]::Overlap($folder,$Seeds,$FirstSeed)
 Get-Content -LiteralPath "$folder/overlap.txt"
