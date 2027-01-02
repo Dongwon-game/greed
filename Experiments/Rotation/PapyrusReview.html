@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GREED · 네 신의 각성</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#251914;color:#f9e3bd;font:16px/1.55 "Malgun Gothic",sans-serif;word-break:keep-all}
+main{max-width:1400px;margin:auto;padding:20px clamp(14px,3vw,48px) 38px}
+header,nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+header{padding-bottom:14px;border-bottom:1px solid #705237}
+header b{font:700 25px Georgia;color:#ffbe62;letter-spacing:.18em}
+h1{font-size:20px;margin:0 auto 0 8px}
+nav{margin:14px 0}
+button,select,a{font:inherit;color:inherit;border:1px solid #8c6444;border-radius:4px;padding:7px 14px;background:#301e16;cursor:pointer;text-decoration:none}
+button[aria-pressed=true]{background:#f5bb68;border-color:#f5bb68;color:#2e1b12;font-weight:700}
+button:hover,select:hover,a:hover{border-color:#ffc376}
+#art{display:block;min-height:180px;margin:auto;max-width:100%;max-height:72vh;object-fit:contain}
+figure{margin:0;background:#160f0b}
+figcaption{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;padding:14px 18px;color:#ffe8c8;background:#422519;border-left:4px solid #d0482a}
+strong{color:#ffc872}
+small{font-size:14px;color:#e5c7a3}
+footer{justify-content:space-between;margin-top:10px}
+#scenes button{font-size:15px}
+</style>
+<main>
+<header><b>GREED</b><h1>네 신의 각성</h1>
+<select id="size" aria-label="화면 크기"><option>1280x720</option><option>1024x768</option></select>
+<a id="full" href="1280x720/human.png">원본 보기 ↗</a></header>
+<nav id="chapters" aria-label="비교 주제"></nav>
+<nav id="scenes" aria-label="장면"></nav>
+<figure><img id="art" alt="기본 주자" src="1280x720/human.png">
+<figcaption aria-live="polite"><strong id="label"></strong><span id="copy"></span></figcaption></figure>
+<footer><small>Windows 독립판에서 직접 렌더한 장면입니다. 기프트 비교 01~04에서는 마지막 기프트만 달라집니다.</small>
+<small>← → 장면 이동</small></footer>
+</main>
+<script>
+const pages=[
+ ['한 판의 성장',[
+ ['human','출발','흰 리넨과 붉은 허리띠로 시작합니다.'],
+ ['dodge-right','첫 회피','왼쪽 벽의 청동 곡도를 오른쪽으로 피합니다.'],
+ ['pressure','첫 문장','목과 손목에 첫 기프트의 장식이 붙습니다.'],
+ ['last-fork','마지막 갈림길','어깨 장식을 얻은 상태에서 길마다 각성할 신을 확인합니다.'],
+ ['awakening','각성 순간','세 번째 문이 지나가면 선택한 조합의 신이 나타납니다.'],
+ ['chase','탈출','공명핵을 든 채 달리는 마지막 구간입니다.']]],
+ ['네 신의 복장',[
+ ['awake-Horus','01 호루스','매의 날개와 겹쳐진 깃털이 어깨 밖으로 뻗습니다.'],
+ ['awake-Anubis','02 아누비스','뾰족한 귀와 검은 어깨 장식으로 구별합니다.'],
+ ['awake-Ra','03 라','태양 원반과 금빛 광선이 머리 위로 솟습니다.'],
+ ['awake-Khepri','04 케프리','청록색 갑각과 날개가 펼쳐집니다.']]],
+ ['같은 회피, 다른 발동',[
+ ['same-dash-1','01 폭발 돌진','불의 메아리와 함께 호루스의 매가 날아오릅니다.'],
+ ['same-dash-2','02 방패 돌진','숨결을 고르면 아누비스의 옆얼굴이 나타납니다.'],
+ ['same-dash-3','03 황금 돌진','벼랑 끝을 고르면 라의 태양 문양이 나타납니다.'],
+ ['same-dash-4','04 엇박 돌진','오프비트를 고르면 케프리의 날개가 펼쳐집니다.']]],
+ ['기프트와 저장',[
+ ['workshop','기프트 비교','기록과 도전권을 쓰지 않고 36초 동안 조합을 시험합니다.'],
+ ['workshop-swap','교체','장착할 기프트를 가리키면 그 조합의 신을 미리 볼 수 있습니다.'],
+ ['prep','무한 준비','출발에 쓸 세 기프트의 문장으로 각성이 정해집니다.'],
+ ['endless','무한 주행','저장 조합으로 시작하면 처음부터 각성한 모습으로 달립니다.']]]
+];
+const el=id=>document.getElementById(id);
+let group=0,scene=0;
+function bar(id,labels,active,select){
+ const box=el(id);
+ box.replaceChildren();
+ labels.forEach((s,i)=>{
+   const b=document.createElement('button');
+   b.textContent=s;
+   b.setAttribute('aria-pressed',i===active);
+   b.onclick=()=>{select(i);box.children[i].focus({preventScroll:true})};
+   box.appendChild(b);
+ });
+}
+function openScene(i){
+ const list=pages[group][1];
+ scene=(i+list.length)%list.length;
+ const [file,label,copy]=list[scene];
+ el('art').alt=label;
+ el('art').src=el('full').href=el('size').value+'/'+file+'.png';
+ el('label').textContent=label;
+ el('copy').textContent=copy;
+ bar('scenes',list.map(r=>r[1]),scene,openScene);
+}
+function choose(i){
+ group=i;
+ bar('chapters',pages.map(p=>p[0]),group,choose);
+ openScene(0);
+}
+el('size').onchange=()=>openScene(scene);
+document.onkeydown=e=>{
+ if(e.target.tagName==='SELECT'||e.altKey||e.ctrlKey)return;
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();openScene(scene+(e.key==='ArrowRight'?1:-1))}
+};
+choose(0);
+</script>
+</html>

@@ -29,11 +29,12 @@ namespace GreedChamber
 
         // All meshes are owned by Gallery.Bake, including those parented to the
         // avatar. Switching a gift or replaying a run only toggles existing parts.
-        internal void DressAvatar(Divinity god,int gifts)
+        internal void DressAvatar(Divinity god,int gifts,bool onRoad=true)
         {
             if(!knot)
             {
                 runner.MarkCloth();
+                Sew();
                 HairKnot();
                 knot=Pin("Bound locks",runner.CrownMount,new Vector3(0,.148f,-.034f));
                 for(int i=0;i<4;i+=2)
@@ -67,10 +68,13 @@ namespace GreedChamber
                     }
                     equipped.Show(stage);
                 }
-                knot.gameObject.SetActive(stage<3);
             }
+            // The lobby uses the rig's standing pose and its own swept hair.
+            bool runningKnot=onRoad && stage<3;
+            if(knot.gameObject.activeSelf!=runningKnot)knot.gameObject.SetActive(runningKnot);
             // Distance freezes with the pose on pause and includes endless laps.
             float phase=(Distance+DistanceOffset+DashTravel)*2*Mathf.PI/GreedLast.GreedLastCorridorRunner.Cycle;
+            Flow(phase,stage);
             knot.localRotation=Quaternion.Euler(6*Mathf.Sin(phase*2),9*Mathf.Cos(phase),0);
             if(stage<2)return;
             void Flutter(Transform wing,int sign)

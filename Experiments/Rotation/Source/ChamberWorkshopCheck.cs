@@ -8,10 +8,43 @@ namespace GreedChamber
 {
     internal sealed partial class Chamber
     {
+        static void VerifyPatrons(StringBuilder log)
+        {
+            var singles=new int[5];var triples=new int[5];
+            Require(Expedition.PatronOf(-1,-1,-1)==Divinity.None,"unadorned runner");
+            for(int a=0;a<Expedition.GiftCount;a++)
+            {
+                var god=Expedition.Affinity(a);
+                Require(god!=Divinity.None && Expedition.PatronOf(a,-1,-1)==god,"first seal");
+                singles[(int)god]++;
+                for(int b=a+1;b<Expedition.GiftCount;b++)
+                {
+                    var second=Expedition.Affinity(b);
+                    Require(Expedition.PatronOf(a,b,-1)==(god==second?god:Divinity.None),"second seal");
+                    for(int c=b+1;c<Expedition.GiftCount;c++)
+                    {
+                        var third=Expedition.Affinity(c);
+                        var p=Expedition.PatronOf(a,b,c);
+                        Require(p!=Divinity.None && Expedition.PatronOf(b,a,c)==p && Expedition.PatronOf(c,b,a)==p &&
+                            Expedition.PatronOf(b,c,a)==p && Expedition.PatronOf(a,c,b)==p && Expedition.PatronOf(c,a,b)==p,
+                            "patron invariant under reorder");
+                        int matches=(god==p?1:0)+(second==p?1:0)+(third==p?1:0);
+                        Require(god!=second && god!=third && second!=third?matches==0:matches>=2,"majority or hidden fourth seal");
+                        triples[(int)p]++;
+                    }
+                }
+            }
+            for(int j=1;j<=4;j++)
+            {
+                Require(singles[j]==6 && triples[j]==506,"balanced seals");
+                log.AppendLine($"{(Divinity)j}: {singles[j]} gifts, {triples[j]} unordered trios, six permutations each");
+            }
+        }
         IEnumerable WorkshopReview()
         {
             var original=save;
             var log=new StringBuilder();
+            VerifyPatrons(log);
             try
             {
                 var rules=new SeasonRules(0);
@@ -112,11 +145,18 @@ namespace GreedChamber
                         if(Expedition.Offbeat(g))off++;
                     }
                     Require(devices==15 && pairs>=3 && off>0,"mixed sample "+devices+" "+pairs+" "+off);
+                    if(i<4)
+                    {
+                        Require(run.GiftStage==3 && run.God==new[]{Divinity.Horus,Divinity.Anubis,Divinity.Ra,Divinity.Khepri}[i],"awakening "+i);
+                        Auto(.9f,0);
+                        yield return null;
+                        Capture("awake-"+run.God);
+                    }
                     Auto(chart.Gates[2].Center+.13f,0);
                     Require(run.Casts>0 && run.Exact==3,"automatic opener");
                     DrawWorld();
                     yield return null;
-                    if(i==0 || i==5 || i==6 || i==7)Capture("workshop-"+(i+1));
+                    Capture("workshop-"+(i+1));
                     Auto(WorkshopSeconds+.1f,0);
                     Require(page==Page.Result && workshop && passed && next==calls && run.Miss==0 &&
                         run.Exact+run.Shatters==calls && run.Casts<=run.Exact,"sample completion "+i);

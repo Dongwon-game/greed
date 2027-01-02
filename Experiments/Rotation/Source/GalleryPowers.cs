@@ -17,6 +17,8 @@ namespace GreedChamber
         Divinity patron;
         int giftStage;
         float castSide;
+        float revealAge=-1;
+        Divinity revealGod;
         PowerFX dashStyle;
         internal int MarkedGate { get; private set; }=-1;
         int vision,stake,focusGate;
@@ -62,6 +64,7 @@ namespace GreedChamber
             smashAt=lastAccent=dashAt=burstAt=flameAt=guardAt=counterAt=echoAt=goldAt=sightAt=waveAt=healAt=-10;
             ward=primed=bakePose=false;
             patron=Divinity.None;
+            revealAge=-1;
             giftStage=0;
             MarkedGate=-1;
             vision=stake=0;
@@ -70,8 +73,10 @@ namespace GreedChamber
 
         // Called before Draw with the same simulation time as the course. A
         // repeated render, pause, or read of the same event does not retrigger.
-        public void Power(Expedition run,float now,float since,float side,int next=0)
+        public void Power(Expedition run,float now,float since,float side,int next=0,float coronation=-1)
         {
+            revealAge=coronation-.35f;
+            revealGod=run.God;
             powerNow=now;
             ward=run.Barrier;
             primed=run.EchoArmed;
@@ -171,8 +176,12 @@ namespace GreedChamber
             if(powerNow-healAt<.74f)LifeSigns(body,powerNow-healAt);
             if(MarkedGate>=0 || vision>0 || powerNow-sightAt<.46f)Sight(local,body,powerNow-sightAt);
             if(powerNow-smashAt<.51f)BrokenTeeth(powerNow-smashAt);
+            // Unfurl once as the final gate recedes. No artificial cast, hit,
+            // score, sound or input event. Normal casts take precedence.
             if(patron!=Divinity.None && giftStage>0 && powerNow-lastAccent<.65f)
-                Invocation(floor,body,powerNow-lastAccent);
+                Invocation(floor,body,powerNow-lastAccent,patron,giftStage,castSide);
+            else if(revealAge>=0 && revealAge<.94f && revealGod!=Divinity.None)
+                Invocation(floor,body,revealAge*(.65f/.94f),revealGod,3,1);
             bool visible=vertices.Count!=0;
             if(PowerVisible!=visible)brush.gameObject.SetActive(visible);
             if(!visible)return;

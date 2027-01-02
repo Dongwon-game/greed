@@ -297,7 +297,9 @@ namespace GreedChamber
             float top=y-181;
             Plate(new Rect(x,top,w,259),ink);
             bool replacement=page==Page.Prep && plan.Replaced;
-            Text(new Rect(x+22,top+9,w-38,32),replacement?"이번 도전의 대체 조합":"내 기프트와 연주",18,gold);
+            string heading=replacement?"이번 도전의 대체 조합":"내 기프트와 연주";
+            if(GiftAt(2)>=0)heading+="    /    "+Expedition.GodName(Expedition.PatronOf(GiftAt(0),GiftAt(1),GiftAt(2)))+" 각성";
+            Text(new Rect(x+22,top+9,w-38,32),heading,18,gold);
             for(int j=0;j<3;j++)
             {
                 int gift=GiftAt(j);
@@ -392,8 +394,8 @@ namespace GreedChamber
                 string risk=Expedition.GiftName(offer);
                 var god=forks==2?Expedition.PatronOf(run.Gifts[0],run.Gifts[1],offer):Expedition.Affinity(offer);
                 risk+=" · "+Expedition.GodName(god)+(forks==2?" 각성":"");
-                Text(new Rect(r.x+15,top+4,104,30),$"{keys[i]}   {routes[i]}",17,primary);
-                Text(new Rect(r.x+102,top+4,132,30),risk,15,primary,true);
+                Text(new Rect(r.x+9,top+4,64,30),$"{keys[i]} {routes[i]}",16,primary);
+                Text(new Rect(r.x+71,top+4,170,30),risk,15,primary,true);
                 string reward=i==0?$"{run.Gold+run.Stake:N0}점 확보":$"황금 +{Expedition.Loot(i)}";
                 Text(new Rect(r.x,top+32,r.width,32),$"위험 +{i}   ·   함정 {Course.NextRoom(forks,i)}   /   {reward}",16,normal,true);
                 Text(new Rect(r.x+9,top+64,r.width-18,27),Expedition.SkillHint(offer),15,primary,true);
@@ -409,7 +411,7 @@ namespace GreedChamber
             int room=endless?(int)(Local/Trial.Passage):run.RecoveredCore ? 4 : forks;
             float start=room*Trial.Passage;
             float duration=!endless&&room<3?Trial.ForkOpen:Trial.Passage;
-            float x=mid-137, y=76;
+            float x=mid-137, y=41;
             float elapsed=Mathf.Clamp01((Local-start)/duration);
             Box(new Rect(x,y,274,3),plum);
             Box(new Rect(x,y,274*elapsed,3),gold);
@@ -456,14 +458,14 @@ namespace GreedChamber
             {
                 string seal=run.GiftStage==3?Expedition.GodName(run.God)+" 각성":
                     (run.God==Divinity.None?"혼합":Expedition.GodName(run.God))+" 문장   "+run.GiftStage+" / 3";
-                Rect badge=new Rect(21,213,170,33);
+                Rect badge=new Rect(21,261,230,33);
                 Plate(badge,ink);
                 Text(badge,seal,16,gold,true);
             }
-            Plate(new Rect(m-149,21,298,!demo&&!Fork?67:47),ink);
-            Text(new Rect(m-149,21,298,47),run.RecoveredCore||workshop?name:name+"     "+(int)clock+"초",19,run.RecoveredCore?gold:cream,true);
+            Plate(new Rect(m-149,8,298,!demo&&!Fork?44:32),ink);
+            Text(new Rect(m-149,8,298,28),run.RecoveredCore||workshop?name:name+"     "+(int)clock+"초",17,run.RecoveredCore?gold:cream,true);
             if(!demo&&!Fork)RhythmLine(m);
-            else if(!endless)Box(new Rect(m-132,68,264*clock/(demo?24:60),4),gold);
+            else if(!endless)Box(new Rect(m-132,39,264*clock/(demo?24:60),4),gold);
             if(ready>0)
             {
                 Rect count=new Rect(m-115,H*.30f,230,80);
@@ -506,14 +508,14 @@ namespace GreedChamber
             if(Local<g.Start-(g.SecondStrike?.60f:.35f))return;
             if(run.WillBreak(g,paired))
             {
-                Rect auto=new Rect(m-113,96,226,43);
+                Rect auto=new Rect(m-113,55,226,39);
                 Plate(auto,ink);
                 Text(auto,run.CounterReady?"방패가 반격해요":run.FirePending?"불꽃이 이어져요":"함정 자동 파괴",19,mint,true);
                 return;
             }
             float d=g.Center-Local;
             var c=d>g.Pattern.GoodWindowSeconds?gold:Mathf.Abs(d)<=g.Pattern.SuccessWindowSeconds?mint:cream;
-            Rect cue=new Rect(m-151,94,302,55);
+            Rect cue=new Rect(m-151,55,302,39);
             Plate(cue,ink);
             string action=Arrow(g.Answer);
             float window=g.Pattern.GoodWindowSeconds;
@@ -521,12 +523,12 @@ namespace GreedChamber
             string beat=Expedition.Offbeat(g)?"엇박  따닥":"정박  둥";
             Text(cue,action+"   "+Trial.Actions[(int)g.Side]+"   ·   "+beat+"   "+(d>window?"준비":d< -window?"늦음":"지금"),21,c,true);
             float span=122*Mathf.Clamp01(Mathf.Abs(d));
-            Box(new Rect(m-2,149,4,11),cream);
-            Box(new Rect(m-span-6,149,6,11),c);
-            Box(new Rect(m+span,149,6,11),c);
+            Box(new Rect(m-2,cue.yMax,4,11),cream);
+            Box(new Rect(m-span-6,cue.yMax,6,11),c);
+            Box(new Rect(m+span,cue.yMax,6,11),c);
             if(paired || g.SecondStrike)
             {
-                Rect link=new Rect(m-88,168,176,32);
+                Rect link=new Rect(m-88,108,176,32);
                 Plate(link,ink);
                 string reply=paired?"다음  "+Arrow(chart.Gates[next+1].Answer):"연속 회피";
                 Text(link,(paired?"1 / 2    ":"2 / 2    ")+reply,16,paired?cream:coral,true);

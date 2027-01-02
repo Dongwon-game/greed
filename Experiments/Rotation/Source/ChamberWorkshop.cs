@@ -169,8 +169,6 @@ namespace GreedChamber
             Text(new Rect(split,y+49,RightSpan,33),"길과 함정은 매번 같고 점수는 가려집니다",16,dim);
             Box(new Rect(x,y+93,w,2),plum);
             Text(new Rect(x,y+99,LeftSpan,40),swap?"원하는 기프트 선택    ·    장착 중인 두 개 제외":"추천 조합    /    01–05는 세 번째 기프트만 달라요",17,gold);
-            var awakened=Expedition.PatronOf(workshopGifts[0],workshopGifts[1],workshopGifts[2]);
-            Text(new Rect(split,y+99,RightSpan,40),WorkshopName+"    /    "+Expedition.GodName(awakened)+" 각성",17,gold);
 
             int preview=-1;
             for(int i=0;i<(swap?GridGifts.Length:Trials.Length);i++)
@@ -199,6 +197,10 @@ namespace GreedChamber
             }
 
             if(preview<0 && swap && focused>=10)preview=GridGifts[focused-10];
+            int Peek(int i)=>swap && preview>=0 && i==swapSlot?preview:workshopGifts[i];
+            var awakened=Expedition.PatronOf(Peek(0),Peek(1),Peek(2));
+            string caption=swap && preview>=0 && preview!=workshopGifts[swapSlot]?"교체하면":WorkshopName;
+            Text(new Rect(split,y+99,RightSpan,40),caption+"    /    "+Expedition.GodName(awakened)+" 각성",17,gold);
             for(int i=0;i<3;i++)
             {
                 bool peek=swap && i==swapSlot && preview>=0;

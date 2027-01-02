@@ -85,7 +85,7 @@ namespace GreedChamber
                 int side=i*2-1;
                 var guardian=guardians[i]=Item(stone.name,stone);
                 guardian.SetParent(skyline,false);
-                guardian.localPosition=new Vector3(side*18,0,49);
+                guardian.localPosition=new Vector3(side*15,-2.6f,49);
                 eyes[i]=Item(eye.name,eye);
                 eyes[i].SetParent(guardian,false);
                 eyes[i].localPosition=new Vector3(-2.2f,13.1f,-.21f);
@@ -551,7 +551,7 @@ namespace GreedChamber
             DrawRoad(time);
             DrawDawn(time);
             DrawMachines(time);
-            View.transform.localPosition=new Vector3(0,1.55f,Distance-3.02f);
+            View.transform.localPosition=new Vector3(0,1.55f,Distance-3.17f);
             skyline.localPosition=Vector3.forward*Distance;
             for(int i=0;i<chart.Length;i++)
             {

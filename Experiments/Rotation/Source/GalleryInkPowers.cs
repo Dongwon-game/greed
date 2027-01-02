@@ -59,12 +59,11 @@ namespace GreedChamber
             Tri(p+lift,p+lift+axis,joint+lift-n*.41f,Foil);
         }
 
-        void Invocation(Vector3 floor,Vector3 body,float age)
+        void Invocation(Vector3 floor,Vector3 body,float age,Divinity patron,int giftStage,float side)
         {
             float t=age/.65f;
             float grow=Mathf.SmoothStep(0,1,t/.29f);
             float fade=Mathf.SmoothStep(0,1,(1-t)/.40f);
-            float side=castSide;
             float weight=(.46f+.18f*giftStage)*grow*fade;
             if(weight<.003f)return;
             float begin=Mathf.SmoothStep(0,1,(t-.40f)/.60f);

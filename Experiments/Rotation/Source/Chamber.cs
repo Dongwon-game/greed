@@ -97,7 +97,7 @@ namespace GreedChamber
             ResetTreasure();
             ResetImpact();
             hall.Draw(0,false,Move.None,1,0,false,0);
-            hall.DressAvatar(Divinity.None,0);
+            hall.DressAvatar(Divinity.None,0,false);
         }
 
         void LoadChart(int first)
@@ -274,6 +274,7 @@ namespace GreedChamber
                 chosen=LaneChoice;
                 run.Choose(forks,chosen);
                 string note=Expedition.GiftName(run.Gifts[forks])+"   /   "+Expedition.SkillHint(run.Gifts[forks]);
+                if(forks==2)note=Expedition.GodName(run.God)+" 각성   ·   "+note;
                 if(forks==1)run.GiveRelic(chosen);
                 sound.Choice(run.Gifts[forks]);
                 forks++;
@@ -391,7 +392,7 @@ namespace GreedChamber
             if(Fork)hall.Preview(forks+1,LaneChoice,clock);
             hall.SetPressure(run.Risk,run.RecoveredCore);
             float t=Mathf.Clamp01((clock-moveAt)/.65f);
-            hall.Power(run,clock,clock-powerAt,powerSide,next);
+            hall.Power(run,clock,clock-powerAt,powerSide,next,Heist && forks==3?clock-(2*Trial.Passage+Trial.Commit):-1);
             hall.Draw(Local,true,t>=1?Move.None:pose,t,direction,t<1&&missed,lane,Recoil(),ReadCondition());
             hall.DressAvatar(run.God,run.GiftStage);
             DrawImpact();

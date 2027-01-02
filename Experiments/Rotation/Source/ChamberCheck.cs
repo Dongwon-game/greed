@@ -59,6 +59,9 @@ namespace GreedChamber
             foreach(var wait in MotionReview())yield return wait;
             foreach(var wait in ImpactReview())yield return wait;
             foreach(var wait in ConditionReview())yield return wait;
+            // The last injury trial returned to the idle pose in this frame.
+            // Allow the skinned body to catch up with its rigid accessories.
+            yield return null;
             Capture("home");
             Choose(0);
             Capture("starter");
@@ -81,6 +84,10 @@ namespace GreedChamber
                 if(offset==0)Capture(device==1?"dodge-left":"dodge-right");
             }
             Begin(false,2,false,72);
+            Auto(.9f,2);
+            Require(run.GiftStage==0 && run.God==Divinity.None,"base runner");
+            yield return null;
+            Capture("human");
             Auto(1.25f,2);
             yield return null;
             Capture("cue");
@@ -99,6 +106,10 @@ namespace GreedChamber
             Auto(33.7f,2);
             yield return null;
             Capture("last-fork");
+            Auto(36.24f,2);
+            Require(run.GiftStage==3 && run.God!=Divinity.None && hall.PowerVisible,"final fork coronation");
+            yield return null;
+            Capture("awakening");
             Auto(46.95f,2);
             yield return null;
             Capture("core");
